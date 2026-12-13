@@ -286,6 +286,28 @@ describe("B1: /v1/business config, logo and health/live (tenant-isolated)", () =
       }
     });
 
+    it("BUG-3: a traversal that URL parsing would normalize back to our asset is rejected and nothing is stored", async () => {
+      const before = await prisma.business.findUniqueOrThrow({ where: { id: bizA }, select: { logoUrl: true, logoPublicId: true } });
+      const rid = randomUUID();
+      const own = `dulcecalle/${bizA}/branding/logo/${rid}`;
+      const base = `https://res.cloudinary.com/${CLOUD}/image/upload`;
+      for (const secureUrl of [
+        `${base}/v1/x/../${own}.png`,
+        `${base}/v1/x/%2e%2e/${own}.png`,
+        `${base}/v1/x/%2E%2E/${own}.png`,
+        `${base}/v1/x/.%2E/${own}.png`,
+        `${base}/v1/x\\..\\${own}.png`,
+        `${base}\\v1\\${own}.png`,
+        `${base}/v1/./${own}.png`,
+        `https://RES.cloudinary.com/${CLOUD}/image/upload/v1/${own}.png`,
+      ]) {
+        const res = await api().put("/v1/business/logo").set(authA()).send({ requestId: rid, publicId: own, secureUrl });
+        expect({ secureUrl, status: res.status }).toEqual({ secureUrl, status: 400 });
+      }
+      const after = await prisma.business.findUniqueOrThrow({ where: { id: bizA }, select: { logoUrl: true, logoPublicId: true } });
+      expect(after).toEqual(before);
+    });
+
     it("B's owner cannot read or change A's logo", async () => {
       const rid = randomUUID();
       const aPublicId = `dulcecalle/${bizA}/branding/logo/${rid}`;
