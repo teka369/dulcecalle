@@ -12,7 +12,8 @@ import {
 /**
  * PATCH /v1/business. Only these fields are accepted: the global
  * ValidationPipe (whitelist + forbidNonWhitelisted) rejects anything else,
- * including a `businessId`, `mode` or logo fields. The business always
+ * including a `businessId`, `mode` or logo fields. `timezone` is declared
+ * but read-only: sending it is refused with 400 TIMEZONE_READ_ONLY. The business always
  * comes from BusinessGuard. `null` clears an optional field.
  */
 export class PatchBusinessDto {
@@ -32,11 +33,12 @@ export class PatchBusinessDto {
   @Matches(/^\+?[0-9 ()-]{7,20}$/, { message: "Teléfono inválido." })
   contactPhone?: string | null;
 
-  /** IANA zone (e.g. America/Bogota). Validated against Intl in the service. */
+  /**
+   * Read-only after creation (v1). Declared only so the controller can answer
+   * 400 TIMEZONE_READ_ONLY with a clear message instead of "should not exist".
+   */
   @IsOptional()
-  @IsString()
-  @MaxLength(64)
-  timezone?: string;
+  timezone?: unknown;
 
   @IsOptional()
   @IsString()

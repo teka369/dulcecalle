@@ -9,17 +9,6 @@ import type { PatchBusinessDto, SetLogoDto } from "./business-config.dto";
 /** Upper bound for the serialized modes config blob. */
 export const MODES_CONFIG_MAX_BYTES = 8 * 1024;
 
-/** True for a real IANA zone name (e.g. America/Bogota); rejects offsets and junk. */
-export function isIanaTimezone(tz: string): boolean {
-  if (!/^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){1,2}$|^UTC$/.test(tz)) return false;
-  try {
-    new Intl.DateTimeFormat("en", { timeZone: tz });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 export function businessJson(b: Business, role: MembershipRole) {
   return {
     id: b.id,
@@ -62,6 +51,13 @@ export class BusinessConfigService {
   }
 
   async patch(ctx: BusinessContext, dto: PatchBusinessDto) {
+    // v1: timezone is set only when the business is created (registration).
+    if (dto.timezone !== undefined) {
+      throw new AppError(
+        ERROR_CODES.TIMEZONE_READ_ONLY,
+        "La zona horaria no se puede cambiar después de crear el negocio.",
+      );
+    }
     const data: Prisma.BusinessUpdateInput = {};
     if (dto.name !== undefined) {
       const name = typeof dto.name === "string" ? dto.name.trim() : "";
@@ -73,11 +69,6 @@ export class BusinessConfigService {
     }
     if (dto.contactPhone !== undefined) {
       data.contactPhone = dto.contactPhone?.trim() || null;
-    }
-    if (dto.timezone !== undefined) {
-      const tz = dto.timezone.trim();
-      if (!isIanaTimezone(tz)) throw new AppError(ERROR_CODES.VALIDATION, "Zona horaria inválida.");
-      data.timezone = tz;
     }
     if (dto.docPrefix !== undefined) {
       if (dto.docPrefix === null) {

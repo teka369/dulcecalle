@@ -35,6 +35,8 @@ export const ERROR_CODES = {
   RATE_LIMIT: "RATE_LIMIT",
   /** B1: Cloudinary env vars missing on this server (logo upload unavailable). */
   MEDIA_NOT_CONFIGURED: "MEDIA_NOT_CONFIGURED",
+  /** B1: timezone is read-only after the business is created (v1). */
+  TIMEZONE_READ_ONLY: "TIMEZONE_READ_ONLY",
   INTERNAL: "INTERNAL",
 } as const;
 
@@ -76,6 +78,7 @@ export const HTTP_FOR_CODE: Record<ErrorCode, number> = {
   LINK_REVOKED: 410,
   RATE_LIMIT: 429,
   MEDIA_NOT_CONFIGURED: 503,
+  TIMEZONE_READ_ONLY: 400,
   INTERNAL: 500,
 };
 
