@@ -2,7 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { createHash, randomUUID } from "crypto";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
-import { assertNoLegacyVariantLines, moveVariantStock } from "../shared/variant-stock";
+import { resolveLegacyVariantTargets, moveVariantStock } from "../shared/variant-stock";
 import { AppError, ERROR_CODES, MESSAGES, type ErrorCode } from "../shared/errors";
 import { assertSamePayload, IDEMPOTENCY_MISMATCH_MESSAGE, payloadHash } from "../shared/payload-hash";
 import { asCop, copToJson, mulCop } from "../shared/money";
@@ -91,7 +91,7 @@ type Prepared = {
   debtDelta: bigint;
   creditDelta: bigint;
   cash: { amount: bigint; method: Method } | null;
-  stock: Array<{ productId: string; variantId?: string | null; qty: number; unitCost: bigint }>;
+  stock: Array<{ productId: string; variantId?: string | null; chosenTarget?: string | null; qty: number; unitCost: bigint }>;
   before: Snapshot;
   after: Snapshot;
   effects: Effects;
@@ -288,6 +288,14 @@ export class ReversalsService {
       reasonCode: reason.reasonCode,
       reasonText: reason.reasonText,
       confirmOld: op.dto.confirmOld === true,
+      // B4: legacy-line targets only when present, so older void hashes stay byte-identical.
+      ...(op.dto.lines?.length
+        ? {
+            variantTargets: op.dto.lines
+              .map((x) => [x.saleLineId.toLowerCase(), x.variantId.toLowerCase()])
+              .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)),
+          }
+        : {}),
       ...(op.replacement ? { replacement: op.replacement.hashFields } : {}),
     });
     const existing = await this.prisma.reversal.findUnique({
@@ -724,13 +732,14 @@ export class ReversalsService {
       if (rem <= 0) continue;
       remainingValue += mulCop(l.unitPrice, rem);
       voidedMargin += mulCop(l.unitPrice - l.unitCost, rem);
-      stockItems.push({ productId: l.productId, variantId: l.variantId, qty: rem, unitCost: l.unitCost });
+      const chosenTarget = l.variantId ? null : (dto.lines?.find((x) => x.saleLineId === l.id)?.variantId ?? null);
+      stockItems.push({ productId: l.productId, variantId: l.variantId, chosenTarget, qty: rem, unitCost: l.unitCost });
       const cur = perProduct.get(l.productId) ?? { qty: 0, unitCost: l.unitCost };
       cur.qty += rem;
       perProduct.set(l.productId, cur);
     }
 
-    await assertNoLegacyVariantLines(tx, ctx.businessId, stockItems);
+    await resolveLegacyVariantTargets(tx, ctx.businessId, stockItems);
 
     const state = sale.customerId ? await this.customerState(tx, ctx.businessId, sale.customerId) : null;
     let plan: ReturnType<typeof planSaleVoid>;

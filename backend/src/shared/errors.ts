@@ -161,7 +161,7 @@ export const MESSAGES = {
   variantRequired: "Este producto tiene tallas o colores: elige cuál.",
   variantDuplicate: "Ya existe esa talla y color en este producto.",
   variantsNeedZeroStock: "Este producto ya tiene stock sin tallas. Déjalo en 0 antes de agregar tallas o colores.",
-  legacyLineHasVariants: "Esta venta es de antes de las tallas y colores de este producto, y no se puede devolver ni anular sola. Ajusta el stock por talla.",
+  legacyLineHasVariants: "Esta venta es de antes de las tallas y colores de este producto. Elige a qué talla o color vuelven las unidades.",
   variantNeedsAxis: "Indica la talla, el color o ambos.",
   inventoryNotAvailableForMode: "Este tipo de negocio no maneja inventario.",
   unauthorized: "Inicia sesión.",

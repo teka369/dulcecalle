@@ -107,17 +107,31 @@ export async function moveVariantStock(
 /**
  * Returning/voiding a line sold BEFORE its product got variants (variant_id NULL)
  * would add units to the product without a variant and break «stock = Σ variants».
- * Refuse it with a clear message instead (fashion shops that distributed stock).
+ * So a sale must always be correctable: the request names the target variant
+ * per line (chosenTarget). Without it, refuse with 409 LEGACY_LINE_HAS_VARIANTS
+ * and the UI asks for the size/color. The chosen variant must belong to that
+ * product and business and be active (NOT_FOUND otherwise). The chosen target is
+ * written into variantId, so the caller restocks the variant and the product
+ * together and the stock_move carries the variantId. Lines sold WITH a variant
+ * keep their own variant (a target on them is ignored).
  */
-export async function assertNoLegacyVariantLines(
-  tx: Tx,
-  businessId: string,
-  lines: ReadonlyArray<{ productId: string; variantId?: string | null }>,
-): Promise<void> {
+export async function resolveLegacyVariantTargets<
+  T extends { productId: string; variantId?: string | null; chosenTarget?: string | null },
+>(tx: Tx, businessId: string, lines: T[]): Promise<void> {
   const legacy = [...new Set(lines.filter((l) => !l.variantId).map((l) => l.productId))];
   if (legacy.length === 0) return;
   const withVariants = await productsWithVariants(tx, businessId, legacy);
-  if (withVariants.size > 0) {
-    throw new AppError(ERROR_CODES.LEGACY_LINE_HAS_VARIANTS, MESSAGES.legacyLineHasVariants);
+  if (withVariants.size === 0) return;
+  for (const l of lines) {
+    if (l.variantId || !withVariants.has(l.productId)) continue;
+    if (!l.chosenTarget) {
+      throw new AppError(ERROR_CODES.LEGACY_LINE_HAS_VARIANTS, MESSAGES.legacyLineHasVariants);
+    }
+    const v = await tx.productVariant.findFirst({
+      where: { id: l.chosenTarget, productId: l.productId, businessId, archivedAt: null },
+      select: { id: true },
+    });
+    if (!v) throw new AppError(ERROR_CODES.NOT_FOUND, MESSAGES.notFound);
+    l.variantId = v.id;
   }
 }

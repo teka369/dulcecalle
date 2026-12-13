@@ -298,7 +298,7 @@ describe("B4 product variants", () => {
       expect((await assertSum(p2)).product).toBe(4);
     });
 
-    it("a sale made before the variants cannot be voided or returned automatically (keeps stock = Σ variants)", async () => {
+    it("a sale made before the variants needs a target variant to be voided or returned (without it: 409, keeps stock = Σ variants)", async () => {
       const b = await newBiz("fashion");
       const productId = await stocked(b, 6);
       const sale = await post(b, "/v1/sales", { lines: [{ productId, qty: 1 }], paymentKind: "paid", amountReceived: 50_000, method: "Efectivo" });
@@ -307,6 +307,138 @@ describe("B4 product variants", () => {
       expectErr(await post(b, `/v1/sales/${sale.body.id}/void`, { reasonCode: "duplicado" }), 409, "LEGACY_LINE_HAS_VARIANTS");
       expectErr(await post(b, `/v1/sales/${sale.body.id}/returns`, { lines: [{ saleLineId: sale.body.lines[0].id, qty: 1 }] }), 409, "LEGACY_LINE_HAS_VARIANTS");
       expect((await assertSum(productId)).product).toBe(5);
+    });
+  });
+
+  describe("legacy lines: returning/voiding a sale made before the product had variants", () => {
+    /** Product sold without variants, then given S / M. */
+    async function legacySale(b: Biz, qty = 2) {
+      const p = await post(b, "/v1/products", { name: "Blusa", price: 50_000, stock: 6, avgCost: 20_000 });
+      expect(p.status).toBe(201);
+      const productId = p.body.id as string;
+      const sale = await post(b, "/v1/sales", { lines: [{ productId, qty }], paymentKind: "paid", amountReceived: 50_000 * qty, method: "Efectivo" });
+      expect(sale.status).toBe(201);
+      const left = 6 - qty;
+      const d = await post(b, `/v1/products/${productId}/variants/distribute`, {
+        variants: [{ size: "S", stock: Math.floor(left / 2) }, { size: "M", stock: left - Math.floor(left / 2) }],
+      });
+      expect(d.status).toBe(201);
+      const vs = d.body.variants as Array<{ id: string; size: string }>;
+      return { productId, saleId: sale.body.id as string, lineId: sale.body.lines[0].id as string, s: vs.find((v) => v.size === "S")!.id, m: vs.find((v) => v.size === "M")!.id };
+    }
+
+    it("return with a chosen variant: the variant and the product go up together, move carries variantId, money as today", async () => {
+      const b = await newBiz("fashion");
+      const x = await legacySale(b);
+      const cashBefore = await prisma.cashMove.count({ where: { businessId: b.biz } });
+      const before = await assertSum(x.productId);
+      const ret = await post(b, `/v1/sales/${x.saleId}/returns`, { lines: [{ saleLineId: x.lineId, qty: 1, variantId: x.m }] });
+      expect(ret.status).toBe(201);
+      expect(ret.body.refundAmount).toBe(50_000);
+      const after = await assertSum(x.productId);
+      expect(after.product).toBe(before.product + 1);
+      expect(after.byId.get(x.m)).toBe((before.byId.get(x.m) ?? 0) + 1);
+      expect(after.byId.get(x.s)).toBe(before.byId.get(x.s));
+      const rl = await prisma.saleReturnLine.findMany({ where: { saleLineId: x.lineId } });
+      expect(rl.map((l) => l.variantId)).toEqual([x.m]);
+      const mv = await prisma.stockMove.findMany({ where: { refType: "saleReturn", refId: ret.body.id } });
+      expect(mv.map((m) => [m.delta, m.variantId])).toEqual([[1, x.m]]);
+      expect(await prisma.cashMove.count({ where: { businessId: b.biz } })).toBe(cashBefore + 1);
+    });
+
+    it("void with a chosen variant per line (dry-run too): remaining units go to that variant", async () => {
+      const b = await newBiz("fashion");
+      const x = await legacySale(b);
+      const before = await assertSum(x.productId);
+      const body = { reasonCode: "duplicado", lines: [{ saleLineId: x.lineId, variantId: x.s }] };
+      const dry = await post(b, `/v1/sales/${x.saleId}/void?dryRun=true`, body);
+      expect(dry.status).toBe(200);
+      expect((await assertSum(x.productId)).product).toBe(before.product);
+      const v = await post(b, `/v1/sales/${x.saleId}/void`, body);
+      expect(v.status).toBe(201);
+      const after = await assertSum(x.productId);
+      expect(after.product).toBe(before.product + 2);
+      expect(after.byId.get(x.s)).toBe((before.byId.get(x.s) ?? 0) + 2);
+      const mv = await prisma.stockMove.findMany({ where: { refType: "reversal", refId: v.body.id, productId: x.productId } });
+      expect(mv.map((m) => [m.delta, m.variantId])).toEqual([[2, x.s]]);
+    });
+
+    it("a variant of another product, another business or archived is rejected; nothing changes", async () => {
+      const b = await newBiz("fashion");
+      const x = await legacySale(b);
+      const other = await shirt(b);
+      const foreign = await newBiz("fashion");
+      const fp = await post(foreign, "/v1/products", { name: "Ajena", price: 1000, stock: 0 });
+      const fv = await post(foreign, `/v1/products/${fp.body.id}/variants`, { size: "S", stock: 0 });
+      expect(fv.status).toBe(201);
+      const before = await assertSum(x.productId);
+      for (const bad of [other.s, fv.body.id as string, randomUUID()]) {
+        expectErr(await post(b, `/v1/sales/${x.saleId}/returns`, { lines: [{ saleLineId: x.lineId, qty: 1, variantId: bad }] }), 404, "NOT_FOUND");
+        expectErr(await post(b, `/v1/sales/${x.saleId}/void`, { reasonCode: "duplicado", lines: [{ saleLineId: x.lineId, variantId: bad }] }), 404, "NOT_FOUND");
+      }
+      const z = await post(b, `/v1/products/${x.productId}/variants`, { size: "XL", stock: 0 });
+      expect(z.status).toBe(201);
+      const arc = await post(b, `/v1/products/${x.productId}/variants/${z.body.id}/archive`, {});
+      expect(arc.status).toBeLessThan(300);
+      expectErr(await post(b, `/v1/sales/${x.saleId}/returns`, { lines: [{ saleLineId: x.lineId, qty: 1, variantId: z.body.id }] }), 404, "NOT_FOUND");
+      expectErr(await post(b, `/v1/sales/${x.saleId}/void`, { reasonCode: "duplicado", lines: [{ saleLineId: x.lineId, variantId: z.body.id }] }), 404, "NOT_FOUND");
+      expect((await assertSum(x.productId)).product).toBe(before.product);
+      expect(await prisma.saleReturn.count({ where: { saleId: x.saleId } })).toBe(0);
+    });
+
+    it("idempotent retry: same key returns the same return/void; a void replay with another target is a mismatch", async () => {
+      const b = await newBiz("fashion");
+      const x = await legacySale(b, 3);
+      const rk = randomUUID();
+      const r1 = await post(b, `/v1/sales/${x.saleId}/returns`, { lines: [{ saleLineId: x.lineId, qty: 1, variantId: x.s }] }, rk);
+      const r2 = await post(b, `/v1/sales/${x.saleId}/returns`, { lines: [{ saleLineId: x.lineId, qty: 1, variantId: x.s }] }, rk);
+      expect([r1.status, r2.status]).toEqual([201, 201]);
+      expect(r2.body.id).toBe(r1.body.id);
+      expect(await prisma.saleReturn.count({ where: { saleId: x.saleId } })).toBe(1);
+      const mid = await assertSum(x.productId);
+
+      const vk = randomUUID();
+      const body = { reasonCode: "duplicado", lines: [{ saleLineId: x.lineId, variantId: x.m }] };
+      const both = await Promise.all([
+        post(b, `/v1/sales/${x.saleId}/void`, body, vk),
+        post(b, `/v1/sales/${x.saleId}/void`, body, vk),
+      ]);
+      expect(both.map((r) => r.status)).toEqual([201, 201]);
+      expect(both[0].body.id).toBe(both[1].body.id);
+      expect(await prisma.reversal.count({ where: { targetId: x.saleId } })).toBe(1);
+      const after = await assertSum(x.productId);
+      expect(after.product).toBe(mid.product + 2);
+      expect(after.byId.get(x.m)).toBe((mid.byId.get(x.m) ?? 0) + 2);
+      expectErr(
+        await post(b, `/v1/sales/${x.saleId}/void`, { reasonCode: "duplicado", lines: [{ saleLineId: x.lineId, variantId: x.s }] }, vk),
+        422,
+        "IDEMPOTENCY_MISMATCH",
+      );
+    });
+
+    it("candy: returns and voids of products without variants are unchanged (variantId on the line is ignored)", async () => {
+      const b = await newBiz("candy");
+      const p = await post(b, "/v1/products", { name: "Bombón", price: 1000, stock: 10, avgCost: 400 });
+      const sale = await post(b, "/v1/sales", { lines: [{ productId: p.body.id, qty: 3 }], paymentKind: "paid", amountReceived: 3000, method: "Efectivo" });
+      expect(sale.status).toBe(201);
+      const ret = await post(b, `/v1/sales/${sale.body.id}/returns`, { lines: [{ saleLineId: sale.body.lines[0].id, qty: 1, variantId: randomUUID() }] });
+      expect(ret.status).toBe(201);
+      expect(ret.body.refundAmount).toBe(1000);
+      const v = await post(b, `/v1/sales/${sale.body.id}/void`, { reasonCode: "duplicado", lines: [{ saleLineId: sale.body.lines[0].id, variantId: randomUUID() }] });
+      expect(v.status).toBe(201);
+      expect((await prisma.product.findUniqueOrThrow({ where: { id: p.body.id } })).stock).toBe(10);
+      const mv = await prisma.stockMove.findMany({ where: { productId: p.body.id, reason: { in: ["devolucion", "anulacion"] } } });
+      expect(mv.map((m) => [m.delta, m.variantId]).sort()).toEqual([[1, null], [2, null]]);
+    });
+
+    it("void without lines keeps the pre-B4 payload hash", async () => {
+      const b = await newBiz("candy");
+      const p = await post(b, "/v1/products", { name: "Chicle", price: 500, stock: 5, avgCost: 200 });
+      const sale = await post(b, "/v1/sales", { lines: [{ productId: p.body.id, qty: 1 }], paymentKind: "paid", amountReceived: 500, method: "Efectivo" });
+      const v = await post(b, `/v1/sales/${sale.body.id}/void`, { reasonCode: "duplicado" });
+      expect(v.status).toBe(201);
+      const row = await prisma.reversal.findUniqueOrThrow({ where: { id: v.body.id } });
+      expect(row.payloadHash).toBe(payloadHash({ targetType: "sale", targetId: sale.body.id, reasonCode: "duplicado", reasonText: null, confirmOld: false }));
     });
   });
 });

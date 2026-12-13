@@ -3,7 +3,7 @@ import { Injectable } from "@nestjs/common";
 import { randomUUID } from "crypto";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
-import { assertNoLegacyVariantLines, productsWithVariants, resolveVariant, moveVariantStock, variantLabel } from "../shared/variant-stock";
+import { resolveLegacyVariantTargets, productsWithVariants, resolveVariant, moveVariantStock, variantLabel } from "../shared/variant-stock";
 import { AppError, ERROR_CODES, MESSAGES } from "../shared/errors";
 import { addCop, asCop, copToJson, mulCop } from "../shared/money";
 import { occurredOnDate, dateKey } from "../shared/clock";
@@ -739,6 +739,8 @@ export class SalesService {
           saleLineId: string;
           productId: string;
           variantId: string | null;
+          /** B4 — target chosen for a legacy line (request variantId). */
+          chosenTarget: string | null;
           qty: number;
           unitPrice: bigint;
           unitCost: bigint;
@@ -762,6 +764,7 @@ export class SalesService {
             saleLineId: line.id,
             productId: line.productId,
             variantId: line.variantId,
+            chosenTarget: row.variantId ?? null,
             qty: row.qty,
             unitPrice: line.unitPrice,
             unitCost: line.unitCost,
@@ -772,7 +775,7 @@ export class SalesService {
         if (prepared.length === 0) {
           throw new AppError(ERROR_CODES.VALIDATION, MESSAGES.returnEmpty);
         }
-        await assertNoLegacyVariantLines(tx, ctx.businessId, prepared);
+        await resolveLegacyVariantTargets(tx, ctx.businessId, prepared);
 
         let customerDebt = 0n;
         let customerBefore: { id: string; code: string; name: string; debt: bigint; creditBalance: bigint } | null = null;
