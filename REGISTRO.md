@@ -13,7 +13,7 @@ Las cuentas que ya existían no pasan por este flujo. Su correo, su contraseña,
 | Contraseña y confirmación | 8 a 72 caracteres. La confirmación no se guarda |
 | Nombre de la tienda | 2 a 80 caracteres. Es el nombre del negocio al aprobar |
 | Tipo de negocio | `candy` (Dulcería), `fashion` (Ropa y calzado) o `ledger` (Registro de ingresos) |
-| Zona horaria | Opcional. Por defecto `America/Bogota`. Tiene que ser una zona IANA real |
+| Zona horaria | Opcional. Por defecto `America/Bogota`. Tiene que ser una zona IANA real; se guarda con la escritura canónica (`america/bogota` → `America/Bogota`) o responde 400 |
 | Teléfono | Opcional. Mismo formato que en «Mi negocio» |
 
 **La zona horaria solo se elige aquí.** Después de aprobada, `PATCH /v1/business` la rechaza con `TIMEZONE_READ_ONLY` y «Mi negocio» la muestra de solo lectura.
@@ -52,7 +52,7 @@ Quién aprueba no es un rol de la tienda. Es un correo de `PLATFORM_ADMIN_EMAILS
 
 Los negocios nuevos numeran con el prefijo `SG` (`SG-000001`, `SG-P-000001`, `SG-R-000001`…). Los negocios que ya existían conservan `DC` y su historial no cambia.
 
-Cada venta y cada abono guardan el prefijo con el que nacieron (`doc_prefix`). Si luego el dueño cambia el prefijo, solo los documentos nuevos lo usan. Las filas anteriores a este cambio no tienen prefijo guardado y se leen como `DC`. Recibos, reversos, devoluciones e imputaciones ya guardaban el número completo y no se tocan. Los códigos de cliente (`DC-0001`) no son documentos y no cambian.
+Cada venta y cada abono guardan el prefijo con el que nacieron (`doc_prefix`). Si luego el dueño cambia el prefijo, solo los documentos nuevos lo usan. Las filas anteriores a este cambio no tienen prefijo guardado y se leen como `DC`. Recibos, reversos, devoluciones e imputaciones ya guardaban el número completo y no se tocan. Los códigos de cliente siguen la misma regla: un cliente nuevo toma el prefijo del negocio al crearse (`SG-0001` en un negocio nuevo, `DC-0001` en uno existente) y la numeración sigue sin reutilizar números. Un código ya asignado nunca se reescribe. El portal acepta el código con cualquier prefijo (`sg 1`, `SG-0001`, `dc0001`).
 
 ## Correo
 
@@ -134,7 +134,7 @@ npx playwright test e2e/registration-ui.spec.ts
 Este documento no autoriza ningún merge ni despliegue.
 
 1. Cargar en el servicio del backend las variables `MAIL_*`, `REGISTRATION_ADMIN_EMAIL`, `APP_PUBLIC_URL` y `PLATFORM_ADMIN_EMAILS` (el correo con el que ya entra el administrador).
-2. Opcional: Turnstile (secreto en el backend, site key en el frontend y un build nuevo).
+2. Opcional: Turnstile (secreto en el backend, site key en el frontend y un build nuevo). Con la site key, la CSP del frontend agrega `https://challenges.cloudflare.com` a `script-src` y `frame-src`; sin ella no lo permite.
 3. Probar con un correo propio que no sea una cuenta: alta, enlace, Más › Solicitudes, aprobar, entrar, subir el logo en Mi negocio.
 
 ## Recuperación

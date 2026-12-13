@@ -488,6 +488,20 @@ describe("registration approval", () => {
     await api().post("/v1/auth/register").send(body("lima@test.co", { timezone: "America/Lima", mode: "ledger" })).expect(201);
     const row = await prisma.registrationRequest.findUniqueOrThrow({ where: { email: "lima@test.co" } });
     expect(row).toMatchObject({ storeName: "Dulces Ana", mode: "ledger", timezone: "America/Lima", contactPhone: "+57 300 123 4567" });
+
+    // Canonical IANA spelling is stored, whatever the casing sent.
+    for (const [email, sent, stored] of [
+      ["tz1@test.co", "America/bogota", "America/Bogota"],
+      ["tz2@test.co", "  AMERICA/LIMA ", "America/Lima"],
+      ["tz3@test.co", "europe/madrid", "Europe/Madrid"],
+    ] as const) {
+      await api().post("/v1/auth/register").send(body(email, { timezone: sent })).expect(201);
+      expect((await prisma.registrationRequest.findUniqueOrThrow({ where: { email } })).timezone).toBe(stored);
+    }
+    for (const bad of ["america/nowhere", "GMT-5", "Bogota"]) {
+      await api().post("/v1/auth/register").send(body("tzbad@test.co", { timezone: bad })).expect(400);
+    }
+    expect(await prisma.registrationRequest.count({ where: { email: "tzbad@test.co" } })).toBe(0);
   });
 
   it("B2: approval is atomic — if the business cannot be created, no user, no membership, request stays pending", async () => {

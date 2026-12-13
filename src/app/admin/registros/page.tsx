@@ -10,6 +10,7 @@ import { Sheet } from "@/components/ui/Sheet";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { MODE_LABELS } from "@/domain/branding/business-profile";
+import { historyActionLabel } from "@/domain/registration/history-labels";
 
 const FILTERS = [
   { id: "PENDING_ADMIN_APPROVAL", label: "Por aprobar" },
@@ -194,7 +195,8 @@ export default function AdminRegistrationsPage() {
             <ul className="mt-3 flex flex-col gap-1">
               {detail.history.map((item) => (
                 <li key={item.id} className="text-sm text-ink-muted">
-                  {item.action}
+                  {historyActionLabel(item.action)}
+                  {` · ${new Date(item.createdAt).toLocaleString("es-CO", { timeZone: "America/Bogota" })}`}
                   {item.actorEmail ? ` · ${item.actorEmail}` : ""}
                   {item.note ? ` · ${item.note}` : ""}
                 </li>

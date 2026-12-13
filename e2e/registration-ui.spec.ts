@@ -351,7 +351,8 @@ test.describe("panel administrativo", () => {
     await pending;
     await expect(page.getByText("Ana Pérez")).toBeVisible();
     await page.getByRole("button", { name: /Ana Pérez/ }).click();
-    await expect(page.getByText("email_verified")).toBeVisible();
+    await expect(page.getByText(/^Correo confirmado · /)).toBeVisible();
+    await expect(page.getByText("email_verified")).toHaveCount(0);
     page.once("dialog", (dialog) => dialog.dismiss());
     await page.getByRole("button", { name: "Aprobar", exact: true }).click();
     expect(approveCalls).toBe(0);
