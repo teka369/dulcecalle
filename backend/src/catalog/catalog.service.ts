@@ -494,7 +494,12 @@ export class CatalogService {
           where: { businessId: ctx.businessId },
           select: { code: true },
         });
-        const code = nextCodeFromExisting(existingCodes.map((row) => row.code));
+        // B2: new codes take the business docPrefix (SG-0001 for new businesses); old codes never change.
+        const { docPrefix } = await tx.business.findUniqueOrThrow({
+          where: { id: ctx.businessId },
+          select: { docPrefix: true },
+        });
+        const code = nextCodeFromExisting(existingCodes.map((row) => row.code), docPrefix);
         return tx.customer.create({
           data: {
             id: randomUUID(),

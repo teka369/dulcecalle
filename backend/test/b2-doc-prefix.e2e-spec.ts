@@ -125,6 +125,28 @@ describe("B2 document prefix", () => {
     expect([biz.docPrefix, biz.mode, biz.configuredAt instanceof Date]).toEqual(["SG", "candy", true]);
   });
 
+  it("customer codes: a new SG business numbers SG-0001…; an existing DC business keeps DC-0001 and old codes never change", async () => {
+    const sg = await prepare(await app.get(IdentityService).register({ email: "codigos-sg@test.co", password: "password12", businessName: "Códigos SG" }));
+    const c1 = await post(sg, "/v1/customers", { name: "Ana" });
+    const c2 = await post(sg, "/v1/customers", { name: "Beto" });
+    expect([c1.body.code, c2.body.code]).toEqual(["SG-0001", "SG-0002"]);
+
+    const dc = await prepare(await seedOwner(app, "codigos-dc@test.co", "Códigos DC"));
+    const d1 = await post(dc, "/v1/customers", { name: "Ana" });
+    expect(d1.body.code).toBe("DC-0001");
+    // Even if the owner changes the prefix later, the existing code stays and numbering continues.
+    expect((await api().patch("/v1/business").set(auth(dc)).send({ docPrefix: "XY" })).status).toBe(200);
+    const d2 = await post(dc, "/v1/customers", { name: "Beto" });
+    expect(d2.body.code).toBe("XY-0002");
+    expect((await prisma.customer.findUniqueOrThrow({ where: { id: d1.body.id } })).code).toBe("DC-0001");
+
+    // The portal accepts the SG code in any casing/spacing.
+    expect((await api().post(`/v1/customers/${c1.body.id}/pin`).set(auth(sg)).send({ pin: "482913" })).status).toBe(201);
+    const login = await api().post("/v1/customer-access/login").send({ code: "sg 1", pin: "482913", businessId: sg.biz });
+    expect(login.status).toBe(201);
+    expect(login.body.business.id).toBe(sg.biz);
+  });
+
   it("legacy rows created before B2 (no stored prefix) still read DC, whatever the business prefix is now", async () => {
     const seeded = await app.get(IdentityService).register({ email: "legado@test.co", password: "password12", businessName: "Legado" });
     const b = await prepare(seeded);
