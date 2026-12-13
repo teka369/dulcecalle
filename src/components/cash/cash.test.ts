@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closeDifference, dineroCells, expectedAfter, moveSign, summarizeMoves, sumAmounts } from "./cash";
+import { afterLine, closeDifference, dineroCells, expectedAfter, moveSign, summarizeMoves, sumAmounts } from "./cash";
 
 const stats = {
   ventas: 100000,
@@ -113,5 +113,21 @@ describe("cashPageGate (API down online, no cache)", () => {
   });
   it("online, no error => ok (genuinely no caja yet)", () => {
     expect(cashPageGate({ loadError: null, offlineView: "online", hasLocalData: false })).toBe("ok");
+  });
+});
+
+describe("BUG-58-1 afterLine", () => {
+  const base = { efectivo: 95000, nequi: 10000, total: 105000 };
+  it("Transferencia says the cash drawer does not change (never the Nequi balance)", () => {
+    const after = expectedAfter(base, "gasto", "Transferencia", 5000);
+    expect(after).toEqual(base);
+    const line = afterLine("Transferencia", after);
+    expect(line.title).toBe("Transferencia: el efectivo en caja no cambia");
+    expect(line.title).not.toMatch(/Quedará en caja/);
+    expect(line.title).not.toContain("10.000");
+  });
+  it("Efectivo and Nequi keep «Quedará en caja» with their own bucket", () => {
+    expect(afterLine("Efectivo", expectedAfter(base, "gasto", "Efectivo", 5000)).title).toMatch(/^Quedará en caja \$\s?90\.000 \(Efectivo\)$/);
+    expect(afterLine("Nequi", expectedAfter(base, "gasto", "Nequi", 5000)).title).toMatch(/^Quedará en caja \$\s?5\.000 \(Nequi\)$/);
   });
 });

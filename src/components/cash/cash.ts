@@ -1,6 +1,7 @@
 /** Pure view helpers for Caja / Gastos / Estadísticas. Each metric keeps its own source field. */
 import { CASH_COPY } from "@/domain/cash";
 import { STATS_COPY } from "@/domain/stats";
+import { formatCop } from "@/domain/money";
 import type { PayMethod } from "@/domain/types";
 
 export type CashMoveLike = { kind: string; method: string; amount: number; direction: string };
@@ -60,6 +61,18 @@ export function expectedAfter(expected: Expected, kind: CashFormKind, method: Pa
   const efectivo = expected.efectivo + (method === "Efectivo" ? d : 0);
   const nequi = expected.nequi + (method === "Nequi" ? d : 0);
   return { efectivo, nequi, total: efectivo + nequi };
+}
+
+/**
+ * BUG-58-1 — the «Resultado» line of a gasto/compra form. A transfer never
+ * touches the drawer, so it says so instead of showing the Nequi balance.
+ */
+export function afterLine(method: PayMethod, after: Expected): { title: string; meta: string } {
+  if (method === "Transferencia") {
+    return { title: "Transferencia: el efectivo en caja no cambia", meta: `Total ${formatCop(after.total)}` };
+  }
+  const value = method === "Efectivo" ? after.efectivo : after.nequi;
+  return { title: `Quedará en caja ${formatCop(value)} (${method})`, meta: `Total ${formatCop(after.total)}` };
 }
 
 /** Live close difference: Contado − Esperado efectivo, with a word (not colour only). */

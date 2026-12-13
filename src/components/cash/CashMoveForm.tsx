@@ -22,7 +22,7 @@ import { StateBlock } from "@/components/ui/StateBlock";
 import { ActionBar, ACTION_BAR_SPACE } from "@/components/ui/ActionBar";
 import { ActionToast } from "@/components/ui/ActionToast";
 import { ABONO_METHODS, PAY_METHOD_OPTIONS } from "@/components/customers/clientes";
-import { expectedAfter, type CashFormKind } from "./cash";
+import { afterLine, expectedAfter, type CashFormKind } from "./cash";
 
 const CFG = {
   aporte: {
@@ -145,10 +145,7 @@ export function CashMoveForm({ kind }: { kind: CashFormKind }) {
         </div>
         {after ? (
           <RowGroup label="Resultado">
-            <Row
-              title={`Quedará en caja ${formatCop(method === "Efectivo" ? after.efectivo : after.nequi)} (${method})`}
-              meta={`Total ${formatCop(after.total)}`}
-            />
+            <Row {...afterLine(method, after)} />
           </RowGroup>
         ) : null}
         {error ? <StateBlock kind="error" title={error} /> : null}
