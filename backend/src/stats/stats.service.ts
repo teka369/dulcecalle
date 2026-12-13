@@ -92,6 +92,8 @@ export class StatsService {
 
     let recibidoEfectivo = 0n;
     let recibidoNequi = 0n;
+    // B3: dinero recibido por transferencia (Bancolombia). Never caja.
+    let recibidoTransferencia = 0n;
     let inverti = 0n;
     for (const m of moves) {
       if (m.kind === "compra") inverti = addCop(inverti, m.amount);
@@ -99,6 +101,7 @@ export class StatsService {
       if (m.direction !== "in") continue;
       if (m.method === "Efectivo") recibidoEfectivo = addCop(recibidoEfectivo, m.amount);
       else if (m.method === "Nequi") recibidoNequi = addCop(recibidoNequi, m.amount);
+      else if (m.method === "Transferencia") recibidoTransferencia = addCop(recibidoTransferencia, m.amount);
     }
 
     let porCobrar = 0n;
@@ -134,6 +137,7 @@ export class StatsService {
       if (m.kind !== "reverso" || m.direction !== "out") continue;
       if (m.method === "Efectivo") recibidoEfectivo = subCop(recibidoEfectivo, m.amount);
       else if (m.method === "Nequi") recibidoNequi = subCop(recibidoNequi, m.amount);
+      else if (m.method === "Transferencia") recibidoTransferencia = subCop(recibidoTransferencia, m.amount);
     }
 
     let gaste = 0n;
@@ -171,6 +175,7 @@ export class StatsService {
       recibido: copToJson(subCop(addCop(recibidoSales, recibidoAbonos), recibidoAnulado)),
       recibidoEfectivo: copToJson(recibidoEfectivo),
       recibidoNequi: copToJson(recibidoNequi),
+      recibidoTransferencia: copToJson(recibidoTransferencia),
       porCobrar: copToJson(porCobrar),
       gaste: copToJson(gaste),
       inverti: copToJson(inverti),

@@ -1,0 +1,89 @@
+import { expect, test, type Page } from "@playwright/test";
+import { installFakeApi } from "./fixtures";
+import { warmUp } from "./loop-v1-helpers";
+
+/** B3: navigation and Inicio per business mode; the sync pill never covers Fiados pendientes at 390px. */
+const nav = (page: Page) => page.getByRole("navigation", { name: "Navegación principal" });
+const tabLabels = async (page: Page) => (await nav(page).getByRole("link").allInnerTexts()).map((t) => t.trim());
+
+test("candy: the five tabs and the Nueva venta action, exactly as before", async ({ context, page }) => {
+  await installFakeApi(context, { mode: "candy" });
+  await warmUp(page);
+  await page.goto("/");
+  await expect(page.getByTestId("inicio-business-name")).toHaveText("Tienda QA", { timeout: 15_000 });
+  await expect(nav(page)).toHaveAttribute("data-mode", "candy");
+  expect(await tabLabels(page)).toEqual(["Inicio", "Ventas", "Clientes", "Inventario", "Más"]);
+  await expect(page.getByRole("link", { name: "Nueva venta" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Fiados pendientes" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Atención en inventario" })).toBeVisible();
+});
+
+test("fashion: Inicio / Vender / Inventario / Apartados / Más; clientes in Más; Apartados is an honest empty state", async ({ context, page }) => {
+  await installFakeApi(context, { mode: "fashion" });
+  await warmUp(page);
+  await page.goto("/");
+  await expect(nav(page)).toHaveAttribute("data-mode", "fashion", { timeout: 15_000 });
+  expect(await tabLabels(page)).toEqual(["Inicio", "Vender", "Inventario", "Apartados", "Más"]);
+  await expect(page.getByRole("region", { name: "Fiados pendientes" })).toHaveCount(0);
+  await expect(page.getByText("Por cobrar")).toHaveCount(0);
+  await nav(page).getByRole("link", { name: "Apartados" }).click();
+  await expect(page.getByTestId("coming-soon")).toContainText("próximo bloque");
+  await page.goto("/mas");
+  await expect(page.getByRole("link", { name: "Clientes", exact: true })).toBeVisible({ timeout: 15_000 });
+  await page.goto("/inventario");
+  await expect(page.locator('[data-testid="coming-soon"][data-kind="variantes"]')).toBeVisible({ timeout: 15_000 });
+  await page.goto("/clientes/x/abono");
+  await expect(page.getByTestId("mode-unavailable")).toHaveAttribute("data-feature", "credit", { timeout: 15_000 });
+});
+
+test("ledger: Inicio / Ingresos / Estadísticas / Más; no caja or inventory in nav, Inicio or Más", async ({ context, page }) => {
+  await installFakeApi(context, { mode: "ledger" });
+  await warmUp(page);
+  await page.goto("/");
+  await expect(nav(page)).toHaveAttribute("data-mode", "ledger", { timeout: 15_000 });
+  expect(await tabLabels(page)).toEqual(["Inicio", "Ingresos", "Estadísticas", "Más"]);
+  await expect(page.getByRole("link", { name: "Nueva venta" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Atención en inventario" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Fiados pendientes" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /caja/i })).toHaveCount(0);
+  await expect(page.locator('a[href="/inventario"], a[href^="/mas/caja"]')).toHaveCount(0);
+  await nav(page).getByRole("link", { name: "Ingresos" }).click();
+  await expect(page.getByTestId("coming-soon")).toContainText("próximo bloque");
+  await page.goto("/mas");
+  await expect(page.getByRole("link", { name: "Mi negocio" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('a[href^="/mas/caja"], a[href="/inventario"]')).toHaveCount(0);
+  await page.goto("/mas/estadisticas");
+  await expect(nav(page).getByRole("link", { name: "Estadísticas" })).toHaveAttribute("aria-current", "page", { timeout: 15_000 });
+  await page.goto("/inventario");
+  await expect(page.getByTestId("mode-unavailable")).toHaveAttribute("data-feature", "inventory", { timeout: 15_000 });
+  await page.goto("/mas/caja");
+  await expect(page.getByTestId("mode-unavailable")).toHaveAttribute("data-feature", "caja", { timeout: 15_000 });
+});
+
+test.describe("390px", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("Inicio: the sync pill sits inline in the hero and never overlaps Fiados pendientes, at any scroll", async ({ context, page }) => {
+    await installFakeApi(context, { mode: "candy" });
+    await warmUp(page);
+    await page.goto("/");
+    const fiados = page.getByRole("region", { name: "Fiados pendientes" });
+    await expect(fiados.getByRole("link", { name: /Marta Cliente QA/ })).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator(".sync-pill")).toHaveCount(0);
+    const pill = page.getByTestId("sync-pill-inline");
+    await expect(pill).toBeVisible();
+    const overlaps = async () => {
+      const a = await pill.boundingBox();
+      const b = await fiados.boundingBox();
+      if (!a || !b) return false;
+      return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+    };
+    for (const y of [0, 200, 400, 10_000]) {
+      await page.evaluate((top) => window.scrollTo(0, top), y);
+      expect(await overlaps()).toBe(false);
+    }
+    // Other screens keep the floating pill.
+    await page.goto("/mas");
+    await expect(page.locator(".sync-pill")).toHaveCount(1, { timeout: 15_000 });
+  });
+});

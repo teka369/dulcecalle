@@ -24,7 +24,7 @@ import {
   SurtirDto,
 } from "./catalog.dto";
 import { CurrentBusiness } from "../tenancy/business.decorator";
-import { Roles } from "../shared/http/decorators";
+import { Roles, ModeFeature } from "../shared/http/decorators";
 import type { BusinessContext } from "../identity/auth.types";
 import { resolveIdempotencyKey } from "../shared/idempotency";
 import { UuidParam, optionalUuidQuery } from "../shared/http/params";
@@ -43,6 +43,7 @@ export class CatalogController {
     return this.catalog.getProduct(ctx, id);
   }
 
+  @ModeFeature("inventory")
   @Get("products/:id/moves")
   listProductMoves(
     @CurrentBusiness() ctx: BusinessContext,
@@ -53,6 +54,7 @@ export class CatalogController {
     return this.catalog.listProductMoves(ctx, id, { limit, cursor });
   }
 
+  @ModeFeature("inventory")
   @Post("products")
   createProduct(
     @CurrentBusiness() ctx: BusinessContext,
@@ -66,6 +68,7 @@ export class CatalogController {
     );
   }
 
+  @ModeFeature("inventory")
   @Patch("products/:id")
   patchProduct(
     @CurrentBusiness() ctx: BusinessContext,
@@ -76,6 +79,7 @@ export class CatalogController {
   }
 
   @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @ModeFeature("inventory")
   @Post("preparations")
   createPreparation(
     @CurrentBusiness() ctx: BusinessContext,
@@ -89,6 +93,7 @@ export class CatalogController {
     );
   }
 
+  @ModeFeature("inventory")
   @Get("preparations")
   listPreparations(
     @CurrentBusiness() ctx: BusinessContext,
@@ -108,6 +113,7 @@ export class CatalogController {
   }
 
   @Roles("owner")
+  @ModeFeature("inventory")
   @Post("products/:id/archive")
   archiveProduct(
     @CurrentBusiness() ctx: BusinessContext,
@@ -117,6 +123,7 @@ export class CatalogController {
   }
 
   @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @ModeFeature("inventory")
   @Post("products/:id/surtir")
   surtir(
     @CurrentBusiness() ctx: BusinessContext,
@@ -133,6 +140,7 @@ export class CatalogController {
   }
 
   @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @ModeFeature("inventory")
   @Post("products/:id/shrink")
   shrink(
     @CurrentBusiness() ctx: BusinessContext,
@@ -198,6 +206,7 @@ export class CatalogController {
   }
 
   @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @ModeFeature("credit")
   @Post("customers/:id/initial-debts")
   recordInitialDebt(
     @CurrentBusiness() ctx: BusinessContext,
@@ -223,6 +232,7 @@ export class CatalogController {
     return this.catalog.getSupplier(ctx, id);
   }
 
+  @ModeFeature("inventory")
   @Get("suppliers/:id/surtidas")
   supplierSurtidas(
     @CurrentBusiness() ctx: BusinessContext,
@@ -231,6 +241,7 @@ export class CatalogController {
     return this.catalog.listSupplierSurtidas(ctx, id);
   }
 
+  @ModeFeature("inventory")
   @Post("suppliers")
   createSupplier(
     @CurrentBusiness() ctx: BusinessContext,
@@ -244,6 +255,7 @@ export class CatalogController {
     );
   }
 
+  @ModeFeature("inventory")
   @Patch("suppliers/:id")
   patchSupplier(
     @CurrentBusiness() ctx: BusinessContext,

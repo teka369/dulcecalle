@@ -24,10 +24,12 @@ import { copString, isoInZone } from "../shared/canonical";
 import { collectAllocation, emitAllocationReceipt, emitReceipt, receiptRefs } from "../receipts/receipt-emit";
 import { compensatesFor } from "../receipts/receipt-compensation";
 import type { CorrectPaymentDto, ReverseDto } from "./reversals.dto";
+import { asPayMethod, isPayMethod, type PayMethod } from "../shared/pay-methods";
 
 type Tx = Prisma.TransactionClient;
 type Blocker = "CLOSED_DAY" | "CONFIRM_OLD_REQUIRED" | "CASH_SESSION_REQUIRED";
-type Method = "Efectivo" | "Nequi";
+// B3: Transferencia is kept as-is (it never touches expected Efectivo/Nequi).
+type Method = PayMethod;
 
 const BLOCKER_MESSAGE: Record<Blocker, string> = {
   CLOSED_DAY: MESSAGES.closedDayReversal,
@@ -645,7 +647,7 @@ export class ReversalsService {
     }
     const resolved = await resolveTarget(tx, ctx.businessId, r.customerId, target, obligations);
     const plan = planOrThrow({ amount, obligations: resolved.obligations, target: resolved.input, overflow, cap: debt });
-    const method: Method = r.method === "Nequi" ? "Nequi" : "Efectivo";
+    const method: Method = asPayMethod(r.method);
     const cash = p.after.cash;
     return {
       cashMove: { direction: "in", kind: "debt_collect", method, amount: n(amount), sessionId: p.todaySessionId },
@@ -740,7 +742,7 @@ export class ReversalsService {
       if (e instanceof ReversalPlanError) fail(ERROR_CODES.NOTHING_TO_VOID, e.message);
       throw e;
     }
-    const method: Method | null = sale.method === "Nequi" ? "Nequi" : sale.method === "Efectivo" ? "Efectivo" : null;
+    const method: Method | null = isPayMethod(sale.method) ? sale.method : null;
     const cash = plan.cashOut > 0n ? { amount: plan.cashOut, method: method ?? "Efectivo" } : null;
     const day = await this.dayAndCaja(tx, ctx, {
       originalOccurredOn: sale.occurredOn,
@@ -841,7 +843,7 @@ export class ReversalsService {
       if (e instanceof ReversalPlanError) fail(ERROR_CODES.CREDIT_ALREADY_REFUNDED, e.message);
       throw e;
     }
-    const method: Method = payment.method === "Nequi" ? "Nequi" : "Efectivo";
+    const method: Method = asPayMethod(payment.method);
     const cash = { amount: payment.amount, method };
     const day = await this.dayAndCaja(tx, ctx, {
       originalOccurredOn: payment.occurredOn,

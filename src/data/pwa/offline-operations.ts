@@ -96,8 +96,9 @@ function expectedLocal(session: LocalCashSession, moves: LocalCashMove[]) {
   let nequi = 0;
   for (const move of moves) {
     const delta = move.direction === "in" ? move.amount : -move.amount;
+    // B3: only Efectivo is caja; Nequi has its own bucket; Transferencia is in neither.
     if (move.method === "Efectivo") efectivo = addCop(efectivo, delta);
-    else nequi = addCop(nequi, delta);
+    else if (move.method === "Nequi") nequi = addCop(nequi, delta);
   }
   return { efectivo, nequi, total: addCop(efectivo, nequi) };
 }
@@ -517,7 +518,7 @@ export async function assignMoveWithOfflineFallback(
 async function ownerMove(
   kind: "aporte" | "retiro",
   amount: number,
-  method: "Efectivo" | "Nequi",
+  method: "Efectivo" | "Nequi" | "Transferencia",
   note: string | undefined,
   requestId: string,
 ) {
@@ -568,21 +569,21 @@ async function ownerMove(
 }
 
 export function recordAporteOffline(
-  input: { amount: number; method: "Efectivo" | "Nequi"; note?: string },
+  input: { amount: number; method: "Efectivo" | "Nequi" | "Transferencia"; note?: string },
   requestId: string,
 ) {
   return ownerMove("aporte", input.amount, input.method, input.note, requestId);
 }
 
 export function recordRetiroOffline(
-  input: { amount: number; method: "Efectivo" | "Nequi"; note?: string },
+  input: { amount: number; method: "Efectivo" | "Nequi" | "Transferencia"; note?: string },
   requestId: string,
 ) {
   return ownerMove("retiro", input.amount, input.method, input.note, requestId);
 }
 
 export async function recordExpenseWithOfflineFallback(
-  input: { amount: number; category: string; method: "Efectivo" | "Nequi"; note?: string },
+  input: { amount: number; category: string; method: "Efectivo" | "Nequi" | "Transferencia"; note?: string },
   requestId: string,
 ) {
   assertPositiveMoney(input.amount, "El monto tiene que ser mayor a 0.");
@@ -672,7 +673,7 @@ export async function surtirWithOfflineFallback(
     qty: number;
     unitCost: number;
     totalCost: number;
-    method: "Efectivo" | "Nequi";
+    method: "Efectivo" | "Nequi" | "Transferencia";
     supplierId?: string | null;
     note?: string;
   },
@@ -989,7 +990,7 @@ export async function syncPendingOperations(business: string) {
         const payload = item.payload as {
           kind: "aporte" | "retiro";
           amount: number;
-          method: "Efectivo" | "Nequi";
+          method: "Efectivo" | "Nequi" | "Transferencia";
           note?: string;
         };
         const remote =
@@ -1002,7 +1003,7 @@ export async function syncPendingOperations(business: string) {
         const payload = item.payload as {
           amount: number;
           category: string;
-          method: "Efectivo" | "Nequi";
+          method: "Efectivo" | "Nequi" | "Transferencia";
           note?: string;
         };
         const remote = await getPwaApi().cash.recordExpense(payload, item.requestId);
@@ -1014,7 +1015,7 @@ export async function syncPendingOperations(business: string) {
           qty: number;
           unitCost: number;
           totalCost: number;
-          method: "Efectivo" | "Nequi";
+          method: "Efectivo" | "Nequi" | "Transferencia";
           supplierId?: string | null;
           note?: string;
         };
@@ -1183,7 +1184,7 @@ export async function mergePendingCashIntoServer(
   for (const move of movesToSum) {
     const delta = move.direction === "in" ? move.amount : -move.amount;
     if (move.method === "Efectivo") efectivo = addCop(efectivo, delta);
-    else nequi = addCop(nequi, delta);
+    else if (move.method === "Nequi") nequi = addCop(nequi, delta);
   }
 
   const closed = session?.closedAt != null;

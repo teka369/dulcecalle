@@ -39,6 +39,8 @@ enum PaymentKind {
 enum PayMethod {
   Efectivo
   Nequi
+  /// B3: Bancolombia / transferencia. Dinero recibido, never caja.
+  Transferencia
 }
 
 enum StockMoveReason {

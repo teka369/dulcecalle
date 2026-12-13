@@ -116,7 +116,7 @@ export function customerStatementRows(
       at: epoch(p.createdAt),
       occurredOn: p.occurredOn,
       kind: "pago",
-      title: p.method === "Nequi" ? "Pago Nequi" : "Pago Efectivo",
+      title: p.method === "Nequi" ? "Pago Nequi" : p.method === "Transferencia" ? "Pago por transferencia" : "Pago Efectivo",
       amount: p.amount,
       href: "/cliente/pagos",
     });

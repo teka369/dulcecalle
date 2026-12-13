@@ -672,6 +672,8 @@ export type RemoteStats = {
   recibido: number;
   recibidoEfectivo: number;
   recibidoNequi: number;
+  /** B3: dinero recibido por transferencia (never caja). 0 when an older server omits it. */
+  recibidoTransferencia?: number;
   porCobrar: number;
   gaste: number;
   inverti: number;

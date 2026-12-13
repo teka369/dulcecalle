@@ -17,6 +17,8 @@ import { formatCop } from "@/domain/money";
 import { STATS_COPY, type StatsPeriod } from "@/domain/stats";
 import type { RemoteStats } from "@/data/http/mappers";
 import { loadStatsWithOfflineFallback } from "@/data/pwa/offline-snapshots";
+import { useBusinessMode } from "@/components/brand/use-business-mode";
+import { modeAllows } from "@/domain/mode/policy";
 
 const PERIODS: StatsPeriod[] = ["hoy", "semana", "mes"];
 
@@ -27,6 +29,10 @@ export default function EstadisticasPage() {
   const [fromCache, setFromCache] = useState(false);
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(true);
+  // B3: VENTAS, RECIBIDO, GANANCIA, CAJA, FIADO and VALOR INVENTARIO stay separate; a mode only hides what it lacks.
+  const mode = useBusinessMode();
+  const credit = modeAllows(mode, "credit");
+  const inventory = modeAllows(mode, "inventory");
 
   const refresh = useCallback(async (p: StatsPeriod) => {
     setLoading(true);
@@ -106,7 +112,9 @@ export default function EstadisticasPage() {
             <section className="flex flex-col gap-2">
               <SectionHead title="Dinero" />
               <div className="grid grid-cols-2 overflow-hidden rounded-[var(--r-lg)] border border-border bg-surface">
-                {dineroCells(stats).map((c, i) => (
+                {dineroCells(stats)
+                  .filter((c) => (c.key === "porCobrar" ? credit : c.key === "inverti" ? inventory : true))
+                  .map((c, i) => (
                   <div
                     key={c.key}
                     className={`flex min-w-0 flex-col gap-1 p-3 ${i % 2 ? "border-l border-border" : ""} ${i > 1 ? "border-t border-border" : ""}`}
@@ -129,6 +137,11 @@ export default function EstadisticasPage() {
               <RowGroup label="Recibido por método">
                 <Row title={STATS_COPY.efectivo} trailing={<span className="font-semibold tabular-nums">{formatCop(stats.recibidoEfectivo)}</span>} />
                 <Row title={STATS_COPY.nequi} trailing={<span className="font-semibold tabular-nums">{formatCop(stats.recibidoNequi)}</span>} />
+                <Row
+                  title={STATS_COPY.transferencia}
+                  meta={STATS_COPY.captionTransferencia}
+                  trailing={<span className="font-semibold tabular-nums">{formatCop(stats.recibidoTransferencia ?? 0)}</span>}
+                />
               </RowGroup>
             </section>
 
@@ -152,6 +165,7 @@ export default function EstadisticasPage() {
               </RowGroup>
             </section>
 
+            {inventory ? (
             <section className="flex flex-col gap-2">
               <SectionHead title={STATS_COPY.inventario} />
               <RowGroup label={STATS_COPY.inventario}>
@@ -167,10 +181,13 @@ export default function EstadisticasPage() {
                 />
               </RowGroup>
             </section>
+            ) : null}
 
+            {modeAllows(mode, "caja") ? (
             <Link href="/mas/caja" className="min-h-11 text-center text-sm font-semibold text-ink underline underline-offset-2">
               {STATS_COPY.irACaja}
             </Link>
+            ) : null}
           </>
         ) : null}
       </Sheet>

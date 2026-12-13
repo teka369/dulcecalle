@@ -103,7 +103,7 @@ async function putReturnRows(
 ): Promise<void> {
   const db = getLocalDb();
   const method =
-    remote.method === "Efectivo" || remote.method === "Nequi" ? remote.method : null;
+    remote.method === "Efectivo" || remote.method === "Nequi" || remote.method === "Transferencia" ? remote.method : null;
   const row: LocalSaleReturn = {
     id: remote.id,
     businessId,
@@ -157,7 +157,7 @@ export async function persistServerSale(
       ? sale.paymentKind
       : "paid";
   const method =
-    sale.method === "Efectivo" || sale.method === "Nequi" ? sale.method : null;
+    sale.method === "Efectivo" || sale.method === "Nequi" || sale.method === "Transferencia" ? sale.method : null;
   const row: LocalSale = {
     id: sale.id,
     businessId,

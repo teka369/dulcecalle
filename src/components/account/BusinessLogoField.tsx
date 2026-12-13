@@ -89,7 +89,7 @@ export function BusinessLogoPanel({
 }
 
 function cache(b: RemoteBusiness) {
-  writeCachedBranding({ businessId: b.id, name: b.name, displayName: b.displayName, logoUrl: b.logoUrl });
+  writeCachedBranding({ businessId: b.id, name: b.name, displayName: b.displayName, logoUrl: b.logoUrl, mode: b.mode });
 }
 
 /**

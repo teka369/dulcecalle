@@ -35,7 +35,7 @@ export function readCachedBranding(
     if (!raw) return null;
     const p = JSON.parse(raw) as Record<string, unknown>;
     if (p.businessId !== businessId) return null;
-    return { businessId, name: str(p.name), displayName: str(p.displayName), logoUrl: str(p.logoUrl) };
+    return { businessId, name: str(p.name), displayName: str(p.displayName), logoUrl: str(p.logoUrl), mode: str(p.mode) };
   } catch {
     return null;
   }
@@ -54,6 +54,7 @@ export function writeCachedBranding(
         name: value.name ?? null,
         displayName: value.displayName ?? null,
         logoUrl: value.logoUrl ?? null,
+        mode: value.mode ?? null,
       }),
     );
   } catch {
@@ -127,7 +128,13 @@ export async function refreshActiveBranding(
   try {
     const b = await api.business.get();
     if (b.id !== businessId) return readCachedBranding(businessId, storage);
-    const value: CachedBranding = { businessId, name: b.name ?? null, displayName: b.displayName ?? null, logoUrl: b.logoUrl ?? null };
+    const value: CachedBranding = {
+      businessId,
+      name: b.name ?? null,
+      displayName: b.displayName ?? null,
+      logoUrl: b.logoUrl ?? null,
+      mode: b.mode ?? null,
+    };
     writeCachedBranding(value, storage);
     return value;
   } catch {

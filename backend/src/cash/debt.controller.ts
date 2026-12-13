@@ -6,7 +6,7 @@ import { CurrentBusiness } from "../tenancy/business.decorator";
 import type { BusinessContext } from "../identity/auth.types";
 import { resolveIdempotencyKey } from "../shared/idempotency";
 import { UuidParam } from "../shared/http/params";
-import { Roles } from "../shared/http/decorators";
+import { Roles, ModeFeature } from "../shared/http/decorators";
 
 /** C04 — saldo a favor, adjusted-payment review and balance check. */
 @Controller()
@@ -14,6 +14,7 @@ export class DebtController {
   constructor(private readonly debt: DebtService) {}
 
   @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @ModeFeature("credit")
   @Post("customers/:id/credit/apply")
   applyCredit(
     @CurrentBusiness() ctx: BusinessContext,
@@ -26,6 +27,7 @@ export class DebtController {
 
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   @Roles("owner")
+  @ModeFeature("credit")
   @Post("customers/:id/credit/refund")
   refundCredit(
     @CurrentBusiness() ctx: BusinessContext,
@@ -37,6 +39,7 @@ export class DebtController {
   }
 
   @Roles("owner")
+  @ModeFeature("credit")
   @Post("customers/:id/payments/:paymentId/review")
   review(
     @CurrentBusiness() ctx: BusinessContext,
@@ -47,6 +50,7 @@ export class DebtController {
   }
 
   @Roles("owner")
+  @ModeFeature("credit")
   @Get("customers/:id/balance-check")
   balanceCheck(@CurrentBusiness() ctx: BusinessContext, @Param("id", UuidParam) id: string) {
     return this.debt.balanceCheck(ctx, id);

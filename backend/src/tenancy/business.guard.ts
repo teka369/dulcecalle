@@ -58,6 +58,7 @@ export class BusinessGuard implements CanActivate {
       businessId,
       role: membership.role,
       timezone: membership.business.timezone,
+      mode: membership.business.mode,
     };
     return true;
   }

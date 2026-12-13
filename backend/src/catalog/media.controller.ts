@@ -20,12 +20,14 @@ import { CurrentBusiness } from "../tenancy/business.decorator";
 import type { BusinessContext } from "../identity/auth.types";
 import { resolveIdempotencyKey } from "../shared/idempotency";
 import { UuidParam } from "../shared/http/params";
+import { ModeFeature } from "../shared/http/decorators";
 
 @Controller()
 export class MediaController {
   constructor(private readonly media: MediaService) {}
 
   @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @ModeFeature("inventory")
   @Post("products/:id/image-signature")
   signUpload(
     @CurrentBusiness() ctx: BusinessContext,
@@ -41,6 +43,7 @@ export class MediaController {
   }
 
   @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @ModeFeature("inventory")
   @Post("products/:id/images")
   registerImage(
     @CurrentBusiness() ctx: BusinessContext,
@@ -63,6 +66,7 @@ export class MediaController {
     return this.media.listImages(ctx, id);
   }
 
+  @ModeFeature("inventory")
   @Patch("products/:id/images/reorder")
   reorderImages(
     @CurrentBusiness() ctx: BusinessContext,
@@ -72,6 +76,7 @@ export class MediaController {
     return this.media.reorderImages(ctx, id, dto.imageIds);
   }
 
+  @ModeFeature("inventory")
   @Patch("products/:id/images/:imageId")
   patchImage(
     @CurrentBusiness() ctx: BusinessContext,
@@ -83,6 +88,7 @@ export class MediaController {
   }
 
   @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @ModeFeature("inventory")
   @Delete("products/:id/images/:imageId")
   removeImage(
     @CurrentBusiness() ctx: BusinessContext,

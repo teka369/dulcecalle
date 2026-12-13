@@ -126,10 +126,22 @@ export function previewLines(p: ReversalPreview, firstName: string | null, repla
   const cash = e.cashMoves ?? [];
   if (cash.length === 0 && !r) out.push("No mueve la caja");
   for (const m of cash) {
-    out.push(m.method === "Nequi" ? `Sale de Nequi: ${formatCop(m.amount)} (no cambia el efectivo)` : `Sale de la caja: ${formatCop(m.amount)} ${m.method}`);
+    out.push(
+      m.method === "Nequi"
+        ? `Sale de Nequi: ${formatCop(m.amount)} (no cambia el efectivo)`
+        : m.method === "Transferencia"
+          ? `Se devuelve por transferencia: ${formatCop(m.amount)} (no cambia el efectivo)`
+          : `Sale de la caja: ${formatCop(m.amount)} ${m.method}`,
+    );
   }
   if (r) {
-    out.push(r.method === "Nequi" ? `Entra a Nequi: ${formatCop(r.amount)} (no cambia el efectivo)` : `Entra a la caja: ${formatCop(r.amount)} ${r.method}`);
+    out.push(
+      r.method === "Nequi"
+        ? `Entra a Nequi: ${formatCop(r.amount)} (no cambia el efectivo)`
+        : r.method === "Transferencia"
+          ? `Entra por transferencia: ${formatCop(r.amount)} (no cambia el efectivo)`
+          : `Entra a la caja: ${formatCop(r.amount)} ${r.method}`,
+    );
   }
   const debtAfter = same && r?.debtAfter != null ? r.debtAfter : e.debtAfter;
   const creditAfter = same && r?.creditAfter != null ? r.creditAfter : e.creditAfter;

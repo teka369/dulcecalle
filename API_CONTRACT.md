@@ -42,6 +42,8 @@ Error envelope:
 | 403 | `REGISTRATION_EXPIRED` | verification link or request expired |
 | 503 | `MAIL_UNAVAILABLE` | verification email could not be sent; nothing was stored for a brand-new signup |
 | 503 | `MAIL_NOT_CONFIGURED` | no SMTP configured (`MAIL_HOST` + `MAIL_FROM`): signup and resend are unavailable, nothing is stored, no send is simulated |
+| 400 | `CREDIT_NOT_AVAILABLE_FOR_MODE` | B3: the active business is `fashion` or `ledger`: fiado/parcial sales, `applyCredit`, abonos (`POST customers/:id/payments`), `credit/apply`, `credit/refund`, payment `review`, `balance-check` and `initial-debts` |
+| 400 | `INVENTORY_NOT_AVAILABLE_FOR_MODE` | B3: the active business is `ledger`: product create/patch/archive/surtir/shrink/moves, product images, preparations, supplier create/patch and `suppliers/:id/surtidas` (product/supplier reads stay available) |
 | 500 | `INTERNAL` | |
 
 Duplicate request_id is **not** 409: it is 200 with the first result.
@@ -157,7 +159,7 @@ lines: [{ productId, qty, unitPrice? }]
 paymentKind: paid | partial | credit
 customerId?: uuid   // required partial/credit
 amountReceived: integer
-method?: Efectivo | Nequi   // required if amountReceived > 0
+method?: Efectivo | Nequi | Transferencia   // required if amountReceived > 0 (B3: Transferencia = Bancolombia/transferencia)
 note?:
 ```
 
@@ -190,7 +192,7 @@ C04 also adds: `POST /v1/customers/:id/credit/apply` `{amount, target?}` (no cas
 ### Cash sessions
 `POST /v1/cash/sessions` Dto: `{ openingFloat }` → unique day, second call returns existing.  
 `POST /v1/cash/sessions/:id/close` Dto: `{ countedEfectivo }` → snapshot expected, difference.  
-`GET /v1/cash/today` → session + expected buckets (Efectivo vs Nequi). C07: + top-level `expectedEfectivo` / `expectedNequi` (same computation as the cierre: opening + carried + Σ Efectivo in − Σ Efectivo out; Nequi never counts) and `refType` / `refId` / `note` on each move (`reverso` moves point to their reversal).
+`GET /v1/cash/today` → session + expected buckets (Efectivo vs Nequi). C07: + top-level `expectedEfectivo` / `expectedNequi` (same computation as the cierre: opening + carried + Σ Efectivo in − Σ Efectivo out; Nequi never counts). **B3:** `Transferencia` moves are in no bucket: `expected` keeps its shape `{ efectivo, nequi, total = efectivo + nequi }`, so a transfer changes none of them; caja aportes/retiros only accept `Efectivo | Nequi` and `refType` / `refId` / `note` on each move (`reverso` moves point to their reversal).
 
 ### Cash moves (read)
 `GET /v1/cash/moves?date=` or `?from&to` (`occurred_on`).
@@ -295,7 +297,7 @@ Txn: expense + cash_move kind=expense.
 
 `GET /v1/stats?period=hoy|semana|mes`  
 Computed in **business timezone** on `occurred_on`. Formulas = DOMAIN.md §16.  
-Ventas brutas; Devoluciones separate; Ganancia = sale margins − return margins; Por cobrar = Σ debt now (includes initial debts); Gasté = expenses; Invertí = cash_moves compra; Recibido does not subtract refunds.
+Ventas brutas; Devoluciones separate; Ganancia = sale margins − return margins; Por cobrar = Σ debt now (includes initial debts); Gasté = expenses; Invertí = cash_moves compra; Recibido does not subtract refunds. **B3:** `recibidoTransferencia` sits next to `recibidoEfectivo` / `recibidoNequi` (dinero recibido, never caja).
 
 No extra BI. The PWA stats page reads this endpoint.
 

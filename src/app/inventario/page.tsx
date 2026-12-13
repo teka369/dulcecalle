@@ -24,6 +24,8 @@ import { SkeletonRows } from "@/components/ui/Skeleton";
 import { PendingBadge } from "@/components/ui/StatusBadge";
 import { inventoryCounts, isOutOfStock, splitByStock, units } from "@/components/inventory/inventory";
 import type { RemoteProduct } from "@/data/http/mappers";
+import { useBusinessMode } from "@/components/brand/use-business-mode";
+import { ComingSoonNote } from "@/components/shell/ComingSoon";
 
 type Segment = "productos" | "proveedores";
 
@@ -52,6 +54,7 @@ function ProductRow({ p, low }: { p: RemoteProduct; low: boolean }) {
 export default function InventarioPage() {
   const { products, suppliers, loading, refreshAll, listStatus } = useInventory();
   const { online } = useSync();
+  const mode = useBusinessMode();
   const [segment, setSegment] = useState<Segment>("productos");
   const [query, setQuery] = useState("");
   const [pendingSupplierIds, setPendingSupplierIds] = useState<string[]>([]);
@@ -130,6 +133,8 @@ export default function InventarioPage() {
       </HeroBlock>
 
       <Sheet>
+        {/* B3: variants belong to a later block; say so instead of faking them. */}
+        {mode === "fashion" ? <ComingSoonNote kind="variantes" /> : null}
         {gate === "loading" ? (
           <SkeletonRows />
         ) : gate === "error" ? (

@@ -15,6 +15,7 @@ import {
   ValidateNested,
 } from "class-validator";
 import { MAX_COP_AMOUNT, MAX_COP_MESSAGE } from "../shared/money";
+import { PAY_METHODS, type PayMethod } from "../shared/pay-methods";
 
 /** C07 / decision 10 — closed list (T25: anything else → 400). */
 export const REVERSAL_REASONS = [
@@ -63,8 +64,8 @@ export class ReplacementPaymentDto {
   @Max(MAX_COP_AMOUNT, { message: MAX_COP_MESSAGE })
   amount!: number;
 
-  @IsEnum(["Efectivo", "Nequi"])
-  method!: "Efectivo" | "Nequi";
+  @IsEnum(PAY_METHODS)
+  method!: PayMethod;
 
   @IsOptional()
   @IsString()

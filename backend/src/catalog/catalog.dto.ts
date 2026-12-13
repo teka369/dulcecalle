@@ -11,6 +11,7 @@ import {
   MinLength,
 } from "class-validator";
 import { MAX_COP_AMOUNT, MAX_COP_MESSAGE } from "../shared/money";
+import { PAY_METHODS, type PayMethod } from "../shared/pay-methods";
 
 export class CreateProductDto {
   @IsString()
@@ -111,8 +112,8 @@ export class CreateCustomerPaymentDto {
   @Max(MAX_COP_AMOUNT, { message: MAX_COP_MESSAGE })
   amount!: number;
 
-  @IsEnum(["Efectivo", "Nequi"])
-  method!: "Efectivo" | "Nequi";
+  @IsEnum(PAY_METHODS)
+  method!: PayMethod;
 
   @IsOptional()
   @IsString()
@@ -174,8 +175,8 @@ export class SurtirDto {
   @Max(MAX_COP_AMOUNT, { message: MAX_COP_MESSAGE })
   totalCost!: number;
 
-  @IsEnum(["Efectivo", "Nequi"])
-  method!: "Efectivo" | "Nequi";
+  @IsEnum(PAY_METHODS)
+  method!: PayMethod;
 
   @IsOptional()
   @IsUUID()

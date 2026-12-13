@@ -30,6 +30,7 @@ import {
 } from "../shared/debt-allocations";
 import { afterCursor, NEWEST_FIRST, paged, pageProbe, type PageQuery } from "../shared/http/paging";
 import type { CashOwnerMoveDto, CreateExpenseDto } from "./cash.dto";
+import { isPayMethod } from "../shared/pay-methods";
 
 export function isOneOpenConstraint(error: { message?: string; meta?: unknown }): boolean {
   const blob = `${error.message ?? ""} ${JSON.stringify(error.meta ?? {})}`;
@@ -549,7 +550,7 @@ export class CashService {
     if (amount <= 0n) {
       throw new AppError(ERROR_CODES.VALIDATION, "El abono tiene que ser mayor a 0.");
     }
-    if (dto.method !== "Efectivo" && dto.method !== "Nequi") {
+    if (!isPayMethod(dto.method)) {
       throw new AppError(ERROR_CODES.VALIDATION, MESSAGES.noMethod);
     }
   }
@@ -798,7 +799,7 @@ export class CashService {
     if (amount <= 0n) {
       throw new AppError(ERROR_CODES.VALIDATION, "El monto tiene que ser mayor a 0.");
     }
-    if (dto.method !== "Efectivo" && dto.method !== "Nequi") {
+    if (!isPayMethod(dto.method)) {
       throw new AppError(ERROR_CODES.VALIDATION, MESSAGES.noMethod);
     }
     const category = dto.category.trim();
