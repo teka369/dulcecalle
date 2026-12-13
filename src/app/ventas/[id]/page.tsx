@@ -288,6 +288,8 @@ export default function VentaDetallePage() {
             today={localDateKey()}
             defaultReason={voidSheet === "undo" ? "error_digitacion" : undefined}
             returnHref={`/ventas/${sale.id}/devolver`}
+            saleLines={lines.filter((l) => l.remaining > 0)}
+            linesFromServer={data.source === "server"}
             preview={(body) => getPwaApi().reversals.voidSale(sale.id, body, { dryRun: true })}
             submit={(body, requestId) =>
               getPwaApi().reversals.voidSale(sale.id, { ...body, source: voidSheet === "undo" ? "undo" : "manual" }, { requestId })

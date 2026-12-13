@@ -26,6 +26,14 @@ import { StateBlock } from "@/components/ui/StateBlock";
 import { ListErrorState } from "@/components/ui/ListErrorState";
 import { SkeletonHero, SkeletonRows } from "@/components/ui/Skeleton";
 import { ActionBar, ACTION_BAR_SPACE, ABOVE_ACTION_BAR } from "@/components/ui/ActionBar";
+import {
+  LegacyVariantTargets,
+  isLegacyLineError,
+  legacyLinesOf,
+  loadProductVariants,
+  useProductVariants,
+  type LegacyTargetLine,
+} from "@/components/fashion/LegacyVariantTargets";
 
 export default function DevolverVentaPage() {
   const router = useRouter();
@@ -42,6 +50,11 @@ export default function DevolverVentaPage() {
   const [remainder, setRemainder] = useState<ReturnRemainder>("credit");
   const [money, setMoney] = useState<CustomerMoneyState | null>(null);
   const requestIdRef = useRef<string | null>(null);
+  // B4 — legacy lines (sold before the product had sizes/colors): chosen target per line.
+  const [targets, setTargets] = useState<Record<string, string>>({});
+  const [legacyAsked, setLegacyAsked] = useState(false);
+  const [askedLines, setAskedLines] = useState<LegacyTargetLine[]>([]);
+  const variantsByProduct = useProductVariants((data?.lines ?? []).map((l) => l.productId));
   const imageMap = useProductImageMap(getPwaAuthSession().businessId);
 
   const load = useCallback(async () => {
@@ -111,7 +124,12 @@ export default function DevolverVentaPage() {
   const ownReduced = settlement?.lines.find((l) => l.kind === "sale" && l.id === data?.sale.id)?.amount ?? 0;
   const otherReduced = (settlement?.debtReduced ?? 0) - ownReduced;
 
-  const canSubmit = selected.length > 0 && selected.every((x) => x.qty <= x.line.remaining);
+  // Pre-shown when the client knows the line was sold without a variant and the product has them now;
+  // otherwise shown after the server answers 409 LEGACY_LINE_HAS_VARIANTS.
+  const knownLegacy = data && data.source === "server" ? legacyLinesOf(selected.map((x) => x.line), variantsByProduct) : [];
+  const legacyLines = knownLegacy.length > 0 ? knownLegacy : legacyAsked ? askedLines : [];
+  const missingTarget = legacyLines.some((l) => !targets[l.id]);
+  const canSubmit = selected.length > 0 && selected.every((x) => x.qty <= x.line.remaining) && !missingTarget;
 
   function fillAll() {
     if (!data) return;
@@ -140,7 +158,11 @@ export default function DevolverVentaPage() {
       if (!requestIdRef.current) requestIdRef.current = newRequestId("dev");
       const result = await createReturnWithOfflineFallback(
         data.sale.id,
-        selected.map((x) => ({ saleLineId: x.line.id, qty: x.qty })),
+        selected.map((x) => ({
+          saleLineId: x.line.id,
+          qty: x.qty,
+          ...(legacyLines.some((l) => l.id === x.line.id) && targets[x.line.id] ? { variantId: targets[x.line.id] } : {}),
+        })),
         requestIdRef.current,
         // C04 T33 — explicit for every customer sale; walk-in is always a refund.
         hasCustomer ? remainder : undefined,
@@ -154,7 +176,17 @@ export default function DevolverVentaPage() {
         navigateOfflineAware(router, `/ventas/${data.sale.id}`);
       }, 700);
     } catch (e) {
-      setError(errorText(e, "Error al devolver"));
+      if (isLegacyLineError(e)) {
+        // B4 — not a failure: ask which size/color the units go back to, then resend.
+        const sel = selected.map((x) => x.line).filter((l) => !l.variantId);
+        const map = await loadProductVariants(sel.map((l) => l.productId));
+        const found = legacyLinesOf(sel, map);
+        setAskedLines(found.length > 0 ? found : sel.map((l) => ({ ...l, variants: map.get(l.productId) ?? [] })));
+        setLegacyAsked(true);
+        setError(null);
+      } else {
+        setError(errorText(e, "Error al devolver"));
+      }
       setBusy(false);
     }
   }
@@ -284,6 +316,15 @@ export default function DevolverVentaPage() {
                 })}
               </RowGroup>
             </section>
+
+            <LegacyVariantTargets
+              lines={legacyLines}
+              value={targets}
+              onChange={(lineId, v) => {
+                setTargets((prev) => ({ ...prev, [lineId]: v }));
+                requestIdRef.current = null;
+              }}
+            />
 
             {previewValue > 0 && (
               <RowGroup>

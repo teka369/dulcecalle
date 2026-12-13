@@ -203,6 +203,8 @@ export function mapCustomer(raw: Record<string, unknown>): RemoteCustomer {
 export type RemoteSaleLine = {
   id: string;
   productId: string;
+  /** B4 — the size/color sold. Absent = sold without variants. */
+  variantId?: string;
   productName: string;
   qty: number;
   unitPrice: number;
@@ -312,6 +314,8 @@ export function mapSale(raw: Record<string, unknown>): RemoteSale {
       return {
         id: asUuid(l.id, "line.id"),
         productId: asUuid(l.productId, "line.productId"),
+        // B4 — the size/color sold (absent = sold without variants).
+        ...(typeof l.variantId === "string" && l.variantId ? { variantId: l.variantId } : {}),
         productName: String(l.productName ?? ""),
         qty: Number(l.qty),
         unitPrice: asCopJson(l.unitPrice, "unitPrice"),

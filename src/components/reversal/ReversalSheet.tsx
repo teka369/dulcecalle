@@ -12,6 +12,15 @@ import { Button } from "@/components/ui/Button";
 import { ApiError } from "@/data/errors";
 import type { ReversalBody, ReversalResult } from "@/data/http/repository";
 import {
+  LegacyVariantTargets,
+  isLegacyLineError,
+  legacyLinesOf,
+  loadProductVariants,
+  useProductVariants,
+  type LegacyCandidate,
+  type LegacyTargetLine,
+} from "@/components/fashion/LegacyVariantTargets";
+import {
   REVERSAL_REASONS,
   REASON_TEXT_MAX,
   blockerText,
@@ -41,6 +50,10 @@ export type ReversalSheetProps = {
   extraSignature?: string;
   /** «Corregir pago»: first name of the replacement abono's customer (C07.1). */
   replacementName?: string | null;
+  /** B4 — sale lines still to void (remaining > 0); used to ask the target size/color of legacy lines. */
+  saleLines?: LegacyCandidate[];
+  /** B4 — true when the lines come from the server (variantId known), so legacy lines can be pre-shown. */
+  linesFromServer?: boolean;
   preview: (body: ReversalBody) => Promise<ReversalResult>;
   submit: (body: ReversalBody, requestId: string) => Promise<ReversalResult>;
   onDone: (r: ReversalResult) => void;
@@ -58,6 +71,35 @@ export function ReversalSheet(props: ReversalSheetProps) {
   const [error, setError] = useState<string | null>(null);
   const [confirmOld, setConfirmOld] = useState(false);
   const keyRef = useRef<{ sig: string; key: string } | null>(null);
+  // B4 — legacy lines: target size/color per sale line.
+  const [targets, setTargets] = useState<Record<string, string>>({});
+  const [legacyAsked, setLegacyAsked] = useState(false);
+  const [askedLines, setAskedLines] = useState<LegacyTargetLine[]>([]);
+  const saleLines = props.saleLines ?? [];
+  const variantsByProduct = useProductVariants(saleLines.map((l) => l.productId));
+  const knownLegacy = props.linesFromServer ? legacyLinesOf(saleLines, variantsByProduct) : [];
+  const legacyLines = knownLegacy.length > 0 ? knownLegacy : legacyAsked ? askedLines : [];
+  const missingTarget = legacyLines.some((l) => !targets[l.id]);
+  const legacyLinesRef = useRef(legacyLines);
+  const targetsRef = useRef(targets);
+  useEffect(() => {
+    legacyLinesRef.current = legacyLines;
+    targetsRef.current = targets;
+  });
+  const targetsKey = JSON.stringify(legacyLines.map((l) => [l.id, targets[l.id] ?? null]));
+  const withTargets = (body: ReversalBody): ReversalBody => {
+    const lines = legacyLinesRef.current
+      .filter((l) => targetsRef.current[l.id])
+      .map((l) => ({ saleLineId: l.id, variantId: targetsRef.current[l.id]! }));
+    return lines.length > 0 ? { ...body, lines } : body;
+  };
+  const askLegacy = async () => {
+    const sel = saleLines.filter((l) => !l.variantId);
+    const map = await loadProductVariants(sel.map((l) => l.productId));
+    const found = legacyLinesOf(sel, map);
+    setAskedLines(found.length > 0 ? found : sel.map((l) => ({ ...l, variants: map.get(l.productId) ?? [] })));
+    setLegacyAsked(true);
+  };
   const firstRadio = useRef<HTMLInputElement | null>(null);
   const lastSigRef = useRef({ started: false });
   // Callers pass inline closures: run the dry-run on open, and again when the
@@ -83,15 +125,27 @@ export function ReversalSheet(props: ReversalSheetProps) {
         alive = false;
       };
     }
-    const run = () =>
+    const run = () => {
       // The effects do not depend on the reason: preview with a valid one.
-      previewRef.current({ reasonCode: "error_digitacion" })
+      if (legacyLinesRef.current.some((l) => !targetsRef.current[l.id])) {
+        // B4 — wait for the size/color of every legacy line before the dry-run.
+        setPreview(null);
+        return;
+      }
+      return previewRef.current(withTargets({ reasonCode: "error_digitacion" }))
         .then((r) => alive && setPreview(r))
         .catch((e: unknown) => {
           if (!alive) return;
+          if (isLegacyLineError(e)) {
+            // B4 — not a failure: ask which size/color the units go back to.
+            void askLegacy();
+            setPreviewError(null);
+            return;
+          }
           const c = e instanceof ApiError ? e.code : undefined;
           setPreviewError(reversalErrorText(c, props.kind));
         });
+    };
     // First open: right away; later edits of the extra form: debounced.
     const first = !lastSigRef.current.started;
     lastSigRef.current.started = true;
@@ -102,16 +156,16 @@ export function ReversalSheet(props: ReversalSheetProps) {
       if (t) clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [extraSig, extraBlocked]);
+  }, [extraSig, extraBlocked, targetsKey]);
 
   const blockers = (preview?.blockers ?? []).filter((b) => b !== "CONFIRM_OLD_REQUIRED");
   const old = daysOld(props.occurredOn, props.today) > 30;
   const reasonProblem = reasonError(code, text);
-  const disabled = busy || !!reasonProblem || blockers.length > 0 || !!previewError || !!props.extraError;
+  const disabled = busy || !!reasonProblem || blockers.length > 0 || !!previewError || !!props.extraError || missingTarget;
 
   const send = (withOld: boolean) => {
     if (!code) return;
-    const body: ReversalBody = { ...reasonBody(code, text), ...(withOld ? { confirmOld: true } : {}) };
+    const body: ReversalBody = withTargets({ ...reasonBody(code, text), ...(withOld ? { confirmOld: true } : {}) });
     const sig = JSON.stringify([body, props.extraSignature ?? ""]);
     if (!keyRef.current || keyRef.current.sig !== sig) keyRef.current = { sig, key: crypto.randomUUID() };
     setBusy(true);
@@ -126,6 +180,10 @@ export function ReversalSheet(props: ReversalSheetProps) {
         const c = e instanceof ApiError ? e.code : e instanceof Error && "code" in e ? String((e as { code: unknown }).code) : undefined;
         if (c === "CONFIRM_OLD_REQUIRED") {
           setConfirmOld(true);
+          return;
+        }
+        if (c === "LEGACY_LINE_HAS_VARIANTS") {
+          void askLegacy();
           return;
         }
         setError(reversalErrorText(c, props.kind));
@@ -191,6 +249,12 @@ export function ReversalSheet(props: ReversalSheetProps) {
           ) : null}
 
           {props.extra}
+
+          <LegacyVariantTargets
+            lines={legacyLines}
+            value={targets}
+            onChange={(lineId, v) => setTargets((prev) => ({ ...prev, [lineId]: v }))}
+          />
 
           <section aria-live="polite" className="rounded-[var(--r-lg)] bg-surface-2 px-3 py-2.5">
             <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">

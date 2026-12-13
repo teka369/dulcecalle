@@ -49,7 +49,7 @@ Error envelope:
 | 409 | `VARIANT_DUPLICATE` | B4: an active variant with the same size+color (case-insensitive) already exists |
 | 409 | `VARIANTS_NEED_ZERO_STOCK` | B4: first variant on a product that still has stock without variants |
 | 409 | `STOCK_DISTRIBUTION_MISMATCH` | B4: the rows of `variants/distribute` do not add up to the product's current stock |
-| 409 | `LEGACY_LINE_HAS_VARIANTS` | B4: return/void of a sale line made before its product had variants |
+| 409 | `LEGACY_LINE_HAS_VARIANTS` | B4: return/void of a sale line made before its product had variants, sent without the target `variantId`; the client asks for the size/color and resends |
 | 500 | `INTERNAL` | |
 
 Duplicate request_id is **not** 409: it is 200 with the first result.
@@ -235,7 +235,8 @@ No `adjust` endpoint. No client `createdAt` in the past (Dexie tests only).
 ## 6. Returns
 
 `POST /v1/sales/:id/returns`  
-Dto: `{ lines: [{ saleLineId, qty }], requestId, note?, remainder?: "refund" | "credit" }`  
+Dto: `{ lines: [{ saleLineId, qty, variantId? }], requestId, note?, remainder?: "refund" | "credit" }`  
+**B4 legacy lines:** if the sale line has no variant and its product has active variants now, `variantId` (per line) is required: it must be an active variant of that product and business (404 otherwise); without it 409 `LEGACY_LINE_HAS_VARIANTS`. The variant and the product go up together and the stock_move and the return line carry that `variantId`. Ignored for lines sold with a variant and for products without variants. Money unchanged.  
 Server: remaining qty, snapshots from the **sale line** (not current catalog), `splitReturnSettlement` from DOMAIN. C04 (decision 6): the value lowers the customer's debt up to `customer.debt` — **this** sale's open balance first, then the other open debts FIFO; the rest is a cash refund on the original sale method (`remainder: refund`) or saldo a favor (`remainder: credit`). With a customer and a rest > 0, `remainder` is required online (422 `REMAINDER_CHOICE_REQUIRED`); an `X-Offline-Replay` sync without it becomes saldo a favor + `needsReview`. Walk-in sales always refund. Response adds `toCredit`, `remainderMode`, `needsReview`, `allocations[]`. stock_move `devolucion` does **not** reweight avg_cost. cash_move if refund>0. Original sale untouched. Hits **today’s** `occurred_on`, not the sale’s day.
 
 A voided sale (C07) accepts no more returns: 409 `ALREADY_REVERSED`.
@@ -248,7 +249,7 @@ All **owner only** (staff 403), **online only**, Idempotency-Key required (C02 h
 
 | Method and path | Body | Answer |
 |---|---|---|
-| `POST /v1/sales/:id/void` | `{ reasonCode, reasonText?, confirmOld?, requestId?, source? }` | 201 Reversal + `effects`, `warnings[]` |
+| `POST /v1/sales/:id/void` | `{ reasonCode, reasonText?, confirmOld?, requestId?, source?, lines?: [{ saleLineId, variantId }] }` — B4: `lines` gives the target variant of each affected line sold before its product had variants (same rules as returns; dryRun included). `lines` enters the payload hash only when present. | 201 Reversal + `effects`, `warnings[]` |
 | `POST /v1/customers/:id/payments/:paymentId/reverse` | same | same |
 | `POST /v1/customers/:id/payments/:paymentId/correct` | + `replacement { customerId, amount, method, note?, target?, overflow?, requestId }` (requestId ≠ the reversal key) | + `replacementPayment` (`replaces_payment_id` = original) |
 | `GET /v1/reversals?from&to&limit&cursor` | | paged list (`X-Has-More` / `X-Next-Cursor`) |

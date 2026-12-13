@@ -90,6 +90,8 @@ export type ReversalBody = {
   reasonText?: string;
   confirmOld?: boolean;
   source?: "undo" | "manual";
+  /** B4 — void of a sale: target size/color per line sold before its product had variants. */
+  lines?: Array<{ saleLineId: string; variantId: string }>;
 };
 
 /** C07 — 201 reversal (or 200 dryRun preview). Amounts are COP numbers. */
@@ -996,7 +998,7 @@ export class HttpRepository {
     createReturn: async (
       saleId: string,
       input: {
-        lines: Array<{ saleLineId: string; qty: number }>;
+        lines: Array<{ saleLineId: string; qty: number; variantId?: string }>;
         note?: string;
         /** C04 — what to do with value left after debts (T33: always explicit). */
         remainder?: "refund" | "credit";
