@@ -28,7 +28,7 @@ type Props = {
 };
 
 /**
- * The single small-product-image strategy for all of Dulce Calle.
+ * The single small-product-image strategy for the whole app.
  * Fixed size (no layout shift), thumb variant, lazy, official fallback.
  * Financial logic never belongs here: pass the resolved image in.
  */

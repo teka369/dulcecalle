@@ -1,0 +1,100 @@
+/**
+ * B1: active business branding (name + logo), cached per device so the
+ * header does not flash generic on every reload or offline. The cache is
+ * bound to a businessId and ignored for any other business.
+ */
+
+import type { BusinessBrandingInput } from "@/domain/branding/branding";
+import type { AuthStorage } from "@/data/http/session";
+
+export const BRANDING_STORAGE_KEY = "dulcecalle.branding";
+export const BRANDING_CHANGED_EVENT = "dulcecalle:branding-changed";
+
+export type CachedBranding = BusinessBrandingInput & { businessId: string };
+
+function browserStorage(): AuthStorage | null {
+  try {
+    if (typeof localStorage === "undefined") return null;
+    return localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function str(v: unknown): string | null {
+  return typeof v === "string" ? v : null;
+}
+
+export function readCachedBranding(
+  businessId: string | null | undefined,
+  storage: AuthStorage | null = browserStorage(),
+): CachedBranding | null {
+  if (!businessId || !storage) return null;
+  try {
+    const raw = storage.getItem(BRANDING_STORAGE_KEY);
+    if (!raw) return null;
+    const p = JSON.parse(raw) as Record<string, unknown>;
+    if (p.businessId !== businessId) return null;
+    return { businessId, name: str(p.name), displayName: str(p.displayName), logoUrl: str(p.logoUrl) };
+  } catch {
+    return null;
+  }
+}
+
+export function writeCachedBranding(
+  value: CachedBranding,
+  storage: AuthStorage | null = browserStorage(),
+): void {
+  if (!storage) return;
+  try {
+    storage.setItem(
+      BRANDING_STORAGE_KEY,
+      JSON.stringify({
+        businessId: value.businessId,
+        name: value.name ?? null,
+        displayName: value.displayName ?? null,
+        logoUrl: value.logoUrl ?? null,
+      }),
+    );
+  } catch {
+    /* private mode */
+  }
+  if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+    window.dispatchEvent(new CustomEvent(BRANDING_CHANGED_EVENT));
+  }
+}
+
+export function clearCachedBranding(storage: AuthStorage | null = browserStorage()): void {
+  try {
+    storage?.removeItem(BRANDING_STORAGE_KEY);
+  } catch {
+    /* private mode */
+  }
+}
+
+/** Minimal API surface (HttpRepository.business.get) so tests can fake it. */
+export type BrandingSource = {
+  session: { businessId: string | null; authenticated: boolean };
+  business: { get: () => Promise<BusinessBrandingInput & { id: string }> };
+};
+
+/**
+ * Fetch GET /v1/business for the active business and cache it. Returns the
+ * cached value when the request fails (offline), null when no business.
+ */
+export async function refreshActiveBranding(
+  api: BrandingSource,
+  storage: AuthStorage | null = browserStorage(),
+): Promise<CachedBranding | null> {
+  const businessId = api.session.businessId;
+  if (!api.session.authenticated || !businessId) return null;
+  try {
+    const b = await api.business.get();
+    if (b.id !== businessId) return readCachedBranding(businessId, storage);
+    const value: CachedBranding = { businessId, name: b.name ?? null, displayName: b.displayName ?? null, logoUrl: b.logoUrl ?? null };
+    writeCachedBranding(value, storage);
+    return value;
+  } catch {
+    return readCachedBranding(businessId, storage);
+  }
+}

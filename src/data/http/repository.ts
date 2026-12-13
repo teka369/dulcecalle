@@ -1076,7 +1076,39 @@ export class HttpRepository {
     },
   };
 
+  /** B1 adds identity + config of the active business (GET/PATCH /v1/business). */
   readonly business = {
+    get: async (): Promise<RemoteBusiness> => {
+      return this.http.request<RemoteBusiness>("GET", "/business");
+    },
+
+    /** Owner only. Never sends a businessId: the server takes it from X-Business-Id. */
+    update: async (patch: BusinessPatch): Promise<RemoteBusiness> => {
+      return this.http.request<RemoteBusiness>("PATCH", "/business", { body: patch });
+    },
+
+    signLogo: async (requestId: string) => {
+      return this.http.request<{
+        cloudName: string;
+        apiKey: string;
+        uploadUrl: string;
+        timestamp: number;
+        signature: string;
+        publicId: string;
+        requestId: string;
+      }>("POST", "/business/logo-signature", {
+        body: { requestId },
+        idempotencyKey: requestId,
+      });
+    },
+
+    setLogo: async (input: { requestId: string; publicId: string; secureUrl: string }): Promise<RemoteBusiness> => {
+      return this.http.request<RemoteBusiness>("PUT", "/business/logo", { body: input });
+    },
+
+    clearLogo: async (): Promise<RemoteBusiness> => {
+      return this.http.request<RemoteBusiness>("DELETE", "/business/logo");
+    },
     resetData: async (): Promise<{
       deleted: Record<string, number>;
       deletedCustomerIds: string[];
@@ -1117,4 +1149,30 @@ export type RemoteClientEvent = Omit<RemoteClientEventInput, "amount" | "custome
   replacedBy: string | null;
   deviceCreatedAt: string | null;
   createdAt: string;
+};
+
+export type BusinessMode = "candy" | "fashion" | "ledger";
+
+export type RemoteBusiness = {
+  id: string;
+  name: string;
+  displayName: string | null;
+  mode: BusinessMode;
+  timezone: string;
+  logoUrl: string | null;
+  logoPublicId: string | null;
+  contactPhone: string | null;
+  docPrefix: string;
+  modesConfig: Record<string, unknown>;
+  configuredAt: string | null;
+  createdAt: string;
+  role: "owner" | "staff";
+};
+
+export type BusinessPatch = {
+  name?: string;
+  displayName?: string | null;
+  contactPhone?: string | null;
+  docPrefix?: string;
+  modesConfig?: Record<string, unknown>;
 };

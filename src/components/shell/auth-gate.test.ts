@@ -111,7 +111,8 @@ describe("customer portal routing", () => {
       "utf8",
     );
     expect(page).toContain("CustomerLoginForm");
-    expect(page).toContain("/brand/dulcecalle-logo.png");
+    expect(page).toContain("BrandLogo");
+    expect(page).toContain("GENERIC_APP_NAME");
     const form = readFileSync(
       join(__dirname, "../customer/CustomerLoginForm.tsx"),
       "utf8",

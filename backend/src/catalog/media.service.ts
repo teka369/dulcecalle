@@ -79,6 +79,29 @@ export function parseImagePublicId(publicId: string): {
   return { businessId, productId, requestId };
 }
 
+/**
+ * B1: business logo public_id. Same Cloudinary folder as product images
+ * (`dulcecalle/{biz}/...` is a technical identifier and never changes),
+ * under a separate `branding/logo` branch so it can never collide with or
+ * be parsed as a product image.
+ */
+export function logoPublicId(businessId: string, requestId: string): string {
+  return `dulcecalle/${businessId}/branding/logo/${requestId}`;
+}
+
+export function parseLogoPublicId(publicId: string): {
+  businessId: string;
+  requestId: string;
+} | null {
+  const match = /^dulcecalle\/([^/]+)\/branding\/logo\/([^/]+)$/.exec(
+    publicId.trim(),
+  );
+  if (!match) return null;
+  const [, businessId, requestId] = match;
+  if (!UUID_RE.test(businessId) || !UUID_RE.test(requestId)) return null;
+  return { businessId, requestId };
+}
+
 /** Delivery URL builder: inserts one transformation set after /upload/. */
 export function deliveryUrl(
   cloudName: string,
@@ -187,6 +210,58 @@ export class MediaService {
       publicId,
       requestId,
     };
+  }
+
+  /**
+   * B1: signed upload grant for the ACTIVE business logo. The public_id is
+   * minted here from the guard's businessId, never from client input.
+   */
+  signLogoUpload(ctx: BusinessContext, requestId: string): UploadSignature {
+    const config = this.config();
+    const timestamp = Math.floor(Date.now() / 1000);
+    const publicId = logoPublicId(ctx.businessId, requestId);
+    const signature = signUploadParams(
+      { public_id: publicId, timestamp },
+      config.apiSecret,
+    );
+    return {
+      cloudName: config.cloudName,
+      apiKey: config.apiKey,
+      uploadUrl: `https://api.cloudinary.com/v1_1/${config.cloudName}/image/upload`,
+      timestamp,
+      signature,
+      publicId,
+      requestId,
+    };
+  }
+
+  /**
+   * B1: validate an uploaded logo before it is stored on the business. The
+   * public_id must sit in the active business' logo folder (a publicId from
+   * another business, or a product image, is rejected) and the URL must be
+   * this cloud's delivery URL for that exact public_id.
+   */
+  assertBusinessLogo(
+    ctx: BusinessContext,
+    input: { publicId: string; secureUrl: string; requestId: string },
+  ): { publicId: string; secureUrl: string } {
+    const config = this.config();
+    const parsed = parseLogoPublicId(input.publicId);
+    if (
+      !parsed ||
+      parsed.businessId !== ctx.businessId ||
+      parsed.requestId !== input.requestId
+    ) {
+      throw new AppError(ERROR_CODES.VALIDATION, "Identificador de logo inválido.");
+    }
+    const expectedPrefix = `https://res.cloudinary.com/${config.cloudName}/image/upload/`;
+    if (
+      !input.secureUrl.startsWith(expectedPrefix) ||
+      !input.secureUrl.includes(input.publicId)
+    ) {
+      throw new AppError(ERROR_CODES.VALIDATION, "URL de logo inválida.");
+    }
+    return { publicId: input.publicId.trim(), secureUrl: input.secureUrl };
   }
 
   /**

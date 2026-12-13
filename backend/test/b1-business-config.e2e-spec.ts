@@ -1,0 +1,287 @@
+import { INestApplication, ValidationPipe } from "@nestjs/common";
+import { Test } from "@nestjs/testing";
+import { execSync } from "child_process";
+import { randomUUID } from "crypto";
+import * as path from "path";
+import * as bcrypt from "bcrypt";
+import request from "supertest";
+import { AppModule } from "../src/app.module";
+import { PrismaService } from "../src/prisma/prisma.service";
+import { installBigIntJson } from "../src/shared/bigint";
+import { HttpErrorFilter } from "../src/shared/http/http-error.filter";
+import { startLocalPostgres, type PgHandle } from "./pg-harness";
+import { seedOwner } from "./seed-owner";
+
+installBigIntJson();
+
+const CLOUD = "b1-test-cloud";
+
+describe("B1: /v1/business config, logo and health/live (tenant-isolated)", () => {
+  let app: INestApplication;
+  let pg: PgHandle | null = null;
+  let prisma: PrismaService;
+  let tokenA = "";
+  let bizA = "";
+  let tokenB = "";
+  let bizB = "";
+  let staffToken = "";
+  const savedEnv: Record<string, string | undefined> = {};
+
+  beforeAll(async () => {
+    for (const k of ["CLOUDINARY_CLOUD_NAME", "CLOUDINARY_API_KEY", "CLOUDINARY_API_SECRET"]) savedEnv[k] = process.env[k];
+    process.env.CLOUDINARY_CLOUD_NAME = CLOUD;
+    process.env.CLOUDINARY_API_KEY = "b1-test-key";
+    process.env.CLOUDINARY_API_SECRET = "b1-test-secret";
+
+    pg = await startLocalPostgres();
+    process.env.DATABASE_URL = pg.url;
+    process.env.JWT_SECRET = "test-access-secret";
+    process.env.JWT_REFRESH_SECRET = "test-refresh-secret";
+    execSync("npx prisma migrate deploy", {
+      cwd: path.join(__dirname, ".."),
+      env: { ...process.env },
+      stdio: "inherit",
+    });
+
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = moduleRef.createNestApplication();
+    app.setGlobalPrefix("v1");
+    app.useGlobalPipes(
+      new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+        transformOptions: { enableImplicitConversion: true },
+      }),
+    );
+    app.useGlobalFilters(new HttpErrorFilter());
+    await app.init();
+    prisma = app.get(PrismaService);
+
+    const a = await seedOwner(app, "b1-a@test.co", "Tienda A");
+    tokenA = a.accessToken;
+    bizA = a.business.id;
+    const b = await seedOwner(app, "b1-b@test.co", "Tienda B");
+    tokenB = b.accessToken;
+    bizB = b.business.id;
+
+    const staffId = randomUUID();
+    const email = `b1-staff-${staffId}@test.co`;
+    await prisma.user.create({ data: { id: staffId, email, passwordHash: await bcrypt.hash("password12", 12) } });
+    await prisma.businessMembership.create({ data: { id: randomUUID(), businessId: bizA, userId: staffId, role: "staff" } });
+    const sl = await request(app.getHttpServer()).post("/v1/auth/login").send({ email, password: "password12" });
+    staffToken = sl.body.accessToken;
+  }, 180000);
+
+  afterAll(async () => {
+    await app?.close();
+    pg?.stop();
+    for (const [k, v] of Object.entries(savedEnv)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  });
+
+  const api = () => request(app.getHttpServer());
+  const authA = () => ({ Authorization: `Bearer ${tokenA}`, "X-Business-Id": bizA });
+  const authB = () => ({ Authorization: `Bearer ${tokenB}`, "X-Business-Id": bizB });
+  const authStaff = () => ({ Authorization: `Bearer ${staffToken}`, "X-Business-Id": bizA });
+  const rowB = () => prisma.business.findUniqueOrThrow({ where: { id: bizB } });
+
+  describe("GET /v1/health/live", () => {
+    it("is public, minimal and never touches the database", async () => {
+      const spy = jest.spyOn(prisma, "$queryRaw");
+      const res = await api().get("/v1/health/live").expect(200);
+      expect(res.body).toEqual({ status: "ok" });
+      expect(spy).not.toHaveBeenCalled();
+      spy.mockRestore();
+    });
+
+    it("keeps /v1/health unchanged (DB check)", async () => {
+      const res = await api().get("/v1/health").expect(200);
+      expect(res.body).toEqual({ ok: true, db: "up" });
+    });
+  });
+
+  describe("GET /v1/business", () => {
+    it("rejects no token (401) and no X-Business-Id (403)", async () => {
+      await api().get("/v1/business").expect(401);
+      await api().get("/v1/business").set({ Authorization: `Bearer ${tokenA}` }).expect(403);
+    });
+
+    it("rejects another business' id in X-Business-Id (403)", async () => {
+      await api().get("/v1/business").set({ Authorization: `Bearer ${tokenA}`, "X-Business-Id": bizB }).expect(403);
+    });
+
+    it("returns the active business with the additive defaults", async () => {
+      const res = await api().get("/v1/business").set(authA()).expect(200);
+      expect(res.body).toMatchObject({
+        id: bizA,
+        name: "Tienda A",
+        displayName: null,
+        mode: "candy",
+        docPrefix: "DC",
+        logoUrl: null,
+        logoPublicId: null,
+        contactPhone: null,
+        modesConfig: {},
+        configuredAt: null,
+        timezone: "America/Bogota",
+        role: "owner",
+      });
+    });
+
+    it("staff can read (role staff)", async () => {
+      const res = await api().get("/v1/business").set(authStaff()).expect(200);
+      expect(res.body.id).toBe(bizA);
+      expect(res.body.role).toBe("staff");
+    });
+  });
+
+  describe("PATCH /v1/business", () => {
+    it("owner updates only the active business and sets configuredAt once", async () => {
+      const before = await rowB();
+      const res = await api()
+        .patch("/v1/business")
+        .set(authA())
+        .send({ displayName: "  Mi Tienda  ", contactPhone: "+57 300 123 4567", docPrefix: "SG", modesConfig: { lowStock: 2 } })
+        .expect(200);
+      expect(res.body).toMatchObject({ id: bizA, displayName: "Mi Tienda", contactPhone: "+57 300 123 4567", docPrefix: "SG", modesConfig: { lowStock: 2 } });
+      expect(res.body.configuredAt).toEqual(expect.any(String));
+      const first = res.body.configuredAt;
+      const again = await api().patch("/v1/business").set(authA()).send({ name: "Tienda A2" }).expect(200);
+      expect(again.body.name).toBe("Tienda A2");
+      expect(again.body.configuredAt).toBe(first);
+      expect(await rowB()).toEqual(before);
+    });
+
+    it("null clears optional fields", async () => {
+      const res = await api().patch("/v1/business").set(authA()).send({ displayName: null, contactPhone: null }).expect(200);
+      expect(res.body.displayName).toBeNull();
+      expect(res.body.contactPhone).toBeNull();
+    });
+
+    it("never trusts a businessId in the body (rejected, other business untouched)", async () => {
+      const before = await rowB();
+      await api().patch("/v1/business").set(authA()).send({ businessId: bizB, displayName: "Hack" }).expect(400);
+      await api().patch("/v1/business").set(authA()).send({ id: bizB, displayName: "Hack" }).expect(400);
+      expect(await rowB()).toEqual(before);
+    });
+
+    it("rejects PATCH of another business through the header (403)", async () => {
+      const before = await rowB();
+      await api()
+        .patch("/v1/business")
+        .set({ Authorization: `Bearer ${tokenA}`, "X-Business-Id": bizB })
+        .send({ displayName: "Hack" })
+        .expect(403);
+      expect(await rowB()).toEqual(before);
+    });
+
+    it("rejects staff (403)", async () => {
+      await api().patch("/v1/business").set(authStaff()).send({ displayName: "Staff" }).expect(403);
+    });
+
+    it("rejects read-only and logo fields, and invalid values (400)", async () => {
+      for (const body of [
+        { mode: "fashion" },
+        { logoUrl: "https://example.com/x.png" },
+        { logoPublicId: `dulcecalle/${bizA}/branding/logo/${randomUUID()}` },
+        { timezone: "UTC" },
+        { configuredAt: new Date().toISOString() },
+        { docPrefix: "dc" },
+        { docPrefix: "TOOLONG" },
+        { docPrefix: null },
+        { name: "   " },
+        { name: null },
+        { contactPhone: "abc" },
+        { modesConfig: [1, 2] },
+        { modesConfig: { big: "x".repeat(9000) } },
+      ]) {
+        const res = await api().patch("/v1/business").set(authA()).send(body);
+        expect({ body, status: res.status }).toEqual({ body, status: 400 });
+      }
+      const row = await prisma.business.findUniqueOrThrow({ where: { id: bizA } });
+      expect(row.mode).toBe("candy");
+      expect(row.logoUrl).toBeNull();
+    });
+  });
+
+  describe("business logo (Cloudinary signed upload)", () => {
+    const url = (publicId: string) => `https://res.cloudinary.com/${CLOUD}/image/upload/v1/${publicId}.png`;
+
+    it("signs a public_id inside the active business' logo folder", async () => {
+      const rid = randomUUID();
+      const res = await api().post("/v1/business/logo-signature").set(authA()).set("Idempotency-Key", rid).send({}).expect(201);
+      expect(res.body.publicId).toBe(`dulcecalle/${bizA}/branding/logo/${rid}`);
+      expect(res.body.signature).toMatch(/^[0-9a-f]{40}$/);
+      expect(JSON.stringify(res.body)).not.toContain("b1-test-secret");
+    });
+
+    it("staff cannot sign or set a logo (403)", async () => {
+      const rid = randomUUID();
+      await api().post("/v1/business/logo-signature").set(authStaff()).set("Idempotency-Key", rid).send({}).expect(403);
+      const publicId = `dulcecalle/${bizA}/branding/logo/${rid}`;
+      await api().put("/v1/business/logo").set(authStaff()).send({ requestId: rid, publicId, secureUrl: url(publicId) }).expect(403);
+    });
+
+    it("stores a logo whose public_id belongs to the active business", async () => {
+      const rid = randomUUID();
+      const publicId = `dulcecalle/${bizA}/branding/logo/${rid}`;
+      const res = await api().put("/v1/business/logo").set(authA()).send({ requestId: rid, publicId, secureUrl: url(publicId) }).expect(200);
+      expect(res.body.logoPublicId).toBe(publicId);
+      expect(res.body.logoUrl).toBe(url(publicId));
+    });
+
+    it("rejects a logo public_id from another business; neither business changes", async () => {
+      const beforeA = await prisma.business.findUniqueOrThrow({ where: { id: bizA } });
+      const beforeB = await rowB();
+      const rid = randomUUID();
+      const foreign = `dulcecalle/${bizB}/branding/logo/${rid}`;
+      await api().put("/v1/business/logo").set(authA()).send({ requestId: rid, publicId: foreign, secureUrl: url(foreign) }).expect(400);
+      expect(await prisma.business.findUniqueOrThrow({ where: { id: bizA } })).toEqual(beforeA);
+      expect(await rowB()).toEqual(beforeB);
+    });
+
+    it("rejects product-image ids, mismatched requestId, foreign cloud and URL/id mismatch", async () => {
+      const rid = randomUUID();
+      const own = `dulcecalle/${bizA}/branding/logo/${rid}`;
+      const product = `dulcecalle/${bizA}/products/${randomUUID()}/${rid}`;
+      for (const body of [
+        { requestId: rid, publicId: product, secureUrl: url(product) },
+        { requestId: randomUUID(), publicId: own, secureUrl: url(own) },
+        { requestId: rid, publicId: own, secureUrl: `https://res.cloudinary.com/other-cloud/image/upload/v1/${own}.png` },
+        { requestId: rid, publicId: own, secureUrl: url(`dulcecalle/${bizA}/branding/logo/${randomUUID()}`) },
+        { requestId: rid, publicId: `../${own}`, secureUrl: url(own) },
+      ]) {
+        const res = await api().put("/v1/business/logo").set(authA()).send(body);
+        expect({ body, status: res.status }).toEqual({ body, status: 400 });
+      }
+    });
+
+    it("B's owner cannot read or change A's logo", async () => {
+      const rid = randomUUID();
+      const aPublicId = `dulcecalle/${bizA}/branding/logo/${rid}`;
+      await api().put("/v1/business/logo").set(authB()).send({ requestId: rid, publicId: aPublicId, secureUrl: url(aPublicId) }).expect(400);
+      await api().delete("/v1/business/logo").set({ Authorization: `Bearer ${tokenB}`, "X-Business-Id": bizA }).expect(403);
+      const a = await prisma.business.findUniqueOrThrow({ where: { id: bizA } });
+      expect(a.logoUrl).not.toBeNull();
+    });
+
+    it("owner clears the logo", async () => {
+      const res = await api().delete("/v1/business/logo").set(authA()).expect(200);
+      expect(res.body.logoUrl).toBeNull();
+      expect(res.body.logoPublicId).toBeNull();
+    });
+  });
+
+  it("portal login returns the store branding (name + logo)", async () => {
+    const url2 = () => `https://res.cloudinary.com/${CLOUD}/image/upload/v1/dulcecalle/${bizB}/branding/logo/x.png`;
+    await prisma.business.update({ where: { id: bizB }, data: { displayName: "Boutique B", logoUrl: url2() } });
+    const cust = await api().post("/v1/customers").set(authB()).set("Idempotency-Key", randomUUID()).send({ name: "Cliente Portal" }).expect(201);
+    await api().post(`/v1/customers/${cust.body.id}/pin`).set(authB()).send({ pin: "135790" }).expect(201);
+    const login = await api().post("/v1/customer-access/login").send({ code: cust.body.code, pin: "135790", businessId: bizB });
+    expect([200, 201]).toContain(login.status);
+    expect(login.body.business).toMatchObject({ id: bizB, name: "Boutique B", logoUrl: url2() });
+  });
+});

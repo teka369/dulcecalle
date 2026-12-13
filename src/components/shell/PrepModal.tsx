@@ -5,6 +5,8 @@ import { GlyphIcon } from "@/components/ui/icons";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { usePrep } from "@/store/prepStore";
+import { useActiveBranding } from "@/components/brand/use-active-branding";
+import { resolveBranding } from "@/domain/branding/branding";
 
 const GROUP_TITLES = {
   app: "Aplicación",
@@ -45,6 +47,8 @@ function TaskIcon({ status }: { status: string }) {
  */
 export function PrepModal() {
   const { phase, tasks, completed, total, modalOpen, evaluate, continueUsing, hideModal, start } = usePrep();
+  // B1: the active business' name, or the generic «Sistema de gestión».
+  const appName = resolveBranding(useActiveBranding()).name;
 
   const pathname = usePathname();
   useEffect(() => {
@@ -108,7 +112,7 @@ export function PrepModal() {
             <div className="bg-hero px-5 pb-6 pt-5 text-on-hero">
               <h2 id="prep-title" className="flex items-center gap-2 text-[22px] font-semibold">
                 <span aria-hidden className="[&_svg]:size-6"><GlyphIcon name="check" /></span>
-                Dulce Calle está listo
+                Todo listo en {appName}
               </h2>
             </div>
             <div className="-mt-3 rounded-t-[28px] bg-bg px-5 pb-5 pt-4">
@@ -124,7 +128,7 @@ export function PrepModal() {
           <>
             <div className="bg-hero px-5 pb-6 pt-5 text-on-hero">
               <h2 id="prep-title" className="text-[22px] font-semibold">
-                Preparando Dulce Calle
+                Preparando {appName}
               </h2>
               <p className="mt-1 text-sm leading-snug text-on-hero-muted">
                 Estamos guardando productos, clientes, proveedores, ventas, fiados, caja y movimientos en este teléfono.
@@ -208,7 +212,7 @@ export function PrepModal() {
               </div>
             )}
 
-            <p className="mt-4 text-xs text-ink-muted">Puedes seguir usando Dulce Calle. Lo que falte se indica en cada pantalla.</p>
+            <p className="mt-4 text-xs text-ink-muted">Puedes seguir usando {appName}. Lo que falte se indica en cada pantalla.</p>
             <button
               type="button"
               onClick={continueUsing}

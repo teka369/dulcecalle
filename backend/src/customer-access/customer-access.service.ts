@@ -135,7 +135,7 @@ export class CustomerAccessService {
     // unambiguous (2 rows). With one, read a bounded set and pick by store.
     const rows = await this.prisma.customer.findMany({
       where,
-      include: { business: { select: { timezone: true, name: true } } },
+      include: { business: { select: { timezone: true, name: true, displayName: true, logoUrl: true } } },
       orderBy: { id: "asc" },
       take: store ? 50 : 2,
     });
@@ -190,6 +190,9 @@ export class CustomerAccessService {
       business: {
         id: customer.businessId,
         timezone: customer.business.timezone,
+        // B1: portal branding (logo + visible name of the customer's store).
+        name: customer.business.displayName ?? customer.business.name,
+        logoUrl: customer.business.logoUrl,
       },
       accessToken: issued.accessToken,
       refreshToken: issued.refreshToken,

@@ -26,7 +26,7 @@ export const PALETTE_META: Record<
     scheme?: "light" | "dark";
   }
 > = {
-  amber: { label: "DulceCalle", swatch: "#FF8C42" },
+  amber: { label: "Ámbar", swatch: "#FF8C42" },
   ocean: { label: "Ocean", swatch: "#2B6F8A" },
   emerald: { label: "Emerald", swatch: "#2F6F4E" },
   violet: { label: "Violet", swatch: "#6B4C9A" },

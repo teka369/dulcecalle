@@ -8,7 +8,7 @@
 export const STATS_COPY = {
   masItem: "Estadísticas",
   title: "Estadísticas",
-  subtitle: "DulceCalle",
+  subtitle: "Sistema de gestión",
 
   periodHoy: "Hoy",
   periodSemana: "Semana",

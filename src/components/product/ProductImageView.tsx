@@ -13,7 +13,7 @@ type Props = {
 
 /**
  * Single product photo. Never renders a broken icon or a raw URL:
- * missing sources show the Dulce Calle placeholder, load errors swap to
+ * missing sources show the generic placeholder, load errors swap to
  * it as well.
  */
 export function ProductImageView({
@@ -34,7 +34,7 @@ export function ProductImageView({
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src="/DulceCalle.png"
+          src="/brand/placeholder.svg"
           alt=""
           aria-hidden
           className="h-2/3 w-2/3 object-contain opacity-60"

@@ -18,6 +18,13 @@ enum ProductKind {
   combo
 }
 
+/// B1: business mode. Existing businesses stay candy (dulcería).
+enum BusinessMode {
+  candy
+  fashion
+  ledger
+}
+
 enum MembershipRole {
   owner
   staff
@@ -141,6 +148,16 @@ model Business {
   name      String
   timezone  String   @default("America/Bogota")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  /// B1: identity + mode live on Business (Setting is wiped by the data reset).
+  mode         BusinessMode @default(candy)
+  displayName  String?      @map("display_name")
+  logoUrl      String?      @map("logo_url")
+  logoPublicId String?      @map("logo_public_id")
+  contactPhone String?      @map("contact_phone")
+  docPrefix    String       @default("DC") @map("doc_prefix")
+  modesConfig  Json         @default("{}") @map("modes_config")
+  configuredAt DateTime?    @map("configured_at") @db.Timestamptz(3)
 
   memberships        BusinessMembership[]
   products           Product[]

@@ -196,7 +196,7 @@ export default function AgregarDeudaAnteriorPage() {
           value={amountRaw}
           onChange={setAmountRaw}
           error={error}
-          hint="Lo que ya debía antes de usar DulceCalle. No es una venta: no mueve caja ni inventario."
+          hint="Lo que ya debía antes de usar este sistema. No es una venta: no mueve caja ni inventario."
         />
         {preview != null ? (
           <RowGroup label="Resultado">
