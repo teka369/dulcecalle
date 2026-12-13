@@ -8,7 +8,6 @@ import { getPwaApi } from "@/data/pwa/api";
 import { writeCachedBranding } from "@/data/pwa/business-branding";
 import {
   MODE_LABELS,
-  TIMEZONE_OPTIONS,
   buildProfilePatch,
   profileFormFrom,
   type ProfileForm,
@@ -48,8 +47,6 @@ export function BusinessProfilePanel({
       </p>
     );
   }
-  const zones: string[] = [...TIMEZONE_OPTIONS];
-  if (!zones.includes(form.timezone)) zones.push(form.timezone);
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4" data-testid="negocio-form" noValidate>
       <Card>
@@ -77,21 +74,10 @@ export function BusinessProfilePanel({
           className="mt-2"
           autoComplete="tel"
         />
-        <label className="mt-4 block text-sm font-medium" htmlFor="negocio-tz">
-          Zona horaria
-        </label>
-        <select
-          id="negocio-tz"
-          value={form.timezone}
-          onChange={(e) => onChange?.({ ...form, timezone: e.target.value })}
-          className="mt-2 min-h-11 w-full rounded-[var(--r-md)] border border-border bg-surface px-3 text-base text-ink"
-        >
-          {zones.map((z) => (
-            <option key={z} value={z}>
-              {z}
-            </option>
-          ))}
-        </select>
+        <p className="mt-4 text-sm font-medium">Zona horaria</p>
+        <p className="mt-1 text-sm text-ink-muted" data-testid="negocio-timezone">
+          {business.timezone} · no se puede cambiar
+        </p>
         <p className="mt-4 text-sm font-medium">Tipo de negocio</p>
         <p className="mt-1 text-sm text-ink-muted" data-testid="negocio-mode">
           {MODE_LABELS[business.mode] ?? business.mode} · no se puede cambiar aquí
@@ -114,10 +100,10 @@ export function BusinessProfilePanel({
   );
 }
 
-/** Owner-only «Mi negocio»: name, phone, timezone (mode read-only) + the B1 logo flow. */
+/** Owner-only «Mi negocio»: name, phone (timezone and mode read-only) + the B1 logo flow. */
 export function BusinessProfileScreen() {
   const [business, setBusiness] = useState<RemoteBusiness | null>(null);
-  const [form, setForm] = useState<ProfileForm>({ displayName: "", contactPhone: "", timezone: "America/Bogota" });
+  const [form, setForm] = useState<ProfileForm>({ displayName: "", contactPhone: "" });
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

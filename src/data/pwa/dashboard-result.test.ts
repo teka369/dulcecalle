@@ -15,6 +15,7 @@ const api = {
   },
   cash: { today: vi.fn() },
   business: { get: vi.fn() },
+  auth: { businesses: vi.fn() },
   inventory: { moves: vi.fn() },
 };
 
@@ -99,8 +100,22 @@ describe("OBS-5 businessLabel comes from GET /v1/business (displayName → name)
     expect(api.business.get).toHaveBeenCalledTimes(1);
   });
 
-  it("is null when the business cannot be read (never invents a name)", async () => {
+  it("GET /v1/business fails and no cache: falls back to the name from the session's businesses list", async () => {
     api.business.get.mockRejectedValue(new NetworkError("offline"));
+    api.auth.businesses.mockResolvedValue([
+      { id: "other", name: "Otra", timezone: "America/Bogota", role: "owner" },
+      { id: ID, name: "Dulces Ana", timezone: "America/Bogota", role: "owner" },
+    ]);
+    expect((await loadDashboardResult()).snapshot.businessLabel).toBe("Dulces Ana");
+    expect(api.auth.businesses).toHaveBeenCalledTimes(1);
+    // Offline afterwards: the remembered name keeps the header from going blank.
+    api.auth.businesses.mockRejectedValue(new NetworkError("offline"));
+    expect((await loadDashboardResult()).snapshot.businessLabel).toBe("Dulces Ana");
+  });
+
+  it("is null only when neither the business nor the businesses list can be read and nothing is remembered", async () => {
+    api.business.get.mockRejectedValue(new NetworkError("offline"));
+    api.auth.businesses.mockRejectedValue(new NetworkError("offline"));
     expect((await loadDashboardResult()).snapshot.businessLabel).toBeNull();
   });
 });

@@ -10,11 +10,14 @@ const html = (el: ReturnType<typeof h>) => renderToStaticMarkup(el);
 const biz = { name: "Dulces Ana", displayName: null, contactPhone: "3001234567", timezone: "America/Bogota", mode: "fashion" as const, role: "owner" as const };
 
 describe("OBS-3 Mi negocio", () => {
-  it("owner sees name, phone, timezone and the mode as read-only text (no mode input)", () => {
+  it("owner sees name and phone; timezone and mode are read-only text (no timezone select, no mode input)", () => {
     const out = html(h(BusinessProfilePanel, { business: biz, form: profileFormFrom(biz) }));
     expect(out).toContain('id="negocio-name"');
     expect(out).toContain('id="negocio-phone"');
-    expect(out).toContain('id="negocio-tz"');
+    expect(out).not.toContain("<select");
+    expect(out).not.toContain('id="negocio-tz"');
+    expect(out).toContain('data-testid="negocio-timezone"');
+    expect(out).toContain("America/Bogota · no se puede cambiar");
     expect(out).toContain("Ropa y calzado");
     expect(out).toContain("no se puede cambiar aquí");
     expect(out).not.toMatch(/name="mode"|id="negocio-mode"[^>]*<input/);

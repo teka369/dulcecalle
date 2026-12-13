@@ -6,6 +6,7 @@ import { ApiError } from "@/data/errors";
 import { HttpRepository } from "@/data/http/repository";
 import { getPwaAuthSession } from "@/data/http/session";
 import { apiBaseUrl } from "@/data/backend";
+import { rememberBusinessName } from "@/data/pwa/business-branding";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
@@ -42,6 +43,9 @@ export function StoreLoginForm() {
     try {
       const repo = new HttpRepository(base, session);
       const result = await repo.auth.login(email, password);
+      // Keep the membership names on this device: last-resort business name
+      // when GET /v1/business fails and nothing is cached (Inicio header).
+      for (const m of result.memberships) rememberBusinessName(m.businessId, m.business.name);
       if (result.memberships.length > 1 && !session.businessId) {
         setMemberships(
           result.memberships.map((m) => ({

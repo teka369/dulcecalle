@@ -10,21 +10,6 @@ export const MODE_LABELS: Record<BusinessMode, string> = {
   ledger: "Registro de ingresos",
 };
 
-export const TIMEZONE_OPTIONS = [
-  "America/Bogota",
-  "America/Mexico_City",
-  "America/Lima",
-  "America/Guayaquil",
-  "America/Caracas",
-  "America/Santiago",
-  "America/Argentina/Buenos_Aires",
-  "America/Sao_Paulo",
-  "America/Panama",
-  "America/New_York",
-  "Europe/Madrid",
-  "UTC",
-] as const;
-
 /** Same rule as the server (PatchBusinessDto.contactPhone). */
 export const PHONE_RE = /^\+?[0-9 ()-]{7,20}$/;
 
@@ -35,19 +20,19 @@ export type ProfileSource = {
   timezone: string;
 };
 
-export type ProfileForm = { displayName: string; contactPhone: string; timezone: string };
+export type ProfileForm = { displayName: string; contactPhone: string };
 
 export type ProfilePatch = {
   displayName?: string | null;
   contactPhone?: string | null;
-  timezone?: string;
 };
 
 export function profileFormFrom(b: ProfileSource): ProfileForm {
-  return { displayName: b.displayName?.trim() || b.name, contactPhone: b.contactPhone ?? "", timezone: b.timezone };
+  return { displayName: b.displayName?.trim() || b.name, contactPhone: b.contactPhone ?? "" };
 }
 
 /**
+ * Timezone and mode are read-only in v1 and are never sent.
  * Only the fields that changed. The visible name equal to the business name
  * (or empty) clears displayName, so the name stays the single fallback.
  */
@@ -65,9 +50,5 @@ export function buildProfilePatch(
   if (phone && !PHONE_RE.test(phone)) return { ok: false, error: "Teléfono inválido." };
   const nextPhone = phone || null;
   if (nextPhone !== (source.contactPhone?.trim() || null)) patch.contactPhone = nextPhone;
-
-  const tz = form.timezone.trim();
-  if (!tz) return { ok: false, error: "Elige una zona horaria." };
-  if (tz !== source.timezone) patch.timezone = tz;
   return { ok: true, patch };
 }

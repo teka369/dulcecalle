@@ -149,7 +149,10 @@ export function InicioDashboard({
   // B1 (OBS-5): logo or initials + displayName → name from GET /v1/business (not /v1/me).
   const brand = resolveBranding(useActiveBranding());
   const hasBrand = brand.kind !== "generic";
+  // No branding (GET /v1/business failed and no cache): generic icon + the
+  // fallback name from the session's businesses list. Never blank.
   const businessName = hasBrand ? brand.name : snap.businessLabel;
+  const showTile = hasBrand || Boolean(businessName);
   const ventas = salesCaption(snap.todaySalesCount);
   const days = useWeekSeries(snap.todaySalesTotal);
   const quick = QUICK_LINKS.map((item) =>
@@ -181,7 +184,7 @@ export function InicioDashboard({
         ) : null}
         <header className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-start gap-3">
-            {hasBrand ? (
+            {showTile ? (
               <span data-testid="inicio-brand" className="mt-0.5 shrink-0">
                 <BrandLogo branding={brand} size={44} decorative />
               </span>
