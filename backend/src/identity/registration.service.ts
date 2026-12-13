@@ -30,7 +30,7 @@ import {
   canReplaceRegistrationCredentials,
 } from "./registration-token";
 import { assertTurnstile } from "./turnstile";
-import { isIanaTimezone } from "../shared/timezone";
+import { canonicalTimezone } from "../shared/timezone";
 import { DEFAULT_TZ } from "../shared/clock";
 import type { BusinessMode } from "@prisma/client";
 
@@ -104,8 +104,9 @@ export class RegistrationService {
     if (!["candy", "fashion", "ledger"].includes(dto.mode)) {
       throw new AppError(ERROR_CODES.VALIDATION, "Elige el tipo de negocio.");
     }
-    const timezone = dto.timezone?.trim() || DEFAULT_TZ;
-    if (!isIanaTimezone(timezone)) throw new AppError(ERROR_CODES.VALIDATION, "Zona horaria inválida.");
+    // Stored in the canonical IANA spelling (america/bogota → America/Bogota) or 400.
+    const timezone = canonicalTimezone(dto.timezone?.trim() || DEFAULT_TZ);
+    if (!timezone) throw new AppError(ERROR_CODES.VALIDATION, "Zona horaria inválida.");
     return { storeName, mode: dto.mode, timezone, contactPhone: dto.contactPhone?.trim() || null };
   }
 
