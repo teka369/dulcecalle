@@ -20,6 +20,7 @@ import { BrandLogo } from "@/components/account/BrandLogo";
 import { useActiveBranding } from "@/components/brand/use-active-branding";
 import { resolveBranding } from "@/domain/branding/branding";
 import { SyncPill } from "@/components/shell/SyncPill";
+import { PrepIndicator } from "@/components/shell/PrepIndicator";
 import { useBusinessMode } from "@/components/brand/use-business-mode";
 import { dashboardForMode, type BusinessMode } from "@/domain/mode/policy";
 
@@ -228,8 +229,9 @@ export function InicioDashboard({
           {show.cajaPill ? <HeroPill href={pill.href} label={pill.label} dot={pill.dot} /> : null}
         </header>
         {/* B3: sync status sits inline here; on Inicio it never floats over the lists. */}
-        <div className="mt-3 flex">
+        <div className="mt-3 flex flex-wrap items-center gap-2">
           <SyncPill inline />
+          <PrepIndicator inline />
         </div>
 
         <div className="mt-7" aria-label="Ventas de hoy">
