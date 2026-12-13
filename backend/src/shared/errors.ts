@@ -33,6 +33,8 @@ export const ERROR_CODES = {
   LINK_USED: "LINK_USED",
   LINK_REVOKED: "LINK_REVOKED",
   RATE_LIMIT: "RATE_LIMIT",
+  /** B1: Cloudinary env vars missing on this server (logo upload unavailable). */
+  MEDIA_NOT_CONFIGURED: "MEDIA_NOT_CONFIGURED",
   INTERNAL: "INTERNAL",
 } as const;
 
@@ -73,6 +75,7 @@ export const HTTP_FOR_CODE: Record<ErrorCode, number> = {
   LINK_USED: 410,
   LINK_REVOKED: 410,
   RATE_LIMIT: 429,
+  MEDIA_NOT_CONFIGURED: 503,
   INTERNAL: 500,
 };
 

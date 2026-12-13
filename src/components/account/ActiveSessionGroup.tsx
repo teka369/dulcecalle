@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ResetBusinessDataZone } from "./ResetBusinessDataZone";
+import { BusinessLogoField } from "./BusinessLogoField";
 import { RowGroup } from "@/components/ui/RowGroup";
 import { Row } from "@/components/ui/Row";
 import { SectionHead } from "@/components/ui/SectionHead";
@@ -24,6 +25,7 @@ export function ActiveSessionGroup({
           <Row title={email ?? "Sesión activa"} meta={hasBusiness ? "Negocio seleccionado" : "Sesión en el servidor"} />
         </RowGroup>
       </section>
+      {hasBusiness ? <BusinessLogoField /> : null}
       <Link
         href="/"
         className="flex min-h-12 w-full items-center justify-center rounded-[var(--r-md)] bg-cta text-base font-semibold text-cta-fg"

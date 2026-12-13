@@ -175,6 +175,22 @@ export class MediaService {
     return config;
   }
 
+  /**
+   * B1: Cloudinary config for the business logo. Missing env vars are an
+   * explicit 503 MEDIA_NOT_CONFIGURED (no Base64 / disk fallback).
+   * Product images keep their existing behaviour.
+   */
+  private logoConfig(): CloudinaryConfig {
+    const config = readCloudinaryConfig();
+    if (!config) {
+      throw new AppError(
+        ERROR_CODES.MEDIA_NOT_CONFIGURED,
+        "La subida de logo no está disponible.",
+      );
+    }
+    return config;
+  }
+
   private async requireProduct(ctx: BusinessContext, productId: string) {
     const product = await this.prisma.product.findFirst({
       where: { id: productId, businessId: ctx.businessId },
@@ -217,7 +233,7 @@ export class MediaService {
    * minted here from the guard's businessId, never from client input.
    */
   signLogoUpload(ctx: BusinessContext, requestId: string): UploadSignature {
-    const config = this.config();
+    const config = this.logoConfig();
     const timestamp = Math.floor(Date.now() / 1000);
     const publicId = logoPublicId(ctx.businessId, requestId);
     const signature = signUploadParams(
@@ -245,7 +261,7 @@ export class MediaService {
     ctx: BusinessContext,
     input: { publicId: string; secureUrl: string; requestId: string },
   ): { publicId: string; secureUrl: string } {
-    const config = this.config();
+    const config = this.logoConfig();
     const parsed = parseLogoPublicId(input.publicId);
     if (
       !parsed ||

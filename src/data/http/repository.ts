@@ -1167,6 +1167,8 @@ export type RemoteBusiness = {
   configuredAt: string | null;
   createdAt: string;
   role: "owner" | "staff";
+  /** False when the server has no Cloudinary config (logo upload unavailable). */
+  logoUploadAvailable: boolean;
 };
 
 export type BusinessPatch = {

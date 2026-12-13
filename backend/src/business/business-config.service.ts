@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { Prisma, type Business, type MembershipRole } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
-import { MediaService } from "../catalog/media.service";
+import { MediaService, readCloudinaryConfig } from "../catalog/media.service";
 import { AppError, ERROR_CODES, MESSAGES } from "../shared/errors";
 import type { BusinessContext } from "../identity/auth.types";
 import type { PatchBusinessDto, SetLogoDto } from "./business-config.dto";
@@ -24,6 +24,8 @@ export function businessJson(b: Business, role: MembershipRole) {
     configuredAt: b.configuredAt,
     createdAt: b.createdAt,
     role,
+    // B1: false when the server has no CLOUDINARY_* vars (UI shows "not available").
+    logoUploadAvailable: readCloudinaryConfig() !== null,
   };
 }
 

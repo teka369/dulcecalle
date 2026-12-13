@@ -128,6 +128,7 @@ describe("B1: /v1/business config, logo and health/live (tenant-isolated)", () =
         configuredAt: null,
         timezone: "America/Bogota",
         role: "owner",
+        logoUploadAvailable: true,
       });
     });
 
@@ -272,6 +273,44 @@ describe("B1: /v1/business config, logo and health/live (tenant-isolated)", () =
       const res = await api().delete("/v1/business/logo").set(authA()).expect(200);
       expect(res.body.logoUrl).toBeNull();
       expect(res.body.logoPublicId).toBeNull();
+    });
+  });
+
+  describe("Cloudinary not configured (Render prod today)", () => {
+    const KEYS = ["CLOUDINARY_CLOUD_NAME", "CLOUDINARY_API_KEY", "CLOUDINARY_API_SECRET"] as const;
+    let saved: Record<string, string | undefined> = {};
+    beforeAll(() => {
+      saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
+      for (const k of KEYS) delete process.env[k];
+    });
+    afterAll(() => {
+      for (const k of KEYS) process.env[k] = saved[k];
+    });
+
+    it("logo signature and logo set answer 503 MEDIA_NOT_CONFIGURED; nothing is stored", async () => {
+      const before = await prisma.business.findUniqueOrThrow({ where: { id: bizA } });
+      const rid = randomUUID();
+      const sig = await api().post("/v1/business/logo-signature").set(authA()).set("Idempotency-Key", rid).send({});
+      expect(sig.status).toBe(503);
+      expect(sig.body.error.code).toBe("MEDIA_NOT_CONFIGURED");
+      const publicId = `dulcecalle/${bizA}/branding/logo/${rid}`;
+      const put = await api().put("/v1/business/logo").set(authA()).send({ requestId: rid, publicId, secureUrl: `https://res.cloudinary.com/x/image/upload/${publicId}.png` });
+      expect(put.status).toBe(503);
+      expect(put.body.error.code).toBe("MEDIA_NOT_CONFIGURED");
+      expect(await prisma.business.findUniqueOrThrow({ where: { id: bizA } })).toEqual(before);
+    });
+
+    it("GET reports logoUploadAvailable=false and PATCH of other fields keeps working", async () => {
+      const g = await api().get("/v1/business").set(authA()).expect(200);
+      expect(g.body.logoUploadAvailable).toBe(false);
+      const p = await api().patch("/v1/business").set(authA()).send({ displayName: "Sin Cloudinary" }).expect(200);
+      expect(p.body.displayName).toBe("Sin Cloudinary");
+      await api().delete("/v1/business/logo").set(authA()).expect(200);
+      await api().get("/v1/health/live").expect(200);
+    });
+
+    it("staff still gets 403 (role check before media config)", async () => {
+      await api().post("/v1/business/logo-signature").set(authStaff()).set("Idempotency-Key", randomUUID()).send({}).expect(403);
     });
   });
 
