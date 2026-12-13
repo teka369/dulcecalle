@@ -64,9 +64,45 @@ export function writeCachedBranding(
   }
 }
 
+/**
+ * Last-resort name per business: the `name` from the session's businesses /
+ * membership list (GET /v1/businesses). Bound to a businessId like the
+ * branding cache, so another business never sees it.
+ */
+export const BUSINESS_NAME_STORAGE_KEY = "dulcecalle.businessName";
+
+export function rememberBusinessName(
+  businessId: string | null | undefined,
+  name: string | null | undefined,
+  storage: AuthStorage | null = browserStorage(),
+): void {
+  if (!businessId || !name?.trim() || !storage) return;
+  try {
+    storage.setItem(BUSINESS_NAME_STORAGE_KEY, JSON.stringify({ businessId, name: name.trim() }));
+  } catch {
+    /* private mode */
+  }
+}
+
+export function readRememberedBusinessName(
+  businessId: string | null | undefined,
+  storage: AuthStorage | null = browserStorage(),
+): string | null {
+  if (!businessId || !storage) return null;
+  try {
+    const raw = storage.getItem(BUSINESS_NAME_STORAGE_KEY);
+    if (!raw) return null;
+    const p = JSON.parse(raw) as { businessId?: unknown; name?: unknown };
+    return p.businessId === businessId && typeof p.name === "string" && p.name.trim() ? p.name.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 export function clearCachedBranding(storage: AuthStorage | null = browserStorage()): void {
   try {
     storage?.removeItem(BRANDING_STORAGE_KEY);
+    storage?.removeItem(BUSINESS_NAME_STORAGE_KEY);
   } catch {
     /* private mode */
   }

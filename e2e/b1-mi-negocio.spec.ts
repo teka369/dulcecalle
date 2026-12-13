@@ -21,7 +21,8 @@ test("owner: Más → Mi negocio shows the form, read-only mode and the logo-una
   await link.click();
   await expect(page.getByRole("heading", { name: "Mi negocio" })).toBeVisible();
   await expect(page.getByLabel("Nombre del negocio")).toHaveValue("Tienda QA");
-  await expect(page.getByLabel("Zona horaria")).toHaveValue("America/Bogota");
+  await expect(page.getByTestId("negocio-timezone")).toContainText("America/Bogota · no se puede cambiar");
+  await expect(page.locator("select")).toHaveCount(0);
   await expect(page.getByTestId("negocio-mode")).toContainText("Dulcería");
   await expect(page.getByTestId("logo-unavailable")).toContainText("La subida de logo no está disponible");
 });

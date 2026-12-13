@@ -184,11 +184,18 @@ describe("B1: /v1/business config, logo and health/live (tenant-isolated)", () =
       await api().patch("/v1/business").set(authStaff()).send({ displayName: "Staff" }).expect(403);
     });
 
-    it("lets the owner change the timezone to a valid IANA zone and back", async () => {
-      const a = await api().patch("/v1/business").set(authA()).send({ timezone: "America/Mexico_City", contactPhone: "+57 300 123 4567" }).expect(200);
-      expect(a.body).toMatchObject({ timezone: "America/Mexico_City", contactPhone: "+57 300 123 4567", mode: "candy" });
-      const b = await api().patch("/v1/business").set(authA()).send({ timezone: "America/Bogota" }).expect(200);
-      expect(b.body.timezone).toBe("America/Bogota");
+    it("timezone is read-only: any timezone in PATCH is 400 TIMEZONE_READ_ONLY and nothing changes", async () => {
+      const before = await prisma.business.findUniqueOrThrow({ where: { id: bizA } });
+      for (const timezone of ["America/Mexico_City", "UTC", "America/Bogota", "Mars/Olympus", null]) {
+        const res = await api().patch("/v1/business").set(authA()).send({ timezone, displayName: "No debe guardarse" });
+        expect({ timezone, status: res.status, code: res.body.error?.code ?? res.body.code }).toEqual({
+          timezone,
+          status: 400,
+          code: "TIMEZONE_READ_ONLY",
+        });
+        expect(res.body.error?.message ?? res.body.message).toContain("zona horaria");
+      }
+      expect(await prisma.business.findUniqueOrThrow({ where: { id: bizA } })).toEqual(before);
     });
 
     it("rejects read-only and logo fields, and invalid values (400)", async () => {
@@ -196,9 +203,6 @@ describe("B1: /v1/business config, logo and health/live (tenant-isolated)", () =
         { mode: "fashion" },
         { logoUrl: "https://example.com/x.png" },
         { logoPublicId: `dulcecalle/${bizA}/branding/logo/${randomUUID()}` },
-        { timezone: "Mars/Olympus" },
-        { timezone: "UTC+5" },
-        { timezone: "" },
         { configuredAt: new Date().toISOString() },
         { docPrefix: "dc" },
         { docPrefix: "TOOLONG" },

@@ -1,5 +1,5 @@
 import { isLogoDeliveryUrl, logoPublicId, parseImagePublicId, parseLogoPublicId } from "../catalog/media.service";
-import { isIanaTimezone } from "./business-config.service";
+import { ERROR_CODES, HTTP_FOR_CODE } from "../shared/errors";
 import { HealthController } from "../health/health.controller";
 
 const BIZ = "11111111-1111-4111-8111-111111111111";
@@ -91,13 +91,9 @@ describe("OBS-2 isLogoDeliveryUrl (parsed, never substring)", () => {
   });
 });
 
-describe("OBS-3 timezone validation", () => {
-  it("accepts IANA names and rejects offsets and junk", () => {
-    for (const tz of ["America/Bogota", "America/Mexico_City", "America/Argentina/Buenos_Aires", "UTC"]) {
-      expect(isIanaTimezone(tz)).toBe(true);
-    }
-    for (const tz of ["", "UTC+5", "Mars/Olympus", "bogota", "../etc", "America/Bogota; DROP"]) {
-      expect(isIanaTimezone(tz)).toBe(false);
-    }
+describe("OBS-3 timezone is read-only after creation", () => {
+  it("has its own 400 code", () => {
+    expect(ERROR_CODES.TIMEZONE_READ_ONLY).toBe("TIMEZONE_READ_ONLY");
+    expect(HTTP_FOR_CODE.TIMEZONE_READ_ONLY).toBe(400);
   });
 });

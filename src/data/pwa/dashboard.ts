@@ -9,7 +9,13 @@ import { bogotaHour } from "@/domain/dashboard/week";
 import { isNetworkError } from "../errors";
 import { getPwaApi } from "./api";
 import type { HttpRepository } from "../http/repository";
-import { readCachedBranding, refreshActiveBranding, type CachedBranding } from "./business-branding";
+import {
+  readCachedBranding,
+  readRememberedBusinessName,
+  refreshActiveBranding,
+  rememberBusinessName,
+  type CachedBranding,
+} from "./business-branding";
 
 function todayKey(): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -307,7 +313,9 @@ export async function loadDashboardResult(api: HttpRepository = getPwaApi()): Pr
   else if (pendingCount > 0) cajaState = "pending";
   else if (cash.session) cajaState = cash.closed ? "closed" : "open";
 
-  const businessLabel = visibleName(branding);
+  // Never blank: without branding (GET /v1/business failed, no cache) use the
+  // name from the session's businesses list; offline, the last one remembered.
+  const businessLabel = visibleName(branding) ?? (await fallbackBusinessName(api, api.session.businessId));
 
 
   return {
@@ -337,10 +345,26 @@ export async function loadDashboardResult(api: HttpRepository = getPwaApi()): Pr
   };
 }
 
+async function fallbackBusinessName(api: HttpRepository, businessId: string | null): Promise<string | null> {
+  if (!businessId) return null;
+  try {
+    const list = await api.auth.businesses();
+    const mine = Array.isArray(list) ? list.find((b) => b.id === businessId) : undefined;
+    if (mine?.name?.trim()) {
+      rememberBusinessName(businessId, mine.name);
+      return mine.name.trim();
+    }
+  } catch {
+    /* offline or failed: use what this device remembers */
+  }
+  return readRememberedBusinessName(businessId);
+}
+
 /**
  * Read-only: the visible business name (displayName → name) already cached on
  * this device for the current session's business. Never fetches.
  */
 export function getCachedBusinessLabel(): string | null {
-  return visibleName(readCachedBranding(getPwaApi().session.businessId));
+  const businessId = getPwaApi().session.businessId;
+  return visibleName(readCachedBranding(businessId)) ?? readRememberedBusinessName(businessId);
 }
