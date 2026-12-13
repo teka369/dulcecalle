@@ -113,23 +113,35 @@ const LOGO_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp"]);
  * another folder or behind another business' asset).
  */
 export function isLogoDeliveryUrl(secureUrl: string, cloudName: string, publicId: string): boolean {
-  if (typeof secureUrl !== "string" || secureUrl.includes("?") || secureUrl.includes("#")) return false;
+  return canonicalLogoDeliveryUrl(secureUrl, cloudName, publicId) !== null;
+}
+
+/**
+ * BUG-3 — the validated canonical URL, or null. The raw string is checked
+ * BEFORE parsing (WHATWG URL resolves `..`, `%2e` and `\` silently), and the
+ * parsed `href` has to be byte-identical to the input, so what is stored is
+ * exactly what was validated.
+ */
+export function canonicalLogoDeliveryUrl(secureUrl: string, cloudName: string, publicId: string): string | null {
+  if (typeof secureUrl !== "string" || secureUrl.includes("?") || secureUrl.includes("#")) return null;
+  if (secureUrl.includes("..") || /%2e/i.test(secureUrl) || secureUrl.includes("\\")) return null;
   let url: URL;
   try {
     url = new URL(secureUrl);
   } catch {
-    return false;
+    return null;
   }
-  if (url.protocol !== "https:" || url.host !== "res.cloudinary.com") return false;
-  if (url.username || url.password || url.search || url.hash) return false;
+  if (url.href !== secureUrl) return null;
+  if (url.protocol !== "https:" || url.host !== "res.cloudinary.com") return null;
+  if (url.username || url.password || url.search || url.hash) return null;
   const base = `/${cloudName}/image/upload/`;
-  if (!url.pathname.startsWith(base)) return false;
+  if (!url.pathname.startsWith(base)) return null;
   let rest = url.pathname.slice(base.length);
   const version = /^v\d+\//.exec(rest);
   if (version) rest = rest.slice(version[0].length);
-  if (rest === publicId) return true;
-  if (!rest.startsWith(`${publicId}.`)) return false;
-  return LOGO_EXTENSIONS.has(rest.slice(publicId.length + 1).toLowerCase());
+  if (rest === publicId) return url.href;
+  if (!rest.startsWith(`${publicId}.`)) return null;
+  return LOGO_EXTENSIONS.has(rest.slice(publicId.length + 1).toLowerCase()) ? url.href : null;
 }
 
 /** Delivery URL builder: inserts one transformation set after /upload/. */
@@ -303,10 +315,12 @@ export class MediaService {
       throw new AppError(ERROR_CODES.VALIDATION, "Identificador de logo inválido.");
     }
     const publicId = input.publicId.trim();
-    if (!isLogoDeliveryUrl(input.secureUrl, config.cloudName, publicId)) {
+    const canonical = canonicalLogoDeliveryUrl(input.secureUrl, config.cloudName, publicId);
+    if (!canonical) {
       throw new AppError(ERROR_CODES.VALIDATION, "URL de logo inválida.");
     }
-    return { publicId, secureUrl: input.secureUrl };
+    // Persist only the validated canonical URL, never the raw input.
+    return { publicId, secureUrl: canonical };
   }
 
   /**

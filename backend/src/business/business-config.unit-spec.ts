@@ -1,4 +1,4 @@
-import { isLogoDeliveryUrl, logoPublicId, parseImagePublicId, parseLogoPublicId } from "../catalog/media.service";
+import { canonicalLogoDeliveryUrl, isLogoDeliveryUrl, logoPublicId, parseImagePublicId, parseLogoPublicId } from "../catalog/media.service";
 import { ERROR_CODES, HTTP_FOR_CODE } from "../shared/errors";
 import { HealthController } from "../health/health.controller";
 
@@ -88,6 +88,39 @@ describe("OBS-2 isLogoDeliveryUrl (parsed, never substring)", () => {
     expect(ok(`${base}/v1/${own}.`)).toBe(false);
     expect(ok("not a url")).toBe(false);
     expect(ok("")).toBe(false);
+  });
+});
+
+describe("BUG-3 canonicalLogoDeliveryUrl (raw path checked, canonical URL stored)", () => {
+  const CLOUD = "demo-cloud";
+  const A = "11111111-1111-4111-8111-111111111111";
+  const R = "33333333-3333-4333-8333-333333333333";
+  const own = `dulcecalle/${A}/branding/logo/${R}`;
+  const base = `https://res.cloudinary.com/${CLOUD}/image/upload`;
+  const canon = (u: string) => canonicalLogoDeliveryUrl(u, CLOUD, own);
+
+  it("returns the URL unchanged when it is already canonical", () => {
+    expect(canon(`${base}/v1699999999/${own}.png`)).toBe(`${base}/v1699999999/${own}.png`);
+    expect(canon(`${base}/${own}`)).toBe(`${base}/${own}`);
+  });
+  it("rejects ../ even when it would normalize to our own asset", () => {
+    expect(new URL(`${base}/v1/x/../${own}.png`).href).toBe(`${base}/v1/${own}.png`);
+    expect(canon(`${base}/v1/x/../${own}.png`)).toBeNull();
+    expect(canon(`${base}/x/../v1/${own}.png`)).toBeNull();
+  });
+  it("rejects %2e in any case and mixed forms", () => {
+    expect(canon(`${base}/v1/x/%2e%2e/${own}.png`)).toBeNull();
+    expect(canon(`${base}/v1/x/%2E%2E/${own}.png`)).toBeNull();
+    expect(canon(`${base}/v1/x/.%2e/${own}.png`)).toBeNull();
+    expect(canon(`${base}/v1/%2e/${own}.png`)).toBeNull();
+  });
+  it("rejects backslashes and any input whose parsed href differs", () => {
+    expect(canon(`${base}/v1/x\\..\\${own}.png`)).toBeNull();
+    expect(canon(`${base}\\v1\\${own}.png`)).toBeNull();
+    expect(canon(`${base}/v1/./${own}.png`)).toBeNull();
+    expect(canon(`https://RES.cloudinary.com/${CLOUD}/image/upload/v1/${own}.png`)).toBeNull();
+    expect(canon(`https://res.cloudinary.com:443/${CLOUD}/image/upload/v1/${own}.png`)).toBeNull();
+    expect(isLogoDeliveryUrl(`${base}/v1/x/../${own}.png`, CLOUD, own)).toBe(false);
   });
 });
 
