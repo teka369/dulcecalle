@@ -1,4 +1,4 @@
-import { IsEmail, IsOptional, IsString, MinLength } from "class-validator";
+import { IsEmail, IsOptional, IsString, Matches, MinLength } from "class-validator";
 
 export class RegisterDto {
   @IsEmail()
@@ -8,9 +8,15 @@ export class RegisterDto {
   @MinLength(8)
   password!: string;
 
-  @IsOptional()
+  /** Required since B2 (no brand default). */
   @IsString()
-  businessName?: string;
+  @MinLength(1)
+  businessName!: string;
+
+  /** Internal (tests/seed only): legacy fixtures keep 'DC'; new businesses get 'SG'. */
+  @IsOptional()
+  @Matches(/^[A-Z]{1,4}$/)
+  docPrefix?: string;
 }
 
 export class LoginDto {

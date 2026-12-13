@@ -138,7 +138,10 @@ model User {
   passwordHash String   @map("password_hash")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  memberships BusinessMembership[]
+  memberships            BusinessMembership[]
+  decidedRegistrations   RegistrationRequest[]     @relation("RegistrationDecider")
+  accountRegistration    RegistrationRequest?      @relation("RegistrationAccount")
+  registrationLogEntries RegistrationDecisionLog[] @relation("RegistrationLogActor")
 
   @@map("users")
 }
@@ -155,35 +158,37 @@ model Business {
   logoUrl      String?      @map("logo_url")
   logoPublicId String?      @map("logo_public_id")
   contactPhone String?      @map("contact_phone")
-  docPrefix    String       @default("DC") @map("doc_prefix")
+  /// B2: new businesses get SG; the ones that existed before keep DC.
+  docPrefix    String       @default("SG") @map("doc_prefix")
   modesConfig  Json         @default("{}") @map("modes_config")
   configuredAt DateTime?    @map("configured_at") @db.Timestamptz(3)
 
-  memberships        BusinessMembership[]
-  products           Product[]
-  customers          Customer[]
-  suppliers          Supplier[]
-  settings           Setting[]
-  sales              Sale[]
-  saleLines          SaleLine[]
-  saleReturns        SaleReturn[]
-  saleReturnLines    SaleReturnLine[]
-  stockMoves         StockMove[]
-  cashSessions       CashSession[]
-  cashCarries        CashCarry[]
-  cashMoves          CashMove[]
-  expenses           Expense[]
-  customerPayments   CustomerPayment[]
-  initialDebts       InitialDebt[]
-  debtAllocations    DebtAllocation[]
-  importIdMap        ImportIdMap[]
-  productImages      ProductImage[]
-  preparations       Preparation[]
-  reversals          Reversal[]
-  sequences          BusinessSequence[]
-  receipts           Receipt[]
-  receiptAcks        ReceiptAcknowledgement[]
-  receiptLinks       ReceiptLink[]
+  memberships          BusinessMembership[]
+  products             Product[]
+  customers            Customer[]
+  suppliers            Supplier[]
+  settings             Setting[]
+  sales                Sale[]
+  saleLines            SaleLine[]
+  saleReturns          SaleReturn[]
+  saleReturnLines      SaleReturnLine[]
+  stockMoves           StockMove[]
+  cashSessions         CashSession[]
+  cashCarries          CashCarry[]
+  cashMoves            CashMove[]
+  expenses             Expense[]
+  customerPayments     CustomerPayment[]
+  initialDebts         InitialDebt[]
+  debtAllocations      DebtAllocation[]
+  importIdMap          ImportIdMap[]
+  productImages        ProductImage[]
+  preparations         Preparation[]
+  reversals            Reversal[]
+  sequences            BusinessSequence[]
+  receipts             Receipt[]
+  receiptAcks          ReceiptAcknowledgement[]
+  receiptLinks         ReceiptLink[]
+  registrationRequests RegistrationRequest[]
 
   @@map("businesses")
 }
@@ -203,31 +208,35 @@ model BusinessMembership {
 }
 
 model Product {
-  id            String    @id @db.Uuid
-  businessId    String    @map("business_id") @db.Uuid
+  id            String      @id @db.Uuid
+  businessId    String      @map("business_id") @db.Uuid
   name          String
-  category      String    @default("General")
+  category      String      @default("General")
   price         BigInt
-  avgCost       BigInt    @map("avg_cost")
+  avgCost       BigInt      @map("avg_cost")
   stock         Int
-  lowStockAt    Int       @map("low_stock_at")
-  /** False = supply/combo: purchasable and preparable, never sold directly. */
-  sellable      Boolean   @default(true)
-  /** TICKET-A: combo forces sellable=false and is the only preparation source. */
+  lowStockAt    Int         @map("low_stock_at")
+  /**
+   * False = supply/combo: purchasable and preparable, never sold directly.
+   */
+  sellable      Boolean     @default(true)
+  /**
+   * TICKET-A: combo forces sellable=false and is the only preparation source.
+   */
   kind          ProductKind @default(standard)
-  archivedAt    DateTime? @map("archived_at") @db.Timestamptz(3)
-  legacyDexieId Int?      @map("legacy_dexie_id")
-  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
-  requestId     String?   @map("request_id") @db.Uuid
+  archivedAt    DateTime?   @map("archived_at") @db.Timestamptz(3)
+  legacyDexieId Int?        @map("legacy_dexie_id")
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  requestId     String?     @map("request_id") @db.Uuid
 
-  business   Business    @relation(fields: [businessId], references: [id])
-  saleLines  SaleLine[]
-  stockMoves StockMove[]
-  returnLines SaleReturnLine[]
-  images     ProductImage[]
-  preparedFrom Preparation[] @relation("PreparationSource")
-  preparedInto Preparation[] @relation("PreparationTarget")
+  business     Business         @relation(fields: [businessId], references: [id])
+  saleLines    SaleLine[]
+  stockMoves   StockMove[]
+  returnLines  SaleReturnLine[]
+  images       ProductImage[]
+  preparedFrom Preparation[]    @relation("PreparationSource")
+  preparedInto Preparation[]    @relation("PreparationTarget")
 
   @@unique([businessId, requestId])
   @@unique([businessId, legacyDexieId])
@@ -247,12 +256,14 @@ model Customer {
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
   requestId     String?   @map("request_id") @db.Uuid
-  /** bcrypt of the 6-digit portal PIN. Null means the portal cannot log in. */
+  /**
+   * bcrypt of the 6-digit portal PIN. Null means the portal cannot log in.
+   */
   pinHash       String?   @map("pin_hash")
   /// C04 — saldo a favor cache (= Σ allocations with target credit). CHECK ≥ 0.
   creditBalance BigInt    @default(0) @map("credit_balance")
 
-  business    Business           @relation(fields: [businessId], references: [id])
+  business    Business          @relation(fields: [businessId], references: [id])
   sales       Sale[]
   payments    CustomerPayment[]
   initials    InitialDebt[]
@@ -296,33 +307,35 @@ model Setting {
 }
 
 model Sale {
-  id              String       @id @db.Uuid
-  businessId      String       @map("business_id") @db.Uuid
-  customerId      String?      @map("customer_id") @db.Uuid
-  paymentKind     PaymentKind  @map("payment_kind")
+  id              String      @id @db.Uuid
+  businessId      String      @map("business_id") @db.Uuid
+  customerId      String?     @map("customer_id") @db.Uuid
+  paymentKind     PaymentKind @map("payment_kind")
   method          PayMethod?
-  saleTotal       BigInt       @map("sale_total")
-  amountReceived  BigInt       @map("amount_received")
+  saleTotal       BigInt      @map("sale_total")
+  amountReceived  BigInt      @map("amount_received")
   credit          BigInt
-  requestId       String?      @map("request_id") @db.Uuid
-  legacyRequestId String?      @map("legacy_request_id")
+  requestId       String?     @map("request_id") @db.Uuid
+  legacyRequestId String?     @map("legacy_request_id")
   /// C02 — sha256 of the canonical create payload bound to request_id.
-  payloadHash     String?      @map("payload_hash")
+  payloadHash     String?     @map("payload_hash")
   note            String?
-  occurredOn      DateTime     @map("occurred_on") @db.Date
+  occurredOn      DateTime    @map("occurred_on") @db.Date
   /// C03 / DC-06: when the sale happened on the device, if sent.
-  occurredAt      DateTime?    @map("occurred_at") @db.Timestamptz(3)
+  occurredAt      DateTime?   @map("occurred_at") @db.Timestamptz(3)
   /// C03 / DC-06: when the server accepted the sale.
-  syncedAt        DateTime?    @map("synced_at") @db.Timestamptz(3)
-  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  legacyDexieId   Int?         @map("legacy_dexie_id")
+  syncedAt        DateTime?   @map("synced_at") @db.Timestamptz(3)
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  legacyDexieId   Int?        @map("legacy_dexie_id")
   /// C09 — DC-000001 per business (business_sequences kind sale).
   number          Int?
+  /// B2 — business prefix frozen when the sale was numbered (NULL = before B2 = DC).
+  docPrefix       String?     @map("doc_prefix")
 
-  business Business   @relation(fields: [businessId], references: [id])
-  customer Customer?  @relation(fields: [customerId], references: [id])
-  lines    SaleLine[]
-  returns  SaleReturn[]
+  business    Business         @relation(fields: [businessId], references: [id])
+  customer    Customer?        @relation(fields: [customerId], references: [id])
+  lines       SaleLine[]
+  returns     SaleReturn[]
   allocations DebtAllocation[]
 
   @@unique([businessId, requestId])
@@ -356,19 +369,19 @@ model SaleLine {
 }
 
 model SaleReturn {
-  id            String     @id @db.Uuid
-  businessId    String     @map("business_id") @db.Uuid
-  saleId        String     @map("sale_id") @db.Uuid
-  refundAmount  BigInt     @map("refund_amount")
-  debtReduced   BigInt     @map("debt_reduced")
+  id            String               @id @db.Uuid
+  businessId    String               @map("business_id") @db.Uuid
+  saleId        String               @map("sale_id") @db.Uuid
+  refundAmount  BigInt               @map("refund_amount")
+  debtReduced   BigInt               @map("debt_reduced")
   method        PayMethod?
-  requestId     String?    @map("request_id") @db.Uuid
+  requestId     String?              @map("request_id") @db.Uuid
   note          String?
-  occurredOn    DateTime   @map("occurred_on") @db.Date
-  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
-  legacyDexieId Int?       @map("legacy_dexie_id")
+  occurredOn    DateTime             @map("occurred_on") @db.Date
+  createdAt     DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  legacyDexieId Int?                 @map("legacy_dexie_id")
   /// C04 decision 15 — offline return without a remainder choice: rest left as saldo a favor.
-  needsReview   Boolean    @default(false) @map("needs_review")
+  needsReview   Boolean              @default(false) @map("needs_review")
   /// C04 decision 6 — how the rest (value − debtReduced) was settled; null when there was no rest.
   remainderMode ReturnRemainderMode? @map("remainder_mode")
 
@@ -394,7 +407,7 @@ model SaleReturnLine {
   unitCost      BigInt @map("unit_cost")
   legacyDexieId Int?   @map("legacy_dexie_id")
 
-  business Business  @relation(fields: [businessId], references: [id])
+  business Business   @relation(fields: [businessId], references: [id])
   ret      SaleReturn @relation(fields: [returnId], references: [id])
   saleLine SaleLine   @relation(fields: [saleLineId], references: [id])
   product  Product    @relation(fields: [productId], references: [id])
@@ -404,23 +417,23 @@ model SaleReturnLine {
 }
 
 model StockMove {
-  id            String           @id @db.Uuid
-  businessId    String           @map("business_id") @db.Uuid
-  productId     String           @map("product_id") @db.Uuid
+  id            String          @id @db.Uuid
+  businessId    String          @map("business_id") @db.Uuid
+  productId     String          @map("product_id") @db.Uuid
   delta         Int
   reason        StockMoveReason
-  unitCost      BigInt           @map("unit_cost")
-  supplierId    String?          @map("supplier_id") @db.Uuid
-  refType       String?          @map("ref_type")
-  refId         String?          @map("ref_id") @db.Uuid
+  unitCost      BigInt          @map("unit_cost")
+  supplierId    String?         @map("supplier_id") @db.Uuid
+  refType       String?         @map("ref_type")
+  refId         String?         @map("ref_id") @db.Uuid
   note          String?
-  requestId     String?          @map("request_id") @db.Uuid
-  occurredOn    DateTime         @map("occurred_on") @db.Date
-  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-  legacyDexieId Int?             @map("legacy_dexie_id")
+  requestId     String?         @map("request_id") @db.Uuid
+  occurredOn    DateTime        @map("occurred_on") @db.Date
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  legacyDexieId Int?            @map("legacy_dexie_id")
 
-  business Business @relation(fields: [businessId], references: [id])
-  product  Product  @relation(fields: [productId], references: [id])
+  business Business  @relation(fields: [businessId], references: [id])
+  product  Product   @relation(fields: [productId], references: [id])
   supplier Supplier? @relation(fields: [supplierId], references: [id])
 
   @@unique([businessId, requestId])
@@ -451,9 +464,9 @@ model CashSession {
   unresolvedAmount BigInt?   @map("unresolved_amount")
   legacyDexieId    Int?      @map("legacy_dexie_id")
 
-  business      Business    @relation(fields: [businessId], references: [id])
-  moves         CashMove[]  @relation("SessionMoves")
-  pendingMoves  CashMove[]  @relation("PendingForSession")
+  business     Business   @relation(fields: [businessId], references: [id])
+  moves        CashMove[] @relation("SessionMoves")
+  pendingMoves CashMove[] @relation("PendingForSession")
 
   @@unique([businessId, localDate])
   @@unique([businessId, requestId])
@@ -482,8 +495,8 @@ model CashMove {
   /// C01: received after its day was closed and not yet assigned to a caja.
   needsReview         Boolean @default(false) @map("needs_review")
 
-  business         Business     @relation(fields: [businessId], references: [id])
-  session          CashSession? @relation("SessionMoves", fields: [sessionId], references: [id])
+  business          Business     @relation(fields: [businessId], references: [id])
+  session           CashSession? @relation("SessionMoves", fields: [sessionId], references: [id])
   pendingForSession CashSession? @relation("PendingForSession", fields: [pendingForSessionId], references: [id])
 
   @@unique([businessId, requestId])
@@ -533,27 +546,27 @@ model Expense {
 }
 
 model CustomerPayment {
-  id            String    @id @db.Uuid
-  businessId    String    @map("business_id") @db.Uuid
-  customerId    String    @map("customer_id") @db.Uuid
-  amount        BigInt
-  method        PayMethod
+  id                 String    @id @db.Uuid
+  businessId         String    @map("business_id") @db.Uuid
+  customerId         String    @map("customer_id") @db.Uuid
+  amount             BigInt
+  method             PayMethod
   /// OBSOLETE (C04): always null. A payment may be split across several sales;
   /// use debt_allocations. Kept (not dropped, not reused).
-  saleId        String?   @map("sale_id") @db.Uuid
-  requestId     String?   @map("request_id") @db.Uuid
-  note          String?
-  occurredOn    DateTime  @map("occurred_on") @db.Date
+  saleId             String?   @map("sale_id") @db.Uuid
+  requestId          String?   @map("request_id") @db.Uuid
+  note               String?
+  occurredOn         DateTime  @map("occurred_on") @db.Date
   /// C01/C03: when the money was actually received (device clock), if sent.
-  occurredAt    DateTime? @map("occurred_at") @db.Timestamptz(3)
+  occurredAt         DateTime? @map("occurred_at") @db.Timestamptz(3)
   /// C03 / DC-06: when the server accepted the abono.
-  syncedAt      DateTime? @map("synced_at") @db.Timestamptz(3)
+  syncedAt           DateTime? @map("synced_at") @db.Timestamptz(3)
   /// C01: accepted after its day was closed; shown as «De otro día» / requires review.
-  needsReview   Boolean   @default(false) @map("needs_review")
+  needsReview        Boolean   @default(false) @map("needs_review")
   /// C02 — sha256 of the canonical abono payload bound to request_id.
-  payloadHash   String?   @map("payload_hash")
-  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  legacyDexieId Int?      @map("legacy_dexie_id")
+  payloadHash        String?   @map("payload_hash")
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  legacyDexieId      Int?      @map("legacy_dexie_id")
   /// C04 — seller intent ({mode:"fifo"} | {mode:"sale",saleId} | {mode:"split",targets}) + overflow. Audit.
   requestedTarget    Json?     @map("requested_target")
   /// C04 §6.4 — allocation response snapshot (openBefore/openAfter, debt before/after) so a replay is identical.
@@ -566,6 +579,8 @@ model CustomerPayment {
   replacesPaymentId  String?   @map("replaces_payment_id") @db.Uuid
   /// C09 — DC-P-000001 per business (business_sequences kind payment).
   number             Int?
+  /// B2 — business prefix frozen when the payment was numbered (NULL = before B2 = DC).
+  docPrefix          String?   @map("doc_prefix")
 
   business Business @relation(fields: [businessId], references: [id])
   customer Customer @relation(fields: [customerId], references: [id])
@@ -605,27 +620,27 @@ model InitialDebt {
 /// Rows are never updated or deleted (only the business wipe deletes them).
 /// CHECKs in SQL: exactly one target by target_type; amount <> 0.
 model DebtAllocation {
-  id            String           @id @db.Uuid
-  businessId    String           @map("business_id") @db.Uuid
-  customerId    String           @map("customer_id") @db.Uuid
-  sourceType    AllocationSource @map("source_type")
-  sourceId      String           @map("source_id") @db.Uuid
-  targetType    AllocationTarget @map("target_type")
-  saleId        String?          @map("sale_id") @db.Uuid
-  initialDebtId String?          @map("initial_debt_id") @db.Uuid
-  amount        BigInt
-  mode          AllocationMode
-  groupId       String           @map("group_id") @db.Uuid
-  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-  createdBy     String?          @map("created_by") @db.Uuid
+  id               String            @id @db.Uuid
+  businessId       String            @map("business_id") @db.Uuid
+  customerId       String            @map("customer_id") @db.Uuid
+  sourceType       AllocationSource  @map("source_type")
+  sourceId         String            @map("source_id") @db.Uuid
+  targetType       AllocationTarget  @map("target_type")
+  saleId           String?           @map("sale_id") @db.Uuid
+  initialDebtId    String?           @map("initial_debt_id") @db.Uuid
+  amount           BigInt
+  mode             AllocationMode
+  groupId          String            @map("group_id") @db.Uuid
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdBy        String?           @map("created_by") @db.Uuid
   /// C07 — only on reversal rows: the source whose money this row moves (I-A1 per source).
   originSourceType AllocationSource? @map("origin_source_type")
   originSourceId   String?           @map("origin_source_id") @db.Uuid
 
   business    Business     @relation(fields: [businessId], references: [id])
   customer    Customer     @relation(fields: [customerId], references: [id])
-  sale        Sale?        @relation(fields: [saleId], references: [id])
-  initialDebt InitialDebt? @relation(fields: [initialDebtId], references: [id])
+  sale        Sale?        @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  initialDebt InitialDebt? @relation(fields: [initialDebtId], references: [id], onDelete: Restrict)
 
   @@index([businessId, customerId])
   @@index([businessId, saleId])
@@ -681,23 +696,23 @@ model ImportIdMap {
 }
 
 model ProductImage {
-  id                String    @id @db.Uuid
-  businessId        String    @map("business_id") @db.Uuid
-  productId         String    @map("product_id") @db.Uuid
-  cloudinaryAssetId String?   @map("cloudinary_asset_id")
-  publicId          String    @map("public_id")
-  secureUrl         String    @map("secure_url")
+  id                String   @id @db.Uuid
+  businessId        String   @map("business_id") @db.Uuid
+  productId         String   @map("product_id") @db.Uuid
+  cloudinaryAssetId String?  @map("cloudinary_asset_id")
+  publicId          String   @map("public_id")
+  secureUrl         String   @map("secure_url")
   version           Int?
   width             Int?
   height            Int?
   format            String?
   bytes             Int?
-  position          Int       @default(0)
-  isPrimary         Boolean   @default(false) @map("is_primary")
-  altText           String?   @map("alt_text")
-  requestId         String?   @map("request_id") @db.Uuid
-  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  position          Int      @default(0)
+  isPrimary         Boolean  @default(false) @map("is_primary")
+  altText           String?  @map("alt_text")
+  requestId         String?  @map("request_id") @db.Uuid
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   business Business @relation(fields: [businessId], references: [id])
   product  Product  @relation(fields: [productId], references: [id])
@@ -723,7 +738,9 @@ model Preparation {
   sourceId   String   @map("source_id") @db.Uuid
   targetId   String   @map("target_id") @db.Uuid
   qty        Int
-  /** Assigned cost per finished unit. null = pending/unknown (average untouched). 0 = real zero. */
+  /**
+   * Assigned cost per finished unit. null = pending/unknown (average untouched). 0 = real zero.
+   */
   unitCost   BigInt?  @map("unit_cost")
   note       String?
   requestId  String?  @map("request_id") @db.Uuid
@@ -833,9 +850,9 @@ model Receipt {
   prevReceiptId String?     @map("prev_receipt_id") @db.Uuid
   createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  business Business @relation(fields: [businessId], references: [id])
-  prev     Receipt?  @relation("ReceiptVersions", fields: [prevReceiptId], references: [id])
-  next     Receipt[] @relation("ReceiptVersions")
+  business Business                 @relation(fields: [businessId], references: [id])
+  prev     Receipt?                 @relation("ReceiptVersions", fields: [prevReceiptId], references: [id], onDelete: Restrict)
+  next     Receipt[]                @relation("ReceiptVersions")
   acks     ReceiptAcknowledgement[]
   links    ReceiptLink[]
 
@@ -885,20 +902,100 @@ model ReceiptAcknowledgement {
 /// C09 §3.4 — one-use link to a receipt (48 h, PIN required, revocable).
 /// Only sha256(token) is stored. used_at / revoked_at are the only updates.
 model ReceiptLink {
-  id          String    @id @db.Uuid
-  businessId  String    @map("business_id") @db.Uuid
-  receiptId   String    @map("receipt_id") @db.Uuid
-  tokenHash   String    @unique @map("token_hash")
-  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(3)
-  usedAt      DateTime? @map("used_at") @db.Timestamptz(3)
-  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(3)
-  createdBy   String?   @map("created_by") @db.Uuid
-  requestId   String    @map("request_id")
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  id         String    @id @db.Uuid
+  businessId String    @map("business_id") @db.Uuid
+  receiptId  String    @map("receipt_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash")
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt     DateTime? @map("used_at") @db.Timestamptz(3)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdBy  String?   @map("created_by") @db.Uuid
+  requestId  String    @map("request_id")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   business Business @relation(fields: [businessId], references: [id])
   receipt  Receipt  @relation(fields: [receiptId], references: [id])
 
   @@index([businessId, receiptId])
   @@map("receipt_links")
+}
+
+/// Public signup is a request, not a User. A User row is created only on approval.
+enum RegistrationStatus {
+  PENDING_EMAIL_VERIFICATION
+  PENDING_ADMIN_APPROVAL
+  APPROVED
+  REJECTED
+  EXPIRED
+}
+
+model RegistrationRequest {
+  id                  String             @id @db.Uuid
+  /// Owner's name.
+  name                String
+  /// B2 — the business that approval creates (name, mode, timezone, phone).
+  storeName           String             @map("store_name")
+  mode                BusinessMode
+  timezone            String             @default("America/Bogota")
+  contactPhone        String?            @map("contact_phone")
+  email               String             @unique
+  passwordHash        String             @map("password_hash")
+  status              RegistrationStatus
+  emailTokenHash      String?            @unique @map("email_token_hash")
+  emailTokenExpiresAt DateTime?          @map("email_token_expires_at") @db.Timestamptz(3)
+  emailVerifiedAt     DateTime?          @map("email_verified_at") @db.Timestamptz(3)
+  tokenGeneration     Int                @default(0) @map("token_generation")
+  resendCount         Int                @default(0) @map("resend_count")
+  lastResendAt        DateTime?          @map("last_resend_at") @db.Timestamptz(3)
+  expiresAt           DateTime           @map("expires_at") @db.Timestamptz(3)
+  decidedAt           DateTime?          @map("decided_at") @db.Timestamptz(3)
+  decidedByUserId     String?            @map("decided_by_user_id") @db.Uuid
+  decisionNote        String?            @map("decision_note")
+  userId              String?            @unique @map("user_id") @db.Uuid
+  businessId          String?            @map("business_id") @db.Uuid
+  adminNotifiedAt     DateTime?          @map("admin_notified_at") @db.Timestamptz(3)
+  createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  decidedBy User?                     @relation("RegistrationDecider", fields: [decidedByUserId], references: [id], onDelete: Restrict)
+  account   User?                     @relation("RegistrationAccount", fields: [userId], references: [id], onDelete: Restrict)
+  business  Business?                 @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  logs      RegistrationDecisionLog[]
+
+  @@index([status, createdAt])
+  @@map("registration_requests")
+}
+
+/// Append-only trail of submit, verify, resend, approve and reject.
+model RegistrationDecisionLog {
+  id          String   @id @db.Uuid
+  requestId   String   @map("request_id") @db.Uuid
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  action      String
+  note        String?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  request RegistrationRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  actor   User?               @relation("RegistrationLogActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([requestId, createdAt])
+  @@map("registration_decision_logs")
+}
+
+/// Non-secret mail (admin notice, approval, rejection). Verification links are not stored.
+model EmailOutbox {
+  id        String    @id @db.Uuid
+  dedupeKey String    @unique @map("dedupe_key")
+  kind      String
+  toAddress String    @map("to_address")
+  subject   String
+  textBody  String    @map("text_body")
+  htmlBody  String    @map("html_body")
+  sentAt    DateTime? @map("sent_at") @db.Timestamptz(3)
+  attempts  Int       @default(0)
+  lastError String?   @map("last_error")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([sentAt, attempts])
+  @@map("email_outbox")
 }

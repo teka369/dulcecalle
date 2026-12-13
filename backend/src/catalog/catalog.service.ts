@@ -494,7 +494,12 @@ export class CatalogService {
           where: { businessId: ctx.businessId },
           select: { code: true },
         });
-        const code = nextCodeFromExisting(existingCodes.map((row) => row.code));
+        // B2: new codes take the business docPrefix (SG-0001 for new businesses); old codes never change.
+        const { docPrefix } = await tx.business.findUniqueOrThrow({
+          where: { id: ctx.businessId },
+          select: { docPrefix: true },
+        });
+        const code = nextCodeFromExisting(existingCodes.map((row) => row.code), docPrefix);
         return tx.customer.create({
           data: {
             id: randomUUID(),
@@ -686,7 +691,7 @@ export class CatalogService {
       })),
       sales: sales.map((s) => ({
         id: s.id,
-        number: formatNumber("sale", s.number),
+        number: formatNumber("sale", s.number, s.docPrefix),
         ...receiptOf(s.id),
         customerId: s.customerId,
         paymentKind: s.paymentKind,
@@ -744,7 +749,7 @@ export class CatalogService {
       })),
       payments: payments.map((p) => ({
         id: p.id,
-        number: formatNumber("payment", p.number),
+        number: formatNumber("payment", p.number, p.docPrefix),
         ...receiptOf(p.id),
         customerId: p.customerId,
         amount: copToJson(p.amount),
