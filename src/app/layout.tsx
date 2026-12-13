@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans } from "next/font/google";
+import localFont from "next/font/local";
 import { AppShell } from "@/components/shell/AppShell";
 import { PreviewHostBridge } from "@/components/shell/PreviewHostBridge";
 import { SalesSyncBridge } from "@/components/shell/SalesSyncBridge";
@@ -15,10 +15,22 @@ import "./globals.css";
 
 const BOOT_SCRIPT = bootScriptSource(bootEntityPatternSources());
 
-const jakarta = Plus_Jakarta_Sans({
-  variable: "--font-jakarta",
-  subsets: ["latin"],
+// B1.1: self-hosted woff2 (latin subset, OFL). Inter variable for UI/amounts,
+// Manrope 600 for the wordmark. No third-party font requests.
+const inter = localFont({
+  src: "./fonts/inter-latin-wght-normal.woff2",
+  variable: "--font-inter",
+  weight: "100 900",
   display: "swap",
+  fallback: ["system-ui", "-apple-system", "Segoe UI", "Roboto", "Arial", "sans-serif"],
+});
+
+const manrope = localFont({
+  src: "./fonts/manrope-latin-600-normal.woff2",
+  variable: "--font-manrope",
+  weight: "600",
+  display: "swap",
+  fallback: ["system-ui", "-apple-system", "Segoe UI", "Roboto", "Arial", "sans-serif"],
 });
 
 export const metadata: Metadata = {
@@ -41,7 +53,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#F7F3EE",
+  themeColor: "#F7F7F5",
   width: "device-width",
   initialScale: 1,
 };
@@ -54,16 +66,12 @@ export default function RootLayout({
   return (
     <html
       lang="es"
-      data-theme="amber"
+      data-theme="neutral"
       data-mode="light"
-      className={`${jakarta.variable} h-full antialiased`}
+      className={`${inter.variable} ${manrope.variable} h-full antialiased`}
       // The inline boot script may mark a cold offline ficha load before hydration.
       suppressHydrationWarning
     >
-      <link
-        href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,600,700&display=swap"
-        rel="stylesheet"
-      />
       <body className="min-h-full bg-bg font-sans text-ink">
         {/* Pre-hydration: remember the requested path (a cold offline ficha load is served its list document). */}
         <script dangerouslySetInnerHTML={{ __html: BOOT_SCRIPT }} />

@@ -15,7 +15,7 @@ export default function CustomerLoginPage() {
             <span data-testid="login-logo" className="inline-flex">
               <BrandLogo business={null} size={72} decorative />
             </span>
-            <span>{GENERIC_APP_NAME}</span>
+            <span className="font-[family-name:var(--font-display)]">{GENERIC_APP_NAME}</span>
           </span>
         }
         subtitle="Consulta tu saldo y tus movimientos."

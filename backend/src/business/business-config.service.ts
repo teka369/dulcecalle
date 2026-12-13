@@ -104,7 +104,6 @@ export class BusinessConfigService {
 
   async setLogo(ctx: BusinessContext, dto: SetLogoDto) {
     const logo = this.media.assertBusinessLogo(ctx, dto);
-    // TODO(B1): the previous logo asset is left in Cloudinary (inert orphan); add cleanup if needed.
     const current = await this.load(ctx);
     const updated = await this.prisma.business.update({
       where: { id: ctx.businessId },
@@ -114,14 +113,21 @@ export class BusinessConfigService {
         ...(current.configuredAt ? {} : { configuredAt: new Date() }),
       },
     });
+    // B1.1: the update has committed; delete the replaced asset best-effort.
+    if (current.logoPublicId && current.logoPublicId !== logo.publicId) {
+      await this.media.destroyReplacedLogo(ctx.businessId, current.logoPublicId);
+    }
     return businessJson(updated, ctx.role);
   }
 
   async clearLogo(ctx: BusinessContext) {
+    const current = await this.load(ctx);
     const updated = await this.prisma.business.update({
       where: { id: ctx.businessId },
       data: { logoPublicId: null, logoUrl: null },
     });
+    // B1.1: committed; best-effort cleanup of the removed asset (never throws).
+    await this.media.destroyReplacedLogo(ctx.businessId, current.logoPublicId);
     return businessJson(updated, ctx.role);
   }
 }

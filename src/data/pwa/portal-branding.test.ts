@@ -72,14 +72,14 @@ describe("identidad genérica «Sistema de gestión» (B1)", () => {
     expect(layout).toContain("/icons/icon-192.png");
     expect(layout).toContain("/icons/icon-512.png");
     expect(layout).toContain("/icons/apple-touch-icon.png");
-    expect(layout).toContain("#F7F3EE");
+    expect(layout).toContain("#F7F7F5");
     const manifest = src("public/manifest.webmanifest");
     expect(JSON.parse(manifest).name).toBe("Sistema de gestión");
     expect(manifest).toContain("/icons/icon-192.png");
     expect(manifest).toContain("/icons/icon-512.png");
     expect(manifest).toContain("/icons/icon-512-maskable.png");
-    expect(manifest).toContain('"theme_color": "#F7F3EE"');
-    expect(manifest).toContain('"background_color": "#F7F3EE"');
+    expect(manifest).toContain('"theme_color": "#F7F7F5"');
+    expect(manifest).toContain('"background_color": "#F7F7F5"');
     expect(existsSync(join(ROOT, "public", "icons", "icon-192.png"))).toBe(true);
     expect(existsSync(join(ROOT, "public", "icons", "icon-512.png"))).toBe(true);
     expect(existsSync(join(ROOT, "public", "icons", "icon-512-maskable.png"))).toBe(true);
@@ -99,8 +99,8 @@ describe("login con la tienda como prioridad", () => {
 });
 
 describe("tema del cliente reutiliza el sistema de la tienda", () => {
-  it("expone las mismas 10 paletas (6 clásicas + 4 temas) en el portal", () => {
-    expect(PALETTE_IDS).toHaveLength(10);
+  it("expone las mismas 11 paletas (neutral + 6 clásicas + 4 temas) en el portal", () => {
+    expect(PALETTE_IDS).toHaveLength(11);
     const perfil = src("src/app/cliente/perfil/page.tsx");
     expect(perfil).toContain("ThemeSelector");
     const selector = src("src/components/theme/ThemeSelector.tsx");
