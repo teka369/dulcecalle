@@ -178,6 +178,8 @@ export class BusinessDataService {
       });
       await wipe(tx, "productImages", (where) => tx.productImage.deleteMany({ where }));
       await wipe(tx, "preparations", (where) => tx.preparation.deleteMany({ where }));
+      // B4 — variants after the lines/moves that reference them, before products.
+      await wipe(tx, "productVariants", (where) => tx.productVariant.deleteMany({ where }));
       await wipe(tx, "products", (where) => tx.product.deleteMany({ where }));
       await wipe(tx, "settings", (where) => tx.setting.deleteMany({ where }));
       await wipe(tx, "importIdMap", (where) => tx.importIdMap.deleteMany({ where }));

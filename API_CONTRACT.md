@@ -44,6 +44,10 @@ Error envelope:
 | 503 | `MAIL_NOT_CONFIGURED` | no SMTP configured (`MAIL_HOST` + `MAIL_FROM`): signup and resend are unavailable, nothing is stored, no send is simulated |
 | 400 | `CREDIT_NOT_AVAILABLE_FOR_MODE` | B3: the active business is `fashion` or `ledger`: fiado/parcial sales, `applyCredit`, abonos (`POST customers/:id/payments`), `credit/apply`, `credit/refund`, payment `review`, `balance-check` and `initial-debts` |
 | 400 | `INVENTORY_NOT_AVAILABLE_FOR_MODE` | B3: the active business is `ledger`: product create/patch/archive/surtir/shrink/moves, product images, preparations, supplier create/patch and `suppliers/:id/surtidas` (product/supplier reads stay available) |
+| 400 | `VARIANTS_NOT_AVAILABLE_FOR_MODE` | B4: creating/editing/archiving sizes and colors (`products/:id/variants*`) outside `fashion` |
+| 400 | `VARIANT_REQUIRED` | B4: sale line, surtir or shrink without `variantId` on a product that has active variants |
+| 409 | `VARIANT_DUPLICATE` | B4: an active variant with the same size+color (case-insensitive) already exists |
+| 409 | `VARIANTS_NEED_ZERO_STOCK` | B4: first variant on a product that still has stock without variants |
 | 500 | `INTERNAL` | |
 
 Duplicate request_id is **not** 409: it is 200 with the first result.
@@ -136,6 +140,17 @@ No PATCH stock. PATCH name/price/lowStockAt/sellable/kind only.
 - Backfill (manual, never automatic, not part of `migrate deploy`):
   `backend/migration/combo-kind.ts list` (read-only candidates) and
   `apply --ids=… --confirm` (only `standard`+`sellable=false` rows; refuses prod-looking envs).
+
+### Variants (B4, fashion) — see `VARIANTES.md`
+| Method | Path | Idempotent | Notes |
+|--------|------|------------|-------|
+| POST | `/v1/products/:id/variants` | requestId | `{ size?, color?, sku?, stock?, unitCost? }`; opening stock = «inicial» move with `variantId`, no cash |
+| PATCH | `/v1/products/:id/variants/:variantId` | | size/color/sku only; stock only through moves |
+| POST | `/v1/products/:id/variants/:variantId/archive` | | owner; only at stock 0 |
+
+Product JSON carries `variants: [{ id, productId, size, color, sku, stock, archivedAt }]` (active only; `[]` without variants).
+`SaleLineDto.variantId?`, `SurtirDto.variantId?`, `ShrinkDto.variantId?`; sale/return lines and stock moves echo `variantId` only when set.
+Sale payload hash includes `variantId` per line **only when present**, so pre-B4 hashes are unchanged.
 
 ### Customers
 POST name, phone?. `Idempotency-Key` required (M6.0). Debt starts at 0. `code` (`DC-NNNN`) is assigned by the server, including archived, never reused. Client must not invent a code. Same requestId → same customer. Initial debt is a **separate** POST.

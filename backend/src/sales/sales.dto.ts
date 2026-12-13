@@ -26,6 +26,11 @@ export class SaleLineDto {
   @IsUUID()
   productId!: string;
 
+  /** B4: required when the product has sizes/colors; omitted otherwise. */
+  @IsOptional()
+  @IsUUID()
+  variantId?: string;
+
   @IsInt()
   @Min(1)
   qty!: number;

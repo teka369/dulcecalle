@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { Prisma, type Business, type MembershipRole } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { MediaService, readCloudinaryConfig } from "../catalog/media.service";
+import { assertFashionConfig } from "../shared/fashion-config";
 import { AppError, ERROR_CODES, MESSAGES } from "../shared/errors";
 import type { BusinessContext } from "../identity/auth.types";
 import type { PatchBusinessDto, SetLogoDto } from "./business-config.dto";
@@ -84,6 +85,7 @@ export class BusinessConfigService {
       if (Buffer.byteLength(JSON.stringify(cfg), "utf8") > MODES_CONFIG_MAX_BYTES) {
         throw new AppError(ERROR_CODES.VALIDATION, "Configuración demasiado grande.");
       }
+      assertFashionConfig(cfg as Record<string, unknown>);
       data.modesConfig = cfg as Prisma.InputJsonObject;
     }
     if (Object.keys(data).length === 0) {

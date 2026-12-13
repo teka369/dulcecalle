@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { createHash, randomUUID } from "crypto";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
+import { moveVariantStock } from "../shared/variant-stock";
 import { AppError, ERROR_CODES, MESSAGES, type ErrorCode } from "../shared/errors";
 import { assertSamePayload, IDEMPOTENCY_MISMATCH_MESSAGE, payloadHash } from "../shared/payload-hash";
 import { asCop, copToJson, mulCop } from "../shared/money";
@@ -90,7 +91,7 @@ type Prepared = {
   debtDelta: bigint;
   creditDelta: bigint;
   cash: { amount: bigint; method: Method } | null;
-  stock: Array<{ productId: string; qty: number; unitCost: bigint }>;
+  stock: Array<{ productId: string; variantId?: string | null; qty: number; unitCost: bigint }>;
   before: Snapshot;
   after: Snapshot;
   effects: Effects;
@@ -525,11 +526,14 @@ export class ReversalsService {
         UPDATE products SET stock = stock + ${s.qty}, updated_at = NOW()
         WHERE id = ${s.productId}::uuid AND business_id = ${ctx.businessId}::uuid
       `;
+      // B4: a variant line gives the units back to the same variant.
+      if (s.variantId) await moveVariantStock(tx, ctx.businessId, s.variantId, s.qty);
       await tx.stockMove.create({
         data: {
           id: randomUUID(),
           businessId: ctx.businessId,
           productId: s.productId,
+          variantId: s.variantId ?? null,
           delta: s.qty,
           reason: "anulacion",
           unitCost: s.unitCost,
@@ -720,7 +724,7 @@ export class ReversalsService {
       if (rem <= 0) continue;
       remainingValue += mulCop(l.unitPrice, rem);
       voidedMargin += mulCop(l.unitPrice - l.unitCost, rem);
-      stockItems.push({ productId: l.productId, qty: rem, unitCost: l.unitCost });
+      stockItems.push({ productId: l.productId, variantId: l.variantId, qty: rem, unitCost: l.unitCost });
       const cur = perProduct.get(l.productId) ?? { qty: 0, unitCost: l.unitCost };
       cur.qty += rem;
       perProduct.set(l.productId, cur);

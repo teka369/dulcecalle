@@ -189,6 +189,11 @@ export class SurtirDto {
   @IsOptional()
   @IsUUID()
   requestId?: string;
+
+  /** B4: required when the product has sizes/colors. */
+  @IsOptional()
+  @IsUUID()
+  variantId?: string;
 }
 
 export class ShrinkDto {
@@ -206,6 +211,11 @@ export class ShrinkDto {
   @IsOptional()
   @IsUUID()
   requestId?: string;
+
+  /** B4: required when the product has sizes/colors. */
+  @IsOptional()
+  @IsUUID()
+  variantId?: string;
 }
 
 export class CreateSupplierDto {

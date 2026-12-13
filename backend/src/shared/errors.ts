@@ -46,6 +46,10 @@ export const ERROR_CODES = {
   /** B2: no SMTP configured on this server (registration unavailable; never simulated). */
   MAIL_NOT_CONFIGURED: "MAIL_NOT_CONFIGURED",
   CREDIT_NOT_AVAILABLE_FOR_MODE: "CREDIT_NOT_AVAILABLE_FOR_MODE",
+  VARIANTS_NOT_AVAILABLE_FOR_MODE: "VARIANTS_NOT_AVAILABLE_FOR_MODE",
+  VARIANT_REQUIRED: "VARIANT_REQUIRED",
+  VARIANT_DUPLICATE: "VARIANT_DUPLICATE",
+  VARIANTS_NEED_ZERO_STOCK: "VARIANTS_NEED_ZERO_STOCK",
   INVENTORY_NOT_AVAILABLE_FOR_MODE: "INVENTORY_NOT_AVAILABLE_FOR_MODE",
   INTERNAL: "INTERNAL",
 } as const;
@@ -97,6 +101,10 @@ export const HTTP_FOR_CODE: Record<ErrorCode, number> = {
   MAIL_UNAVAILABLE: 503,
   MAIL_NOT_CONFIGURED: 503,
   CREDIT_NOT_AVAILABLE_FOR_MODE: 400,
+  VARIANTS_NOT_AVAILABLE_FOR_MODE: 400,
+  VARIANT_REQUIRED: 400,
+  VARIANT_DUPLICATE: 409,
+  VARIANTS_NEED_ZERO_STOCK: 409,
   INVENTORY_NOT_AVAILABLE_FOR_MODE: 400,
   INTERNAL: 500,
 };
@@ -145,6 +153,11 @@ export const MESSAGES = {
   emptyName: "Ponle un nombre para guardarlo.",
   noMethod: "Elige Efectivo, Nequi o Transferencia.",
   creditNotAvailableForMode: "Este tipo de negocio no maneja fiado, crédito, saldos ni pagos parciales.",
+  variantsNotAvailableForMode: "Las tallas y colores son para tiendas de ropa y calzado.",
+  variantRequired: "Este producto tiene tallas o colores: elige cuál.",
+  variantDuplicate: "Ya existe esa talla y color en este producto.",
+  variantsNeedZeroStock: "Este producto ya tiene stock sin tallas. Déjalo en 0 antes de agregar tallas o colores.",
+  variantNeedsAxis: "Indica la talla, el color o ambos.",
   inventoryNotAvailableForMode: "Este tipo de negocio no maneja inventario.",
   unauthorized: "Inicia sesión.",
   forbidden: "No tienes permiso.",
