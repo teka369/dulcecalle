@@ -79,6 +79,71 @@ export function parseImagePublicId(publicId: string): {
   return { businessId, productId, requestId };
 }
 
+/**
+ * B1: business logo public_id. Same Cloudinary folder as product images
+ * (`dulcecalle/{biz}/...` is a technical identifier and never changes),
+ * under a separate `branding/logo` branch so it can never collide with or
+ * be parsed as a product image.
+ */
+export function logoPublicId(businessId: string, requestId: string): string {
+  return `dulcecalle/${businessId}/branding/logo/${requestId}`;
+}
+
+export function parseLogoPublicId(publicId: string): {
+  businessId: string;
+  requestId: string;
+} | null {
+  const match = /^dulcecalle\/([^/]+)\/branding\/logo\/([^/]+)$/.exec(
+    publicId.trim(),
+  );
+  if (!match) return null;
+  const [, businessId, requestId] = match;
+  if (!UUID_RE.test(businessId) || !UUID_RE.test(requestId)) return null;
+  return { businessId, requestId };
+}
+
+const LOGO_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp"]);
+
+/**
+ * OBS-2 — the stored logo URL must be exactly this cloud's delivery URL of
+ * the expected public_id. The URL is parsed (never substring-matched):
+ *   https://res.cloudinary.com/{cloud_name}/image/upload/[v<digits>/]{publicId}[.ext]
+ * No credentials, port, query string or fragment; no transformation segment;
+ * the path has to END with the public_id (so the id can't hide in a query, in
+ * another folder or behind another business' asset).
+ */
+export function isLogoDeliveryUrl(secureUrl: string, cloudName: string, publicId: string): boolean {
+  return canonicalLogoDeliveryUrl(secureUrl, cloudName, publicId) !== null;
+}
+
+/**
+ * BUG-3 — the validated canonical URL, or null. The raw string is checked
+ * BEFORE parsing (WHATWG URL resolves `..`, `%2e` and `\` silently), and the
+ * parsed `href` has to be byte-identical to the input, so what is stored is
+ * exactly what was validated.
+ */
+export function canonicalLogoDeliveryUrl(secureUrl: string, cloudName: string, publicId: string): string | null {
+  if (typeof secureUrl !== "string" || secureUrl.includes("?") || secureUrl.includes("#")) return null;
+  if (secureUrl.includes("..") || /%2e/i.test(secureUrl) || secureUrl.includes("\\")) return null;
+  let url: URL;
+  try {
+    url = new URL(secureUrl);
+  } catch {
+    return null;
+  }
+  if (url.href !== secureUrl) return null;
+  if (url.protocol !== "https:" || url.host !== "res.cloudinary.com") return null;
+  if (url.username || url.password || url.search || url.hash) return null;
+  const base = `/${cloudName}/image/upload/`;
+  if (!url.pathname.startsWith(base)) return null;
+  let rest = url.pathname.slice(base.length);
+  const version = /^v\d+\//.exec(rest);
+  if (version) rest = rest.slice(version[0].length);
+  if (rest === publicId) return url.href;
+  if (!rest.startsWith(`${publicId}.`)) return null;
+  return LOGO_EXTENSIONS.has(rest.slice(publicId.length + 1).toLowerCase()) ? url.href : null;
+}
+
 /** Delivery URL builder: inserts one transformation set after /upload/. */
 export function deliveryUrl(
   cloudName: string,
@@ -152,6 +217,22 @@ export class MediaService {
     return config;
   }
 
+  /**
+   * B1: Cloudinary config for the business logo. Missing env vars are an
+   * explicit 503 MEDIA_NOT_CONFIGURED (no Base64 / disk fallback).
+   * Product images keep their existing behaviour.
+   */
+  private logoConfig(): CloudinaryConfig {
+    const config = readCloudinaryConfig();
+    if (!config) {
+      throw new AppError(
+        ERROR_CODES.MEDIA_NOT_CONFIGURED,
+        "La subida de logo no está disponible.",
+      );
+    }
+    return config;
+  }
+
   private async requireProduct(ctx: BusinessContext, productId: string) {
     const product = await this.prisma.product.findFirst({
       where: { id: productId, businessId: ctx.businessId },
@@ -187,6 +268,57 @@ export class MediaService {
       publicId,
       requestId,
     };
+  }
+
+  /**
+   * B1: signed upload grant for the ACTIVE business logo. The public_id is
+   * minted here from the guard's businessId, never from client input.
+   */
+  signLogoUpload(ctx: BusinessContext, requestId: string): UploadSignature {
+    const config = this.logoConfig();
+    const timestamp = Math.floor(Date.now() / 1000);
+    const publicId = logoPublicId(ctx.businessId, requestId);
+    const signature = signUploadParams(
+      { public_id: publicId, timestamp },
+      config.apiSecret,
+    );
+    return {
+      cloudName: config.cloudName,
+      apiKey: config.apiKey,
+      uploadUrl: `https://api.cloudinary.com/v1_1/${config.cloudName}/image/upload`,
+      timestamp,
+      signature,
+      publicId,
+      requestId,
+    };
+  }
+
+  /**
+   * B1: validate an uploaded logo before it is stored on the business. The
+   * public_id must sit in the active business' logo folder (a publicId from
+   * another business, or a product image, is rejected) and the URL must be
+   * this cloud's delivery URL for that exact public_id.
+   */
+  assertBusinessLogo(
+    ctx: BusinessContext,
+    input: { publicId: string; secureUrl: string; requestId: string },
+  ): { publicId: string; secureUrl: string } {
+    const config = this.logoConfig();
+    const parsed = parseLogoPublicId(input.publicId);
+    if (
+      !parsed ||
+      parsed.businessId !== ctx.businessId ||
+      parsed.requestId !== input.requestId
+    ) {
+      throw new AppError(ERROR_CODES.VALIDATION, "Identificador de logo inválido.");
+    }
+    const publicId = input.publicId.trim();
+    const canonical = canonicalLogoDeliveryUrl(input.secureUrl, config.cloudName, publicId);
+    if (!canonical) {
+      throw new AppError(ERROR_CODES.VALIDATION, "URL de logo inválida.");
+    }
+    // Persist only the validated canonical URL, never the raw input.
+    return { publicId, secureUrl: canonical };
   }
 
   /**

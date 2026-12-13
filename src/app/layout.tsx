@@ -10,6 +10,7 @@ import { SyncPill } from "@/components/shell/SyncPill";
 import { ThemeProvider } from "@/components/theme/ThemeProvider";
 import { bootScriptSource } from "@/data/pwa/boot-restore";
 import { bootEntityPatternSources } from "@/data/pwa/entity-href";
+import { GENERIC_APP_DESCRIPTION, GENERIC_APP_NAME } from "@/domain/branding/branding";
 import "./globals.css";
 
 const BOOT_SCRIPT = bootScriptSource(bootEntityPatternSources());
@@ -21,12 +22,12 @@ const jakarta = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "DulceCalle",
-  description: "PWA de ventas para dulcería de barrio",
-  applicationName: "DulceCalle",
+  title: GENERIC_APP_NAME,
+  description: GENERIC_APP_DESCRIPTION,
+  applicationName: GENERIC_APP_NAME,
   appleWebApp: {
     capable: true,
-    title: "DulceCalle",
+    title: GENERIC_APP_NAME,
     statusBarStyle: "default",
   },
   manifest: "/manifest.webmanifest",

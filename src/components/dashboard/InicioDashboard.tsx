@@ -16,6 +16,9 @@ import { QuickTiles } from "@/components/ui/QuickTiles";
 import { Chevron, Cloud, GlyphIcon } from "@/components/ui/icons";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { BrandLogo } from "@/components/account/BrandLogo";
+import { useActiveBranding } from "@/components/brand/use-active-branding";
+import { resolveBranding } from "@/domain/branding/branding";
 
 /** Existing home shortcuts only. Nueva venta stays the primary action. */
 const QUICK_LINKS = [
@@ -143,6 +146,13 @@ export function InicioDashboard({
   online?: boolean;
 }) {
   const pill = cajaPill(snap);
+  // B1 (OBS-5): logo or initials + displayName → name from GET /v1/business (not /v1/me).
+  const brand = resolveBranding(useActiveBranding());
+  const hasBrand = brand.kind !== "generic";
+  // No branding (GET /v1/business failed and no cache): generic icon + the
+  // fallback name from the session's businesses list. Never blank.
+  const businessName = hasBrand ? brand.name : snap.businessLabel;
+  const showTile = hasBrand || Boolean(businessName);
   const ventas = salesCaption(snap.todaySalesCount);
   const days = useWeekSeries(snap.todaySalesTotal);
   const quick = QUICK_LINKS.map((item) =>
@@ -173,14 +183,21 @@ export function InicioDashboard({
           </p>
         ) : null}
         <header className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="text-2xl font-semibold leading-tight tracking-tight">
-              {snap.greeting}
-            </h1>
-            {snap.businessLabel ? (
-              <p className="mt-1 truncate text-sm text-on-hero-muted">{snap.businessLabel}</p>
+          <div className="flex min-w-0 items-start gap-3">
+            {showTile ? (
+              <span data-testid="inicio-brand" className="mt-0.5 shrink-0">
+                <BrandLogo branding={brand} size={44} decorative />
+              </span>
             ) : null}
-            <p className="mt-0.5 text-xs text-on-hero-muted">{snap.dateLabel}</p>
+            <div className="min-w-0">
+              <h1 className="text-2xl font-semibold leading-tight tracking-tight">
+                {snap.greeting}
+              </h1>
+              {businessName ? (
+                <p className="mt-1 truncate text-sm text-on-hero-muted" data-testid="inicio-business-name">{businessName}</p>
+              ) : null}
+              <p className="mt-0.5 text-xs text-on-hero-muted">{snap.dateLabel}</p>
+            </div>
           </div>
           <HeroPill href={pill.href} label={pill.label} dot={pill.dot} />
         </header>

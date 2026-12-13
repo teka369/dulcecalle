@@ -140,6 +140,7 @@ export class CustomerApi {
   async login(code: string, pin: string, businessId?: string, store?: string) {
     const body = await this.http.request<{
       customer: { id: string; code: string; name: string; debt: number };
+      business?: { id: string; timezone: string; name?: string | null; logoUrl?: string | null };
       accessToken: string;
       refreshToken: string;
     }>("POST", "/customer-access/login", {
@@ -158,6 +159,9 @@ export class CustomerApi {
       code: body.customer.code,
       name: body.customer.name,
     };
+    this.session.store = body.business
+      ? { id: body.business.id, name: body.business.name ?? null, logoUrl: body.business.logoUrl ?? null }
+      : null;
     return body;
   }
 

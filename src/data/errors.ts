@@ -56,6 +56,8 @@ export const API_ERROR_CODES = {
   NEED_COST: "NEED_COST",
   STOCK_VIA_MOVES: "STOCK_VIA_MOVES",
   RATE_LIMIT: "RATE_LIMIT",
+  /** B1 — server has no Cloudinary config: logo upload unavailable (503). */
+  MEDIA_NOT_CONFIGURED: "MEDIA_NOT_CONFIGURED",
   INTERNAL: "INTERNAL",
   NETWORK: "NETWORK",
 } as const;

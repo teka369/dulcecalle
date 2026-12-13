@@ -9,6 +9,13 @@ import { bogotaHour } from "@/domain/dashboard/week";
 import { isNetworkError } from "../errors";
 import { getPwaApi } from "./api";
 import type { HttpRepository } from "../http/repository";
+import {
+  readCachedBranding,
+  readRememberedBusinessName,
+  refreshActiveBranding,
+  rememberBusinessName,
+  type CachedBranding,
+} from "./business-branding";
 
 function todayKey(): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -45,7 +52,10 @@ type LedgerBundle = {
   payments: Record<string, unknown>[];
 };
 
-let businessNameCache: { businessId: string; name: string } | null = null;
+/** B1 (OBS-5): the visible business name is displayName → name, same rule as the logo/initials slot. */
+function visibleName(b: CachedBranding | null): string | null {
+  return b?.displayName?.trim() || b?.name?.trim() || null;
+}
 
 export async function loadHttpDashboard(): Promise<DashboardSnapshot> {
   return (await loadDashboardResult()).snapshot;
@@ -79,17 +89,15 @@ export async function loadDashboardResult(api: HttpRepository = getPwaApi()): Pr
   }
 
   const currentBusinessId = api.session.businessId;
-  const needsBusinessName =
-    !currentBusinessId ||
-    !businessNameCache ||
-    businessNameCache.businessId !== currentBusinessId;
+  // Branding comes from GET /v1/business (cached per device), never from /v1/me.
+  const cachedBranding = readCachedBranding(currentBusinessId);
 
-  const [products, customers, sales, cash, me] = await Promise.all([
+  const [products, customers, sales, cash, branding] = await Promise.all([
     api.products.list(),
     api.customers.list(),
     api.sales.list(today, today),
     api.cash.today(),
-    needsBusinessName ? api.auth.me().catch(() => null) : Promise.resolve(null),
+    cachedBranding ? Promise.resolve(cachedBranding) : refreshActiveBranding(api).catch(() => null),
   ]);
 
   const [ledgers, stockMoveGroups] = await Promise.all([
@@ -109,17 +117,6 @@ export async function loadDashboardResult(api: HttpRepository = getPwaApi()): Pr
       ),
     ),
   ]);
-
-  if (me?.memberships.length) {
-    const businessId = api.session.businessId;
-    const membership = me.memberships.find((m) => m.businessId === businessId);
-    if (membership) {
-      businessNameCache = {
-        businessId: membership.businessId,
-        name: membership.business.name,
-      };
-    }
-  }
 
   const now = Date.now();
   const debtors = customers
@@ -316,11 +313,9 @@ export async function loadDashboardResult(api: HttpRepository = getPwaApi()): Pr
   else if (pendingCount > 0) cajaState = "pending";
   else if (cash.session) cajaState = cash.closed ? "closed" : "open";
 
-  const cachedBusinessId = api.session.businessId;
-  const businessLabel =
-    cachedBusinessId && businessNameCache?.businessId === cachedBusinessId
-      ? businessNameCache.name
-      : null;
+  // Never blank: without branding (GET /v1/business failed, no cache) use the
+  // name from the session's businesses list; offline, the last one remembered.
+  const businessLabel = visibleName(branding) ?? (await fallbackBusinessName(api, api.session.businessId));
 
 
   return {
@@ -350,11 +345,26 @@ export async function loadDashboardResult(api: HttpRepository = getPwaApi()): Pr
   };
 }
 
+async function fallbackBusinessName(api: HttpRepository, businessId: string | null): Promise<string | null> {
+  if (!businessId) return null;
+  try {
+    const list = await api.auth.businesses();
+    const mine = Array.isArray(list) ? list.find((b) => b.id === businessId) : undefined;
+    if (mine?.name?.trim()) {
+      rememberBusinessName(businessId, mine.name);
+      return mine.name.trim();
+    }
+  } catch {
+    /* offline or failed: use what this device remembers */
+  }
+  return readRememberedBusinessName(businessId);
+}
+
 /**
- * Read-only: the business name already cached by the last dashboard load for
- * the current session's business. Never fetches; null when not loaded yet.
+ * Read-only: the visible business name (displayName → name) already cached on
+ * this device for the current session's business. Never fetches.
  */
 export function getCachedBusinessLabel(): string | null {
   const businessId = getPwaApi().session.businessId;
-  return businessId && businessNameCache?.businessId === businessId ? businessNameCache.name : null;
+  return visibleName(readCachedBranding(businessId)) ?? readRememberedBusinessName(businessId);
 }

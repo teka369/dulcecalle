@@ -14,10 +14,18 @@ export type CustomerProfile = {
   name: string;
 };
 
+/** B1: branding of the customer's store (portal header). */
+export type CustomerStoreBranding = {
+  id: string;
+  name: string | null;
+  logoUrl: string | null;
+};
+
 type Persisted = {
   accessToken: string | null;
   refreshToken: string | null;
   customer: CustomerProfile | null;
+  store?: CustomerStoreBranding | null;
 };
 
 function browserStorage(): AuthStorage | null {
@@ -33,6 +41,7 @@ export class CustomerSession {
   private _accessToken: string | null = null;
   private _refreshToken: string | null = null;
   private _customer: CustomerProfile | null = null;
+  private _store: CustomerStoreBranding | null = null;
   private readonly storage: AuthStorage | null;
 
   constructor(storage: AuthStorage | null = browserStorage()) {
@@ -64,6 +73,14 @@ export class CustomerSession {
     this.persist();
   }
 
+  get store(): CustomerStoreBranding | null {
+    return this._store;
+  }
+  set store(value: CustomerStoreBranding | null) {
+    this._store = value;
+    this.persist();
+  }
+
   get authenticated(): boolean {
     // Same rule as admin: refresh `exp` is the local lifetime, not access.
     if (this._refreshToken) return !jwtExpIsPast(this._refreshToken);
@@ -74,6 +91,7 @@ export class CustomerSession {
     this._accessToken = null;
     this._refreshToken = null;
     this._customer = null;
+    this._store = null;
     this.persist();
     emitAuthCleared();
   }
@@ -96,6 +114,15 @@ export class CustomerSession {
         typeof c.name === "string"
           ? { id: c.id, code: c.code, name: c.name }
           : null;
+      const s = parsed.store;
+      this._store =
+        s && typeof s.id === "string"
+          ? {
+              id: s.id,
+              name: typeof s.name === "string" ? s.name : null,
+              logoUrl: typeof s.logoUrl === "string" ? s.logoUrl : null,
+            }
+          : null;
     } catch {
       this._accessToken = null;
       this._refreshToken = null;
@@ -115,6 +142,7 @@ export class CustomerSession {
         accessToken: this._accessToken,
         refreshToken: this._refreshToken,
         customer: this._customer,
+        store: this._store,
       };
       this.storage.setItem(CUSTOMER_AUTH_STORAGE_KEY, JSON.stringify(payload));
     } catch {

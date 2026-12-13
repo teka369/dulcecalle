@@ -1,7 +1,8 @@
 import { CustomerLoginForm } from "@/components/customer/CustomerLoginForm";
-import Image from "next/image";
+import { BrandLogo } from "@/components/account/BrandLogo";
 import { HeroBlock } from "@/components/ui/HeroBlock";
 import { Sheet } from "@/components/ui/Sheet";
+import { GENERIC_APP_NAME } from "@/domain/branding/branding";
 
 export default function CustomerLoginPage() {
   return (
@@ -9,18 +10,12 @@ export default function CustomerLoginPage() {
       <HeroBlock
         size="tall"
         title={
-          // Logo above the title (decorative: the h1 text names the brand).
+          // B1: before login the store is unknown → generic identity (decorative: the h1 names it).
           <span className="flex flex-col items-start gap-4">
-            <Image
-              src="/brand/dulcecalle-logo.png"
-              alt=""
-              width={72}
-              height={72}
-              className="h-[72px] w-[72px] rounded-[var(--r-lg)] bg-surface object-contain"
-              data-testid="login-logo"
-              priority
-            />
-            <span>Dulce Calle</span>
+            <span data-testid="login-logo" className="inline-flex">
+              <BrandLogo business={null} size={72} decorative />
+            </span>
+            <span>{GENERIC_APP_NAME}</span>
           </span>
         }
         subtitle="Consulta tu saldo y tus movimientos."
