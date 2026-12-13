@@ -102,6 +102,36 @@ export function parseLogoPublicId(publicId: string): {
   return { businessId, requestId };
 }
 
+const LOGO_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp"]);
+
+/**
+ * OBS-2 — the stored logo URL must be exactly this cloud's delivery URL of
+ * the expected public_id. The URL is parsed (never substring-matched):
+ *   https://res.cloudinary.com/{cloud_name}/image/upload/[v<digits>/]{publicId}[.ext]
+ * No credentials, port, query string or fragment; no transformation segment;
+ * the path has to END with the public_id (so the id can't hide in a query, in
+ * another folder or behind another business' asset).
+ */
+export function isLogoDeliveryUrl(secureUrl: string, cloudName: string, publicId: string): boolean {
+  if (typeof secureUrl !== "string" || secureUrl.includes("?") || secureUrl.includes("#")) return false;
+  let url: URL;
+  try {
+    url = new URL(secureUrl);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "https:" || url.host !== "res.cloudinary.com") return false;
+  if (url.username || url.password || url.search || url.hash) return false;
+  const base = `/${cloudName}/image/upload/`;
+  if (!url.pathname.startsWith(base)) return false;
+  let rest = url.pathname.slice(base.length);
+  const version = /^v\d+\//.exec(rest);
+  if (version) rest = rest.slice(version[0].length);
+  if (rest === publicId) return true;
+  if (!rest.startsWith(`${publicId}.`)) return false;
+  return LOGO_EXTENSIONS.has(rest.slice(publicId.length + 1).toLowerCase());
+}
+
 /** Delivery URL builder: inserts one transformation set after /upload/. */
 export function deliveryUrl(
   cloudName: string,
@@ -272,14 +302,11 @@ export class MediaService {
     ) {
       throw new AppError(ERROR_CODES.VALIDATION, "Identificador de logo inválido.");
     }
-    const expectedPrefix = `https://res.cloudinary.com/${config.cloudName}/image/upload/`;
-    if (
-      !input.secureUrl.startsWith(expectedPrefix) ||
-      !input.secureUrl.includes(input.publicId)
-    ) {
+    const publicId = input.publicId.trim();
+    if (!isLogoDeliveryUrl(input.secureUrl, config.cloudName, publicId)) {
       throw new AppError(ERROR_CODES.VALIDATION, "URL de logo inválida.");
     }
-    return { publicId: input.publicId.trim(), secureUrl: input.secureUrl };
+    return { publicId, secureUrl: input.secureUrl };
   }
 
   /**

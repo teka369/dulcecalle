@@ -184,12 +184,21 @@ describe("B1: /v1/business config, logo and health/live (tenant-isolated)", () =
       await api().patch("/v1/business").set(authStaff()).send({ displayName: "Staff" }).expect(403);
     });
 
+    it("lets the owner change the timezone to a valid IANA zone and back", async () => {
+      const a = await api().patch("/v1/business").set(authA()).send({ timezone: "America/Mexico_City", contactPhone: "+57 300 123 4567" }).expect(200);
+      expect(a.body).toMatchObject({ timezone: "America/Mexico_City", contactPhone: "+57 300 123 4567", mode: "candy" });
+      const b = await api().patch("/v1/business").set(authA()).send({ timezone: "America/Bogota" }).expect(200);
+      expect(b.body.timezone).toBe("America/Bogota");
+    });
+
     it("rejects read-only and logo fields, and invalid values (400)", async () => {
       for (const body of [
         { mode: "fashion" },
         { logoUrl: "https://example.com/x.png" },
         { logoPublicId: `dulcecalle/${bizA}/branding/logo/${randomUUID()}` },
-        { timezone: "UTC" },
+        { timezone: "Mars/Olympus" },
+        { timezone: "UTC+5" },
+        { timezone: "" },
         { configuredAt: new Date().toISOString() },
         { docPrefix: "dc" },
         { docPrefix: "TOOLONG" },
@@ -255,6 +264,15 @@ describe("B1: /v1/business config, logo and health/live (tenant-isolated)", () =
         { requestId: rid, publicId: own, secureUrl: `https://res.cloudinary.com/other-cloud/image/upload/v1/${own}.png` },
         { requestId: rid, publicId: own, secureUrl: url(`dulcecalle/${bizA}/branding/logo/${randomUUID()}`) },
         { requestId: rid, publicId: `../${own}`, secureUrl: url(own) },
+        // OBS-2: the public_id may not hide in the query, the fragment or another business' asset.
+        { requestId: rid, publicId: own, secureUrl: `https://res.cloudinary.com/${CLOUD}/image/upload/v1/x.png?${own}` },
+        { requestId: rid, publicId: own, secureUrl: `${url(own)}?x=1` },
+        { requestId: rid, publicId: own, secureUrl: `${url(own)}#frag` },
+        { requestId: rid, publicId: own, secureUrl: url(`dulcecalle/${bizB}/branding/logo/${randomUUID()}`) + `?${own}` },
+        { requestId: rid, publicId: own, secureUrl: `https://res.cloudinary.com/${CLOUD}/image/upload/v1/dulcecalle/${bizB}/branding/logo/${randomUUID()}.png` },
+        { requestId: rid, publicId: own, secureUrl: `https://evil.example/${CLOUD}/image/upload/v1/${own}.png` },
+        { requestId: rid, publicId: own, secureUrl: `https://res.cloudinary.com.evil.example/${CLOUD}/image/upload/v1/${own}.png` },
+        { requestId: rid, publicId: own, secureUrl: `http://res.cloudinary.com/${CLOUD}/image/upload/v1/${own}.png` },
       ]) {
         const res = await api().put("/v1/business/logo").set(authA()).send(body);
         expect({ body, status: res.status }).toEqual({ body, status: 400 });

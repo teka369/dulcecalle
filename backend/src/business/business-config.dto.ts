@@ -32,6 +32,12 @@ export class PatchBusinessDto {
   @Matches(/^\+?[0-9 ()-]{7,20}$/, { message: "Teléfono inválido." })
   contactPhone?: string | null;
 
+  /** IANA zone (e.g. America/Bogota). Validated against Intl in the service. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  timezone?: string;
+
   @IsOptional()
   @IsString()
   @Matches(/^[A-Z]{1,4}$/, { message: "El prefijo debe tener de 1 a 4 letras mayúsculas." })
