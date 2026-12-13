@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  distributionState,
   chipState,
   colorsOf,
   fashionConfig,
@@ -73,5 +74,20 @@ describe("B4 fashion inventory", () => {
     expect(variantLabel({ size: "M", color: null })).toBe("M");
     expect(variantLabel({ size: "M", color: "Azul" })).toBe("M · Azul");
     expect(initials("camisa lino blanca")).toBe("CL");
+  });
+});
+
+describe("B4 distribution of existing stock", () => {
+  const row = (size: string, color: string, qty: string) => ({ size, color, qty });
+  it("is valid only when the rows add up to the stock exactly", () => {
+    expect(distributionState([row("S", "", "2"), row("M", "", "4")], 6)).toMatchObject({ valid: true, sum: 6, left: 0, error: null });
+    expect(distributionState([row("S", "", "2"), row("M", "", "3")], 6)).toMatchObject({ valid: false, left: 1, error: "Faltan 1 por repartir." });
+    expect(distributionState([row("S", "", "9")], 6).error).toBe("Te pasaste por 3.");
+  });
+  it("rejects empty axes, blank quantities and duplicate combos", () => {
+    expect(distributionState([], 6).error).toMatch(/al menos/);
+    expect(distributionState([row("", "", "6")], 6).error).toMatch(/talla, color/);
+    expect(distributionState([row("S", "", "")], 6).error).toMatch(/cantidad/);
+    expect(distributionState([row("S", "Azul", "3"), row("s", "azul", "3")], 6).error).toMatch(/misma talla y color/);
   });
 });

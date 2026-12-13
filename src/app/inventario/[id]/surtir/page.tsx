@@ -47,6 +47,8 @@ export default function SurtirPage() {
   // B4 — the size/color restocked (only for products with variants).
   const [variantId, setVariantId] = useState<string | null>(null);
   usePrefill("cantidad", setQtyRaw);
+  // B4 — «+» in the sizes × colors table opens Surtir with that variant chosen.
+  usePrefill("variante", setVariantId, "text");
   const rejected = useRejectedCorrection();
   const [unitCostRaw, setUnitCostRaw] = useState("");
   const [totalCostRaw, setTotalCostRaw] = useState("");

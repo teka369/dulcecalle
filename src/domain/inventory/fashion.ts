@@ -147,3 +147,31 @@ export function initials(name: string): string {
     .map((w) => w[0]!.toUpperCase())
     .join("");
 }
+
+export type DistributionRow = { size: string; color: string; qty: string };
+
+/** Live check of the «Repartir stock» form: the rows must add up to the product's stock exactly. */
+export function distributionState(rows: ReadonlyArray<DistributionRow>, stock: number) {
+  const parsed = rows.map((r) => ({
+    size: r.size.trim(),
+    color: r.color.trim(),
+    qty: /^\d{1,6}$/.test(r.qty.trim()) ? Number.parseInt(r.qty.trim(), 10) : Number.NaN,
+  }));
+  const sum = parsed.reduce((a, r) => a + (Number.isNaN(r.qty) ? 0 : r.qty), 0);
+  const combos = new Set(parsed.map((r) => `${r.size.toLowerCase()}|${r.color.toLowerCase()}`));
+  const error =
+    parsed.length === 0
+      ? "Agrega al menos una talla o color."
+      : parsed.some((r) => !r.size && !r.color)
+        ? "Cada fila necesita talla, color o ambos."
+        : parsed.some((r) => Number.isNaN(r.qty))
+          ? "Escribe la cantidad de cada fila (0 o más)."
+          : combos.size !== parsed.length
+            ? "Hay dos filas con la misma talla y color."
+            : sum !== stock
+              ? sum > stock
+                ? `Te pasaste por ${sum - stock}.`
+                : `Faltan ${stock - sum} por repartir.`
+              : null;
+  return { sum, left: stock - sum, valid: error === null, error, rows: parsed };
+}

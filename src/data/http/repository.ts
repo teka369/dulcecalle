@@ -882,6 +882,20 @@ export class HttpRepository {
       return mapVariant(row);
     },
 
+    /** B4 — first variants of a product with stock: spread its units (sum must equal the stock). */
+    distributeVariants: async (
+      productId: string,
+      variants: Array<{ size?: string; color?: string; stock: number }>,
+      requestId: string,
+    ): Promise<RemoteVariant[]> => {
+      const res = await this.http.request<{ variants: Record<string, unknown>[] }>(
+        "POST",
+        `/products/${productId}/variants/distribute`,
+        { body: { variants }, idempotencyKey: requestId },
+      );
+      return res.variants.map(mapVariant);
+    },
+
     archiveVariant: async (productId: string, variantId: string): Promise<RemoteVariant> => {
       const row = await this.http.request<Record<string, unknown>>(
         "POST",
