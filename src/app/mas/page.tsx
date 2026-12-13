@@ -13,6 +13,7 @@ import { RowGroup } from "@/components/ui/RowGroup";
 import { Row } from "@/components/ui/Row";
 import { Badge } from "@/components/ui/Badge";
 import { GlyphIcon, type Glyph } from "@/components/ui/icons";
+import { useIsBusinessOwner } from "@/components/account/BusinessProfileForm";
 
 function Lead({ icon }: { icon: Glyph }) {
   return (
@@ -28,6 +29,7 @@ export default function MasPage() {
   // Read after mount (session lives in localStorage); no fetch — null until Inicio has loaded it.
   const [businessLabel, setBusinessLabel] = useState<string | null>(null);
   useEffect(() => setBusinessLabel(getCachedBusinessLabel()), []);
+  const isOwner = useIsBusinessOwner();
   const pending = summary?.pendingCount ?? 0;
   const pill = !summary
     ? null
@@ -64,6 +66,7 @@ export default function MasPage() {
         <section className="flex flex-col gap-2" aria-label="Ajustes">
           <SectionHead title="Ajustes" />
           <RowGroup label="Ajustes">
+            {isOwner ? <Row href="/mas/negocio" leading={<Lead icon="package" />} title="Mi negocio" /> : null}
             <Row href="/mas/apariencia" leading={<Lead icon="check" />} title="Apariencia" />
             <Row href="/mas/datos" leading={<Lead icon="package" />} title="Datos" />
             <Row href="/mas/portal" leading={<Lead icon="users" />} title="Portal de clientes" />

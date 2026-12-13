@@ -90,6 +90,7 @@ function respond(p: string, url: URL): unknown {
   if (p.endsWith("/returns")) return [];
   if (p === "/sales") return [...server.extraSales, SALEO];
   if (p === "/cash/today") return cashToday(cash);
+  if (p === "/business") return { id: BIZ, name: "Tienda QA", displayName: null, mode: "candy", timezone: "America/Bogota", logoUrl: null, logoPublicId: null, contactPhone: null, docPrefix: "DC", modesConfig: {}, configuredAt: null, createdAt: new Date().toISOString(), role: "owner", logoUploadAvailable: false };
   if (p === "/me") return { id: AUTH.user.id, email: AUTH.user.email, memberships: [{ businessId: BIZ, role: "owner", business: { id: BIZ, name: "Tienda QA" } }] };
   if (p.startsWith("/stats")) {
     const st = STATS(url.searchParams.get("period") ?? "hoy");
