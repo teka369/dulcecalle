@@ -48,6 +48,8 @@ Error envelope:
 | 400 | `VARIANT_REQUIRED` | B4: sale line, surtir or shrink without `variantId` on a product that has active variants |
 | 409 | `VARIANT_DUPLICATE` | B4: an active variant with the same size+color (case-insensitive) already exists |
 | 409 | `VARIANTS_NEED_ZERO_STOCK` | B4: first variant on a product that still has stock without variants |
+| 409 | `STOCK_DISTRIBUTION_MISMATCH` | B4: the rows of `variants/distribute` do not add up to the product's current stock |
+| 409 | `LEGACY_LINE_HAS_VARIANTS` | B4: return/void of a sale line made before its product had variants |
 | 500 | `INTERNAL` | |
 
 Duplicate request_id is **not** 409: it is 200 with the first result.
@@ -144,6 +146,7 @@ No PATCH stock. PATCH name/price/lowStockAt/sellable/kind only.
 ### Variants (B4, fashion) — see `VARIANTES.md`
 | Method | Path | Idempotent | Notes |
 |--------|------|------------|-------|
+| POST | `/v1/products/:id/variants/distribute` | requestId | `{ variants: [{ size?, color?, stock }] }`; first variants of a product with stock: Σ stock must equal `products.stock` (409 `STOCK_DISTRIBUTION_MISMATCH`); atomic, no cash, adjust moves with `variantId` |
 | POST | `/v1/products/:id/variants` | requestId | `{ size?, color?, sku?, stock?, unitCost? }`; opening stock = «inicial» move with `variantId`, no cash |
 | PATCH | `/v1/products/:id/variants/:variantId` | | size/color/sku only; stock only through moves |
 | POST | `/v1/products/:id/variants/:variantId/archive` | | owner; only at stock 0 |
