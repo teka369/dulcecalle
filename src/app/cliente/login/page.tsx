@@ -13,7 +13,7 @@ export default function CustomerLoginPage() {
           // B1: before login the store is unknown → generic identity (decorative: the h1 names it).
           <span className="flex flex-col items-start gap-4" data-testid="login-logo">
             <BrandLogo business={null} size={72} decorative />
-            <span>{GENERIC_APP_NAME}</span>
+            <span className="font-[family-name:var(--font-display)]">{GENERIC_APP_NAME}</span>
           </span>
         }
         subtitle="Consulta tu saldo y tus movimientos."

@@ -26,7 +26,28 @@
   --r-sm: 8px;
   --r-md: 12px;
   --r-lg: 16px;
+  --r-xl: 22px;
   --r-pill: 999px;
+
+  /* B1.1 motion tokens (Designer §2): micro 150 ms, sheet 250 ms. */
+  --dur-micro: 150ms;
+  --dur-sheet: 250ms;
+
+  /* B1.1 type scale (Designer §2), size/line-height. */
+  --text-caption: 12px;
+  --text-caption-lh: 16px;
+  --text-body-s: 14px;
+  --text-body-s-lh: 20px;
+  --text-body: 16px;
+  --text-body-lh: 24px;
+  --text-title-s: 18px;
+  --text-title-s-lh: 26px;
+  --text-title: 22px;
+  --text-title-lh: 28px;
+  --text-kpi: 28px;
+  --text-kpi-lh: 34px;
+  --text-kpi-hero: 36px;
+  --text-kpi-hero-lh: 40px;
 
   /* Fixed ActionBar: 12px top pad + 52px button + bottom pad (≥12px / safe-area). */
   --actionbar-h: calc(4rem + max(0.75rem, env(safe-area-inset-bottom)));
@@ -40,8 +61,40 @@
   --shadow-lg: 0 12px 32px rgba(59, 36, 28, 0.12);
 }
 
-/* Amber (default) — logo toldito: crema / chocolate / amarillo-naranja */
-:root,
+/* Neutral (default, B1.1) — Designer spec §1.3 / §2. Applies when no theme is
+   saved (:root without data-theme) and when data-theme="neutral". */
+[data-theme="neutral"],
+:root:not([data-theme]) {
+  --bg: #f7f7f5;
+  --surface: #ffffff;
+  --surface-2: #efefec;
+  --border: #deddd8;
+  --border-strong: #767b86;
+  --ink: #16181d;
+  --ink-muted: #5b606b;
+  --primary: #1f2937;
+  --cta: #2f4b8a;
+  --cta-fg: #ffffff;
+  --accent: #2f4b8a;
+  --ok: #1f7a45;
+  --ok-soft: #e1f2e7;
+  --warning: #8a5a00;
+  --warning-soft: #f8ebcf;
+  --info: #2f4b8a;
+  --info-soft: #e4eaf7;
+  --danger: #b42318;
+  --danger-soft: #fbe4e1;
+  /* Radii and elevation e1–e3 from the spec (chip 6, input/button 10, card 14, sheet 20). */
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --r-xl: 20px;
+  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.06);
+  --shadow-md: 0 4px 12px rgba(16, 24, 40, 0.1);
+  --shadow-lg: 0 12px 32px rgba(16, 24, 40, 0.16);
+}
+
+/* Amber — DulceCalle brand palette. Still selectable, no longer the default. */
 [data-theme="amber"] {
   --bg: #fff9f2;
   --surface: #ffffff;
@@ -56,8 +109,7 @@
 
 /* AA: chocolate on orange 6.24:1 (TICKET-CONTRAST-AA, option A). Scoped to
    amber light only so other palettes keep white-on-cta. */
-[data-theme="amber"]:not([data-mode="dark"]),
-:root:not([data-theme]):not([data-mode="dark"]) {
+[data-theme="amber"]:not([data-mode="dark"]) {
   --cta-fg: #3b241c;
 }
 
@@ -143,8 +195,7 @@
   --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.5);
 }
 
-[data-mode="dark"][data-theme="amber"],
-[data-mode="dark"]:not([data-theme]) {
+[data-mode="dark"][data-theme="amber"] {
   --primary: #ffc857;
   --cta: #ff8c42;
   --accent: #ff6b8a;
@@ -180,6 +231,34 @@
   --accent: #c45c4a;
 }
 
+/* Neutral dark (Designer §1.3, dark column). After the shared dark block so it wins. */
+[data-mode="dark"][data-theme="neutral"],
+:root:not([data-theme])[data-mode="dark"] {
+  --bg: #0e1013;
+  --surface: #171a1f;
+  --surface-2: #20242b;
+  --border: #2e333c;
+  --border-strong: #8b909b;
+  --ink: #ecedef;
+  --ink-muted: #a0a6b1;
+  --primary: #ecedef;
+  --cta: #9db4ee;
+  --cta-fg: #0e1013;
+  --accent: #9db4ee;
+  --ok: #5fcb8a;
+  --ok-soft: #12301f;
+  --warning: #e8b04a;
+  --warning-soft: #33270f;
+  --info: #9db4ee;
+  --info-soft: #1b2640;
+  --danger: #f28b82;
+  --danger-soft: #3a1b19;
+  /* Dark: no shadows; surfaces step up and borders separate. */
+  --shadow-sm: none;
+  --shadow-md: none;
+  --shadow-lg: none;
+}
+
 /* Hero / nav tokens — classic palettes derive from ink/bg (look unchanged) */
 :root,
 [data-theme] {
@@ -191,6 +270,14 @@
   --on-nav: var(--bg);
   --nav-active-bg: var(--bg);
   --nav-active-ink: var(--ink);
+  --border-strong: var(--ink-muted);
+}
+
+/* Neutral light: --primary is near-black, so the hero accent uses the light blue. */
+[data-theme="neutral"],
+:root:not([data-theme]) {
+  --hero-accent: #9db4ee;
+  --border-strong: #767b86;
 }
 
 [data-mode="dark"] {
@@ -270,6 +357,7 @@
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-ink: var(--ink);
   --color-ink-muted: var(--ink-muted);
   --color-primary: var(--primary);
@@ -292,7 +380,8 @@
   --color-on-nav: var(--on-nav);
   --color-nav-active-bg: var(--nav-active-bg);
   --color-nav-active-ink: var(--nav-active-ink);
-  --font-sans: "Satoshi", var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: var(--font-manrope), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --radius-sm: var(--r-sm);
   --radius-md: var(--r-md);
   --radius-lg: var(--r-lg);

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
 import { randomUUID } from "crypto";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
@@ -159,6 +159,8 @@ export const CLOUDINARY_FETCH = "CLOUDINARY_FETCH";
 
 @Injectable()
 export class MediaService {
+  private readonly logger = new Logger(MediaService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     @Inject(CLOUDINARY_FETCH) private readonly fetchImpl: FetchImpl = fetch,
@@ -527,6 +529,36 @@ export class MediaService {
       throw new AppError(ERROR_CODES.INTERNAL, "No se pudo eliminar la imagen.");
     }
     return result;
+  }
+
+  /**
+   * B1.1: best-effort delete of a REPLACED/REMOVED business logo. Runs only
+   * after the business row update has committed. NEVER throws: errors are
+   * logged and swallowed. Skips (returns false) when Cloudinary is not
+   * configured or when the public_id is not inside
+   * `dulcecalle/{businessId}/branding/logo/` (never touches other assets).
+   */
+  async destroyReplacedLogo(
+    businessId: string,
+    oldPublicId: string | null | undefined,
+  ): Promise<boolean> {
+    if (!oldPublicId) return false;
+    const parsed = parseLogoPublicId(oldPublicId);
+    if (!parsed || parsed.businessId !== businessId) {
+      this.logger.warn(`logo cleanup skipped: public_id outside the business logo folder (business=${businessId})`);
+      return false;
+    }
+    const config = readCloudinaryConfig();
+    if (!config) return false;
+    try {
+      await this.destroyPublicId(config, oldPublicId.trim());
+      return true;
+    } catch (e) {
+      this.logger.warn(
+        `logo cleanup failed (business=${businessId}): ${e instanceof Error ? e.message : "unknown error"}`,
+      );
+      return false;
+    }
   }
 
   /**

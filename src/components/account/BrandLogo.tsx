@@ -46,7 +46,7 @@ export function BrandLogo({
         aria-hidden={decorative ? true : undefined}
         aria-label={decorative ? undefined : b.name}
         style={{ ...box, fontSize: Math.round(size * 0.4) }}
-        className="flex shrink-0 items-center justify-center border border-border bg-surface-2 font-semibold text-ink"
+        className="flex shrink-0 items-center justify-center border border-border bg-surface-2 font-[family-name:var(--font-display)] font-semibold text-ink"
         data-testid="brand-logo"
         data-brand-kind="initials"
       >

@@ -11,6 +11,7 @@ import { installBigIntJson } from "../src/shared/bigint";
 import { HttpErrorFilter } from "../src/shared/http/http-error.filter";
 import { startLocalPostgres, type PgHandle } from "./pg-harness";
 import { seedOwner } from "./seed-owner";
+import { MediaService } from "../src/catalog/media.service";
 
 installBigIntJson();
 
@@ -267,6 +268,34 @@ describe("B1: /v1/business config, logo and health/live (tenant-isolated)", () =
       await api().delete("/v1/business/logo").set({ Authorization: `Bearer ${tokenB}`, "X-Business-Id": bizA }).expect(403);
       const a = await prisma.business.findUniqueOrThrow({ where: { id: bizA } });
       expect(a.logoUrl).not.toBeNull();
+    });
+
+    it("replace/remove deletes the old logo in Cloudinary best-effort and succeeds even if destroy fails", async () => {
+      const media = app.get(MediaService) as unknown as { fetchImpl: typeof fetch };
+      const original = media.fetchImpl;
+      const calls: string[] = [];
+      let fail = false;
+      media.fetchImpl = (async (_u: unknown, init?: { body?: URLSearchParams }) => {
+        calls.push(String(init?.body?.get("public_id")));
+        if (fail) throw new Error("cloudinary down");
+        return new Response(JSON.stringify({ result: "ok" }), { status: 200 });
+      }) as unknown as typeof fetch;
+      try {
+        const cur = await prisma.business.findUniqueOrThrow({ where: { id: bizA } });
+        const old = cur.logoPublicId!;
+        const rid = randomUUID();
+        const publicId = `dulcecalle/${bizA}/branding/logo/${rid}`;
+        const res = await api().put("/v1/business/logo").set(authA()).send({ requestId: rid, publicId, secureUrl: url(publicId) }).expect(200);
+        expect(res.body.logoPublicId).toBe(publicId);
+        expect(calls).toEqual([old]);
+        fail = true;
+        const rm = await api().delete("/v1/business/logo").set(authA()).expect(200);
+        expect(rm.body.logoUrl).toBeNull();
+        expect(calls).toEqual([old, publicId]);
+        expect((await prisma.business.findUniqueOrThrow({ where: { id: bizA } })).logoPublicId).toBeNull();
+      } finally {
+        media.fetchImpl = original;
+      }
     });
 
     it("owner clears the logo", async () => {
