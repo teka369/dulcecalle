@@ -65,6 +65,9 @@ describe("B1: /v1/business config, logo and health/live (tenant-isolated)", () =
     const b = await seedOwner(app, "b1-b@test.co", "Tienda B");
     tokenB = b.accessToken;
     bizB = b.business.id;
+    // B2: new businesses are born configured. These fixtures stand for businesses created
+    // before B1/B2 (DC prefix, never configured), which is what this suite exercises.
+    await prisma.business.updateMany({ where: { id: { in: [bizA, bizB] } }, data: { configuredAt: null } });
 
     const staffId = randomUUID();
     const email = `b1-staff-${staffId}@test.co`;

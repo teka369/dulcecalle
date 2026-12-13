@@ -19,7 +19,7 @@ import {
 import { afterCursor, NEWEST_FIRST, paged, pageProbe, type PageQuery } from "../shared/http/paging";
 import type { BusinessContext } from "../identity/auth.types";
 import { CashService } from "./cash.service";
-import { formatNumber, nextNumber } from "../shared/sequences";
+import { businessDocPrefix, formatNumber, nextNumber } from "../shared/sequences";
 import { copString, isoInZone } from "../shared/canonical";
 import { collectAllocation, emitAllocationReceipt, emitReceipt, receiptRefs } from "../receipts/receipt-emit";
 import { compensatesFor } from "../receipts/receipt-compensation";
@@ -320,7 +320,11 @@ export class ReversalsService {
           const reversalId = randomUUID();
           const replacementId = op.replacement ? randomUUID() : null;
           // C09 §3.1 — DC-R- from the per-business sequence (never reused, even after a wipe).
-          const number = formatNumber("reversal", await nextNumber(tx, ctx.businessId, "reversal"))!;
+          const number = formatNumber(
+            "reversal",
+            await nextNumber(tx, ctx.businessId, "reversal"),
+            await businessDocPrefix(tx, ctx.businessId),
+          )!;
           // G5 — the reversals row is the first write after the lock: a retry
           // or a second reversal of the same target hits its unique indexes.
           await tx.reversal.create({
@@ -428,19 +432,17 @@ export class ReversalsService {
     },
   ) {
     const { p, now } = args;
-    const original =
+    const targetRow =
       p.targetType === "sale"
-        ? formatNumber("sale", (await tx.sale.findUniqueOrThrow({ where: { id: p.targetId }, select: { number: true } })).number)
-        : formatNumber(
-            "payment",
-            (await tx.customerPayment.findUniqueOrThrow({ where: { id: p.targetId }, select: { number: true } })).number,
-          );
+        ? await tx.sale.findUniqueOrThrow({ where: { id: p.targetId }, select: { number: true, docPrefix: true } })
+        : await tx.customerPayment.findUniqueOrThrow({ where: { id: p.targetId }, select: { number: true, docPrefix: true } });
+    const original = formatNumber(p.targetType === "sale" ? "sale" : "payment", targetRow.number, targetRow.docPrefix);
     const originalReceipt = await tx.receipt.findFirst({
       where: { businessId: ctx.businessId, sourceId: p.targetId, kind: p.targetType === "sale" ? "sale" : "payment" },
       select: { id: true },
     });
     const replacement = args.replacementId
-      ? await tx.customerPayment.findUnique({ where: { id: args.replacementId }, select: { number: true } })
+      ? await tx.customerPayment.findUnique({ where: { id: args.replacementId }, select: { number: true, docPrefix: true } })
       : null;
     const customer = p.customerId
       ? await tx.customer.findFirstOrThrow({ where: { id: p.customerId, businessId: ctx.businessId }, select: { id: true, code: true, name: true } })
@@ -476,7 +478,7 @@ export class ReversalsService {
         creditAfter: customer ? money(p.after.creditBalance) : null,
         cashOut: p.cash ? { method: p.cash.method, amount: copString(p.cash.amount) } : null,
         stock: p.stock.map((x) => ({ productName: names.get(x.productId) ?? "", qty: x.qty })),
-        replacementPaymentNumber: replacement ? formatNumber("payment", replacement.number) : null,
+        replacementPaymentNumber: replacement ? formatNumber("payment", replacement.number, replacement.docPrefix) : null,
         // C09-PR5.2 (T01) — DC-I- this reversal compensated (frozen; survives the wipe).
         compensates: p.customerId ? await compensatesFor(tx, ctx.businessId, p.customerId, args.reversalId) : [],
       },

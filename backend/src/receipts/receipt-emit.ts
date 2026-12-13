@@ -2,7 +2,7 @@ import { randomInt, randomUUID } from "crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { contentHash, copString, isoInZone } from "../shared/canonical";
 import { loadObligations } from "../shared/debt-allocations";
-import { formatNumber, nextNumber } from "../shared/sequences";
+import { businessDocPrefix, formatNumber, nextNumber } from "../shared/sequences";
 
 /**
  * C09-PR2 — receipts are written in the SAME transaction as their source
@@ -119,9 +119,9 @@ export async function collectAllocation(
   const open = new Map((await loadObligations(tx, businessId, customerId)).map((o) => [`${o.kind}:${o.id}`, o.open]));
   const saleIds = [...sums.values()].filter((x) => x.targetType === "sale").map((x) => x.id!);
   const numbers = new Map(
-    (await tx.sale.findMany({ where: { businessId, id: { in: saleIds } }, select: { id: true, number: true } })).map((x) => [
+    (await tx.sale.findMany({ where: { businessId, id: { in: saleIds } }, select: { id: true, number: true, docPrefix: true } })).map((x) => [
       x.id,
-      formatNumber("sale", x.number),
+      formatNumber("sale", x.number, x.docPrefix),
     ]),
   );
   // Obligations in written order, then the saldo a favor line (deterministic).
@@ -234,7 +234,11 @@ export async function emitImputationReceipt(
 ): Promise<ReceiptRef | null> {
   const lines = await collectAllocation(tx, args.businessId, args.customerId, args.groupId);
   if (lines.length === 0) return null;
-  const number = formatNumber("imputation", await nextNumber(tx, args.businessId, "imputation"))!;
+  const number = formatNumber(
+    "imputation",
+    await nextNumber(tx, args.businessId, "imputation"),
+    await businessDocPrefix(tx, args.businessId),
+  )!;
   const [business, customer] = await Promise.all([
     tx.business.findUniqueOrThrow({ where: { id: args.businessId }, select: { id: true, name: true } }),
     tx.customer.findFirstOrThrow({ where: { id: args.customerId, businessId: args.businessId }, select: { id: true, code: true, name: true } }),

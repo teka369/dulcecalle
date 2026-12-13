@@ -7,6 +7,9 @@ import { AppError, ERROR_CODES, MESSAGES } from "../shared/errors";
 import { DEFAULT_TZ } from "../shared/clock";
 import { AuthSessionService } from "./auth-sessions";
 import type { RegisterDto } from "./dto";
+import { isPlatformAdminEmail } from "./platform-admin";
+import { createOwnerAccount } from "./provision-owner";
+import { RegistrationService } from "./registration.service";
 
 @Injectable()
 export class IdentityService {
@@ -14,6 +17,7 @@ export class IdentityService {
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
     private readonly sessions: AuthSessionService,
+    private readonly registration: RegistrationService,
   ) {}
 
   private tokens(userId: string, email: string) {
@@ -32,33 +36,17 @@ export class IdentityService {
     if (exists) {
       throw new AppError(ERROR_CODES.VALIDATION, "Ese correo ya está registrado.");
     }
+    // B2: no brand default — the business name is always the caller's.
+    const name = dto.businessName?.trim() ?? "";
+    if (!name) throw new AppError(ERROR_CODES.VALIDATION, MESSAGES.emptyName);
     const passwordHash = await bcrypt.hash(dto.password, 12);
-    const userId = randomUUID();
-    const businessId = randomUUID();
-    const membershipId = randomUUID();
-    const name = (dto.businessName ?? "DulceCalle").trim() || "DulceCalle";
-
-    await this.prisma.$transaction([
-      this.prisma.user.create({
-        data: { id: userId, email, passwordHash },
-      }),
-      this.prisma.business.create({
-        data: { id: businessId, name, timezone: DEFAULT_TZ },
-      }),
-      this.prisma.businessMembership.create({
-        data: {
-          id: membershipId,
-          businessId,
-          userId,
-          role: "owner",
-        },
-      }),
-    ]);
-
-    const issued = await this.tokens(userId, email);
+    const created = await this.prisma.$transaction((tx) =>
+      createOwnerAccount(tx, { email, passwordHash, businessName: name, docPrefix: dto.docPrefix }),
+    );
+    const issued = await this.tokens(created.userId, email);
     return {
-      user: { id: userId, email },
-      business: { id: businessId, name, timezone: DEFAULT_TZ },
+      user: { id: created.userId, email },
+      business: { id: created.businessId, name: created.name, timezone: created.timezone },
       accessToken: issued.accessToken,
       refreshToken: issued.refreshToken,
     };
@@ -68,6 +56,7 @@ export class IdentityService {
     const email = emailRaw.trim().toLowerCase();
     const user = await this.prisma.user.findUnique({ where: { email } });
     if (!user) {
+      await this.registration.assertPendingCredentials(email, password);
       throw new AppError(ERROR_CODES.UNAUTHORIZED, "Correo o clave incorrectos.");
     }
     const ok = await bcrypt.compare(password, user.passwordHash);
@@ -131,6 +120,7 @@ export class IdentityService {
     return {
       id: user.id,
       email: user.email,
+      platformAdmin: isPlatformAdminEmail(user.email),
       memberships: user.memberships.map((m) => ({
         businessId: m.businessId,
         role: m.role,
@@ -162,7 +152,8 @@ export class IdentityService {
     if (!trimmed) throw new AppError(ERROR_CODES.VALIDATION, MESSAGES.emptyName);
     await this.prisma.$transaction([
       this.prisma.business.create({
-        data: { id: businessId, name: trimmed, timezone: DEFAULT_TZ },
+        // B2: never a business without config (mode/prefix by default, configured now).
+        data: { id: businessId, name: trimmed, timezone: DEFAULT_TZ, configuredAt: new Date() },
       }),
       this.prisma.businessMembership.create({
         data: {

@@ -1,0 +1,285 @@
+"use client";
+
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { ApiError } from "@/data/errors";
+import { HttpRepository } from "@/data/http/repository";
+import { getPwaAuthSession } from "@/data/http/session";
+import { apiBaseUrl } from "@/data/backend";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { Input } from "@/components/ui/Input";
+import {
+  DEFAULT_TIMEZONE,
+  MAIL_NOT_CONFIGURED_MESSAGE,
+  MODE_OPTIONS,
+  TIMEZONE_OPTIONS,
+  registerFormError,
+  registerPayload,
+} from "@/domain/registration/register-form";
+import type { BusinessMode } from "@/data/http/repository";
+
+const SELECT_CLASS =
+  "mt-2 min-h-12 w-full rounded-[var(--r-md)] border border-border bg-surface px-3 text-base text-ink focus:outline-none focus:ring-2 focus:ring-[var(--cta)]";
+
+const SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+
+export function RegisterForm() {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [storeName, setStoreName] = useState("");
+  const [mode, setMode] = useState<BusinessMode | "">("");
+  const [timezone, setTimezone] = useState(DEFAULT_TIMEZONE);
+  const [contactPhone, setContactPhone] = useState("");
+  const [companyWebsite, setCompanyWebsite] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
+  const [resendNote, setResendNote] = useState<string | null>(null);
+  const [resendBusy, setResendBusy] = useState(false);
+  const lock = useRef(false);
+
+  useEffect(() => {
+    if (!SITE_KEY) return;
+    const script = document.createElement("script");
+    script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js";
+    script.async = true;
+    document.body.appendChild(script);
+    return () => {
+      script.remove();
+    };
+  }, []);
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (lock.current || busy) return;
+    setError(null);
+    const values = { name, email, password, confirmPassword, storeName, mode, timezone, contactPhone };
+    const problem = registerFormError(values);
+    if (problem) {
+      setError(problem);
+      return;
+    }
+    const base = apiBaseUrl();
+    if (!base) {
+      setError("El servidor no está configurado.");
+      return;
+    }
+    const turnstileToken = SITE_KEY
+      ? (document.querySelector<HTMLInputElement>('[name="cf-turnstile-response"]')?.value ?? "")
+      : undefined;
+    if (SITE_KEY && !turnstileToken) {
+      setError("Confirma que no eres un robot.");
+      return;
+    }
+    lock.current = true;
+    setBusy(true);
+    try {
+      const repo = new HttpRepository(base, getPwaAuthSession());
+      const result = await repo.auth.register({
+        ...registerPayload(values),
+        companyWebsite,
+        turnstileToken,
+      });
+      setDone(result.message);
+    } catch (err) {
+      lock.current = false;
+      setBusy(false);
+      if (err instanceof ApiError && err.code === "MAIL_NOT_CONFIGURED") setError(MAIL_NOT_CONFIGURED_MESSAGE);
+      else setError(err instanceof ApiError ? err.message : "No pudimos enviar la solicitud.");
+    }
+  }
+
+  async function resend() {
+    if (resendBusy) return;
+    setResendNote(null);
+    const base = apiBaseUrl();
+    if (!base) {
+      setResendNote("El servidor no está configurado.");
+      return;
+    }
+    setResendBusy(true);
+    try {
+      const repo = new HttpRepository(base, getPwaAuthSession());
+      await repo.auth.resendRegistration(email.trim());
+      setResendNote("Si todavía falta confirmar el correo, te enviamos otro enlace.");
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "MAIL_NOT_CONFIGURED") setResendNote(MAIL_NOT_CONFIGURED_MESSAGE);
+      else setResendNote(err instanceof ApiError ? err.message : "No pudimos reenviar el enlace.");
+    } finally {
+      setResendBusy(false);
+    }
+  }
+
+  if (done) {
+    return (
+      <Card>
+        <p className="text-base font-semibold">Revisa tu correo</p>
+        <p className="mt-2 text-sm text-ink-muted">{done}</p>
+        <p className="mt-3 text-sm text-ink-muted">
+          Confirmar el correo no abre la tienda. Después un administrador revisa y aprueba la cuenta.
+        </p>
+        <button
+          type="button"
+          className="mt-4 min-h-11 text-left text-sm font-semibold text-ink"
+          disabled={resendBusy}
+          onClick={() => void resend()}
+        >
+          {resendBusy ? "Reenviando…" : "Reenviar enlace"}
+        </button>
+        {resendNote ? (
+          <p role="status" className="mt-2 text-sm text-ink-muted">
+            {resendNote}
+          </p>
+        ) : null}
+        <Link href="/login" className="mt-4 flex min-h-11 items-center text-sm font-semibold text-ink">
+          Volver a entrar
+        </Link>
+      </Card>
+    );
+  }
+
+  return (
+    <form className="flex flex-col gap-4" onSubmit={(e) => void onSubmit(e)} noValidate>
+      <Card>
+        <label className="text-sm font-medium" htmlFor="reg-name">
+          Nombre
+        </label>
+        <Input
+          id="reg-name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          autoComplete="name"
+          className="mt-2"
+          autoFocus
+        />
+        <label className="mt-4 block text-sm font-medium" htmlFor="reg-email">
+          Correo
+        </label>
+        <Input
+          id="reg-email"
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          autoComplete="email"
+          className="mt-2"
+        />
+        <div className="mt-4 flex items-center justify-between">
+          <label className="text-sm font-medium" htmlFor="reg-password">
+            Contraseña
+          </label>
+          <button
+            type="button"
+            className="min-h-11 px-2 text-sm font-semibold text-ink"
+            onClick={() => setShowPassword((v) => !v)}
+          >
+            {showPassword ? "Ocultar" : "Mostrar"}
+          </button>
+        </div>
+        <Input
+          id="reg-password"
+          type={showPassword ? "text" : "password"}
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          autoComplete="new-password"
+          aria-describedby="reg-password-hint"
+        />
+        <p id="reg-password-hint" className="mt-2 text-sm text-ink-muted">
+          Mínimo 8 caracteres. No la guardamos en claro.
+        </p>
+        <label className="mt-4 block text-sm font-medium" htmlFor="reg-confirm">
+          Confirmar contraseña
+        </label>
+        <Input
+          id="reg-confirm"
+          type={showPassword ? "text" : "password"}
+          value={confirmPassword}
+          onChange={(e) => setConfirmPassword(e.target.value)}
+          autoComplete="new-password"
+          className="mt-2"
+        />
+      </Card>
+      <Card>
+        <p className="text-base font-semibold">Tu tienda</p>
+        <label className="mt-4 block text-sm font-medium" htmlFor="reg-store">
+          Nombre de la tienda
+        </label>
+        <Input
+          id="reg-store"
+          value={storeName}
+          maxLength={80}
+          onChange={(e) => setStoreName(e.target.value)}
+          autoComplete="organization"
+          className="mt-2"
+        />
+        <label className="mt-4 block text-sm font-medium" htmlFor="reg-mode">
+          Tipo de negocio
+        </label>
+        <select id="reg-mode" value={mode} onChange={(e) => setMode(e.target.value as BusinessMode | "")} className={SELECT_CLASS}>
+          <option value="">Elige uno</option>
+          {MODE_OPTIONS.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.label}
+            </option>
+          ))}
+        </select>
+        <label className="mt-4 block text-sm font-medium" htmlFor="reg-timezone">
+          Zona horaria
+        </label>
+        <select
+          id="reg-timezone"
+          value={timezone}
+          onChange={(e) => setTimezone(e.target.value)}
+          className={SELECT_CLASS}
+          aria-describedby="reg-timezone-hint"
+        >
+          {TIMEZONE_OPTIONS.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.label}
+            </option>
+          ))}
+        </select>
+        <p id="reg-timezone-hint" className="mt-2 text-sm text-ink-muted">
+          Solo se elige ahora. Después no se puede cambiar.
+        </p>
+        <label className="mt-4 block text-sm font-medium" htmlFor="reg-phone">
+          Teléfono (opcional)
+        </label>
+        <Input
+          id="reg-phone"
+          type="tel"
+          value={contactPhone}
+          onChange={(e) => setContactPhone(e.target.value)}
+          autoComplete="tel"
+          className="mt-2"
+        />
+        <p className="mt-4 text-sm text-ink-muted">
+          El logo se sube después de la aprobación, en Más › Mi negocio.
+        </p>
+        <div className="sr-only" aria-hidden="true">
+          <label htmlFor="companyWebsite">Sitio web</label>
+          <input
+            id="companyWebsite"
+            name="companyWebsite"
+            tabIndex={-1}
+            autoComplete="off"
+            value={companyWebsite}
+            onChange={(e) => setCompanyWebsite(e.target.value)}
+          />
+        </div>
+        {SITE_KEY ? <div className="cf-turnstile mt-4" data-sitekey={SITE_KEY} /> : null}
+        {error ? (
+          <p role="alert" className="mt-2 text-sm text-danger">
+            {error}
+          </p>
+        ) : null}
+      </Card>
+      <Button type="submit" variant="primary" disabled={busy} className="min-h-12 w-full">
+        {busy ? "Enviando…" : "Crear cuenta"}
+      </Button>
+    </form>
+  );
+}

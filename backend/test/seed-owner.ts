@@ -13,6 +13,8 @@ export function seedOwner(
     email,
     password,
     businessName,
+    // Fixtures stand for businesses that existed before B2: they keep 'DC'.
+    docPrefix: "DC",
   });
 }
 

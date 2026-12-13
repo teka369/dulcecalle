@@ -35,6 +35,13 @@ Error envelope:
 | 409 | `KIND_LOCKED` | patch `kind` on a product with stock > 0 or any stock move (TICKET-A) |
 | 200 | *(idempotent hit)* | same request_id; body = original resource |
 | 429 | `RATE_LIMIT` | |
+| 409 | `CONFLICT` | registration can no longer be approved or rejected |
+| 403 | `EMAIL_NOT_VERIFIED` | signup password matches, mailbox not confirmed |
+| 403 | `PENDING_APPROVAL` | mailbox confirmed, admin has not approved |
+| 403 | `REGISTRATION_REJECTED` | admin rejected the signup |
+| 403 | `REGISTRATION_EXPIRED` | verification link or request expired |
+| 503 | `MAIL_UNAVAILABLE` | verification email could not be sent; nothing was stored for a brand-new signup |
+| 503 | `MAIL_NOT_CONFIGURED` | no SMTP configured (`MAIL_HOST` + `MAIL_FROM`): signup and resend are unavailable, nothing is stored, no send is simulated |
 | 500 | `INTERNAL` | |
 
 Duplicate request_id is **not** 409: it is 200 with the first result.
@@ -45,8 +52,15 @@ Duplicate request_id is **not** 409: it is 200 with the first result.
 
 | Method | Path | Auth | Notes |
 |--------|------|------|-------|
-| POST | `/v1/auth/register` | no | first owner + first business |
-| POST | `/v1/auth/login` | no | access 15m + refresh 7d |
+| POST | `/v1/auth/register` | no | Signup **request** only. Body: name, email, password, confirmPassword, storeName (2–80), mode (`candy`/`fashion`/`ledger`), timezone? (IANA, default `America/Bogota`, only settable here), contactPhone?. Without SMTP: 503 `MAIL_NOT_CONFIGURED`, nothing stored. Does not create a User and does not return tokens. Same generic body if the email already exists, is rejected, or already has a live request. A live unverified request is not overwritten. An expired request, or one past its 7-day window, can be replaced. |
+| POST | `/v1/auth/register/verify` | no | `{ token }`. Confirms the mailbox and moves the request to admin approval. Single-use, hashed at rest, 24h. Does not approve the account. |
+| POST | `/v1/auth/register/resend` | no | `{ email }`. Generic `{ ok: true }`. Rotates the token when the request is still unverified or expired. Without SMTP: 503 `MAIL_NOT_CONFIGURED`. |
+| POST | `/v1/auth/login` | no | access 15m + refresh 7d. A matching signup password (no User yet) returns `EMAIL_NOT_VERIFIED`, `PENDING_APPROVAL`, `REGISTRATION_REJECTED` or `REGISTRATION_EXPIRED` (403). A wrong password stays `401`. |
+| GET | `/v1/admin/mail-status` | platform admin | `{ configured: boolean }`: real SMTP state, never simulated. |
+| GET | `/v1/admin/registrations` | platform admin | Optional `status`. No password hashes. |
+| GET | `/v1/admin/registrations/:id` | platform admin | Request plus decision history. |
+| POST | `/v1/admin/registrations/:id/approve` | platform admin | One transaction: user + business (store name, mode, timezone, phone, `docPrefix 'SG'`, `modesConfig {}`, `configuredAt`) + owner membership. Repeating it is idempotent. Response `{ status, userId, businessId, idempotent, mail: "sent" \| "queued" \| "not_configured" }`. |
+| POST | `/v1/admin/registrations/:id/reject` | platform admin | `{ note? }`. Idempotent if already rejected. |
 | POST | `/v1/auth/refresh` | no | body `{ refreshToken }`; new access + refresh |
 | POST | `/v1/auth/logout` | yes | `{ ok: true }`. Does **not** revoke JWTs |
 | GET | `/v1/me` | yes | user + memberships |
@@ -229,7 +243,7 @@ Stats: a reversal counts on **its** day (`anulado`, `anuladoCount`, `reversosCou
 
 ## 6c. Receipts (C09-PR2, SPEC-C09 §3.2/§7)
 
-Every created sale (with or without customer), abono and devolución gets exactly one receipt, written in the same transaction (I-C1). `POST /v1/sales`, `POST /v1/customers/:id/payments`, `POST /v1/sales/:id/returns` (and their replays, which return the identical refs) plus `replacementPayment` of «corregir» carry `receipts: [{ id, kind, number, verifyCode }]`. Numbers: sale `DC-`, payment `DC-P-`, return `DC-D-` (sequence per business). `verifyCode`: 10 chars of `23456789ABCDEFGHJKMNPQRSTVWXYZ`, globally unique.
+Every created sale (with or without customer), abono and devolución gets exactly one receipt, written in the same transaction (I-C1). `POST /v1/sales`, `POST /v1/customers/:id/payments`, `POST /v1/sales/:id/returns` (and their replays, which return the identical refs) plus `replacementPayment` of «corregir» carry `receipts: [{ id, kind, number, verifyCode }]`. Numbers: sale `DC-`, payment `DC-P-`, return `DC-D-` (sequence per business). **B2:** `DC` is the business `docPrefix`; businesses created after B2 use `SG` (`SG-000001`, `SG-P-…`, `SG-R-…`, `SG-I-…`), existing businesses keep `DC`. Sales and payments freeze the prefix they were created with (`doc_prefix`; NULL = legacy `DC`), so a later prefix change only affects new documents; receipts already store the full number. `verifyCode`: 10 chars of `23456789ABCDEFGHJKMNPQRSTVWXYZ`, globally unique.
 
 - `GET /v1/receipts?customerId&kind&from&to&limit` (owner + staff) → array, newest first: `{ id, kind, number, customerId, sourceType (sale|customer_payment|sale_return), sourceId, verifyCode, hashPrefix, status, createdAt }`. `from`/`to` are `YYYY-MM-DD` and filter by the receipt's **issue date** (`createdAt`) taken as a business day in the business zone (`-05:00`), not by the operation's day; `limit` 1–500 (default 100).
 - `GET /v1/receipts/:id` (owner + staff) → the same plus `prevReceiptId`, `snapshot`, `contentHash`. Other business → `404`.

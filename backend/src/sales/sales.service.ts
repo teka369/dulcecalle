@@ -22,7 +22,7 @@ import type { BusinessContext } from "../identity/auth.types";
 import { reversalsByTarget, type ReversalRef } from "../shared/reversal-lookup";
 import { afterCursor, NEWEST_FIRST, paged, pageProbe, type PageQuery } from "../shared/http/paging";
 import type { CreateReturnDto, CreateSaleDto } from "./sales.dto";
-import { formatNumber, nextNumber } from "../shared/sequences";
+import { businessDocPrefix, formatNumber, nextNumber } from "../shared/sequences";
 import { copString, isoInZone } from "../shared/canonical";
 import { emitAllocationReceipt, emitReceipt, receiptRefs } from "../receipts/receipt-emit";
 
@@ -41,6 +41,8 @@ function saleJson(s: {
   createdAt: Date;
   /** C09 — per-business sequence (DC-000001). */
   number?: number | null;
+  /** B2 — prefix frozen on the row (NULL = DC). */
+  docPrefix?: string | null;
   lines?: Array<{
     id: string;
     productId: string;
@@ -53,7 +55,7 @@ function saleJson(s: {
 }) {
   return {
     id: s.id,
-    number: formatNumber("sale", s.number ?? null),
+    number: formatNumber("sale", s.number ?? null, s.docPrefix),
     customerId: s.customerId,
     paymentKind: s.paymentKind,
     method: s.method,
@@ -331,10 +333,12 @@ export class SalesService {
         const saleId = randomUUID();
         // C09 §3.1 — DC-000001 per business, in this transaction (I-C6).
         const number = await nextNumber(tx, ctx.businessId, "sale");
+        const docPrefix = await businessDocPrefix(tx, ctx.businessId);
         await tx.sale.create({
           data: {
             id: saleId,
             number,
+            docPrefix,
             businessId: ctx.businessId,
             customerId: dto.customerId ?? null,
             paymentKind: storedKind,
@@ -453,7 +457,7 @@ export class SalesService {
           ? await tx.customer.findUniqueOrThrow({ where: { id: customerBefore.id }, select: { debt: true, creditBalance: true } })
           : null;
         const business = await tx.business.findUniqueOrThrow({ where: { id: ctx.businessId }, select: { id: true, name: true } });
-        const saleNumber = formatNumber("sale", number)!;
+        const saleNumber = formatNumber("sale", number, docPrefix)!;
         const saleRef = await emitReceipt(tx, {
           businessId: ctx.businessId,
           customerId: customerBefore?.id ?? null,
@@ -907,7 +911,11 @@ export class SalesService {
         }
 
         // C09-PR2 — return receipt DC-D- (decision 26) in this transaction (I-C1).
-        const returnNumber = formatNumber("return", await nextNumber(tx, ctx.businessId, "return"))!;
+        const returnNumber = formatNumber(
+          "return",
+          await nextNumber(tx, ctx.businessId, "return"),
+          await businessDocPrefix(tx, ctx.businessId),
+        )!;
         const after = customerBefore
           ? await tx.customer.findUniqueOrThrow({ where: { id: customerBefore.id }, select: { debt: true, creditBalance: true } })
           : null;
@@ -929,7 +937,7 @@ export class SalesService {
             customer: customerBefore ? { id: customerBefore.id, code: customerBefore.code, name: customerBefore.name } : null,
             internal: !customerBefore,
             saleId,
-            saleNumber: formatNumber("sale", sale.number),
+            saleNumber: formatNumber("sale", sale.number, sale.docPrefix),
             lines: prepared.map((l) => ({
               productName: lineById.get(l.saleLineId)?.productName ?? "",
               qty: l.qty,

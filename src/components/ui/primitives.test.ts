@@ -45,6 +45,11 @@ describe("V2 primitives", () => {
     expect(out).not.toContain("text-danger");
   });
 
+  it("B2: the COP amount component keeps tabular-nums on the figure", () => {
+    const out = html(h(HeroAmount, { label: "Total", value: "$ 5.000" }));
+    expect(out).toMatch(/<p class="[^"]*tabular-nums[^"]*">\$ 5\.000<\/p>/);
+  });
+
   it("HeroPill renders link or button", () => {
     expect(html(h(HeroPill, { href: "/x", label: "Nueva venta" }))).toMatch(/<a [^>]*href="\/x"/);
     expect(html(h(HeroPill, { label: "Ok", onClick: () => {} }))).toContain('type="button"');
