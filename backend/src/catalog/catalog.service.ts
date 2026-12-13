@@ -33,6 +33,7 @@ import { nextCodeFromExisting } from "../shared/customer-code";
 import { reversalsByTarget, type ReversalRef } from "../shared/reversal-lookup";
 import { afterCursor, NEWEST_FIRST, paged, pageProbe, type PageQuery } from "../shared/http/paging";
 import { imageJson } from "./media.service";
+import { isPayMethod } from "../shared/pay-methods";
 
 function productJson(p: {
   id: string;
@@ -898,7 +899,7 @@ export class CatalogService {
     if (!Number.isInteger(dto.qty) || dto.qty <= 0) {
       throw new AppError(ERROR_CODES.VALIDATION, MESSAGES.badQty);
     }
-    if (dto.method !== "Efectivo" && dto.method !== "Nequi") {
+    if (!isPayMethod(dto.method)) {
       throw new AppError(ERROR_CODES.VALIDATION, MESSAGES.noMethod);
     }
     const rawUnit = asCop(dto.unitCost);

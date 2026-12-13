@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
-import type { CartItem, PayMethod, PaymentKind } from "@/domain/types";
+import { isPayMethod, type CartItem, type PayMethod, type PaymentKind } from "@/domain/types";
 
 const CART_STORAGE_KEY = "dulcecalle:cart:v1";
 
@@ -46,9 +46,6 @@ function isPaymentKind(value: unknown): value is PaymentKind {
   return value === "paid" || value === "partial" || value === "credit";
 }
 
-function isPayMethod(value: unknown): value is PayMethod {
-  return value === "Efectivo" || value === "Nequi";
-}
 
 function parseStored(raw: string): CartFields | null {
   let parsed: unknown;

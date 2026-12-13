@@ -45,6 +45,8 @@ export const ERROR_CODES = {
   MAIL_UNAVAILABLE: "MAIL_UNAVAILABLE",
   /** B2: no SMTP configured on this server (registration unavailable; never simulated). */
   MAIL_NOT_CONFIGURED: "MAIL_NOT_CONFIGURED",
+  CREDIT_NOT_AVAILABLE_FOR_MODE: "CREDIT_NOT_AVAILABLE_FOR_MODE",
+  INVENTORY_NOT_AVAILABLE_FOR_MODE: "INVENTORY_NOT_AVAILABLE_FOR_MODE",
   INTERNAL: "INTERNAL",
 } as const;
 
@@ -94,6 +96,8 @@ export const HTTP_FOR_CODE: Record<ErrorCode, number> = {
   REGISTRATION_EXPIRED: 403,
   MAIL_UNAVAILABLE: 503,
   MAIL_NOT_CONFIGURED: 503,
+  CREDIT_NOT_AVAILABLE_FOR_MODE: 400,
+  INVENTORY_NOT_AVAILABLE_FOR_MODE: 400,
   INTERNAL: 500,
 };
 
@@ -139,7 +143,9 @@ export const MESSAGES = {
   badQty: "La cantidad tiene que ser mayor a 0.",
   badPrice: "El precio tiene que ser 0 o más.",
   emptyName: "Ponle un nombre para guardarlo.",
-  noMethod: "Elige Efectivo o Nequi.",
+  noMethod: "Elige Efectivo, Nequi o Transferencia.",
+  creditNotAvailableForMode: "Este tipo de negocio no maneja fiado, crédito, saldos ni pagos parciales.",
+  inventoryNotAvailableForMode: "Este tipo de negocio no maneja inventario.",
   unauthorized: "Inicia sesión.",
   forbidden: "No tienes permiso.",
   notFound: "No encontramos eso.",

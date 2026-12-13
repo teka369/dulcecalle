@@ -1,5 +1,6 @@
 import { IsEnum, IsInt, IsOptional, IsString, IsUUID, Max, Min, MinLength } from "class-validator";
 import { MAX_COP_AMOUNT, MAX_COP_MESSAGE } from "../shared/money";
+import { PAY_METHODS, type PayMethod, CAJA_OWNER_METHODS } from "../shared/pay-methods";
 
 export class OpenSessionDto {
   @IsInt()
@@ -42,8 +43,9 @@ export class CashOwnerMoveDto {
   @Max(MAX_COP_AMOUNT, { message: MAX_COP_MESSAGE })
   amount!: number;
 
-  @IsEnum(["Efectivo", "Nequi"])
-  method!: "Efectivo" | "Nequi";
+  /** Aportes/retiros move drawer money only: never Transferencia. */
+  @IsEnum(CAJA_OWNER_METHODS)
+  method!: (typeof CAJA_OWNER_METHODS)[number];
 
   @IsOptional()
   @IsString()
@@ -64,8 +66,8 @@ export class CreateExpenseDto {
   @MinLength(1)
   category!: string;
 
-  @IsEnum(["Efectivo", "Nequi"])
-  method!: "Efectivo" | "Nequi";
+  @IsEnum(PAY_METHODS)
+  method!: PayMethod;
 
   @IsOptional()
   @IsString()

@@ -146,7 +146,7 @@ export function BusinessProfileScreen() {
       const updated = await getPwaApi().business.update(built.patch);
       setBusiness(updated);
       setForm(profileFormFrom(updated));
-      writeCachedBranding({ businessId: updated.id, name: updated.name, displayName: updated.displayName, logoUrl: updated.logoUrl });
+      writeCachedBranding({ businessId: updated.id, name: updated.name, displayName: updated.displayName, logoUrl: updated.logoUrl, mode: updated.mode });
       setSaved(true);
     } catch (err) {
       setError(err instanceof ApiError && err.status === 403 ? NOT_OWNER_TEXT : errorText(err, "No se pudo guardar. Intenta de nuevo."));

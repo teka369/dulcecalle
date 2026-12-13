@@ -2,7 +2,29 @@
 export type PaymentKind = "paid" | "partial" | "credit";
 
 /** Cash channel — used in payment breakdown / cash moves, NOT on Cobrar mode screen. */
-export type PayMethod = "Efectivo" | "Nequi";
+export type PayMethod = "Efectivo" | "Nequi" | "Transferencia";
+
+/**
+ * B3 — Transferencia (Bancolombia / transferencia) is dinero recibido but never
+ * caja: expected cash counts Efectivo only, Nequi keeps its own bucket and
+ * Transferencia is in neither. Caja aportes/retiros stay Efectivo | Nequi.
+ */
+export const PAY_METHODS: readonly PayMethod[] = ["Efectivo", "Nequi", "Transferencia"];
+export const PAY_METHOD_LABEL: Record<PayMethod, string> = {
+  Efectivo: "Efectivo",
+  Nequi: "Nequi",
+  Transferencia: "Transferencia",
+};
+export type CajaMethod = "Efectivo" | "Nequi";
+
+export function isPayMethod(value: unknown): value is PayMethod {
+  return value === "Efectivo" || value === "Nequi" || value === "Transferencia";
+}
+
+/** Stored method → known method; legacy unknown values read as Efectivo (previous behaviour). */
+export function asPayMethod(value: unknown): PayMethod {
+  return isPayMethod(value) ? value : "Efectivo";
+}
 
 export type StockMoveReason =
   | "sale"

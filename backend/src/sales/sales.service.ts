@@ -25,6 +25,8 @@ import type { CreateReturnDto, CreateSaleDto } from "./sales.dto";
 import { businessDocPrefix, formatNumber, nextNumber } from "../shared/sequences";
 import { copString, isoInZone } from "../shared/canonical";
 import { emitAllocationReceipt, emitReceipt, receiptRefs } from "../receipts/receipt-emit";
+import { asPayMethod, isPayMethod, type PayMethod } from "../shared/pay-methods";
+import { assertModeAllows } from "../shared/mode-policy";
 
 function saleJson(s: {
   id: string;
@@ -205,6 +207,11 @@ export class SalesService {
       throw new AppError(ERROR_CODES.VALIDATION, MESSAGES.emptySale);
     }
 
+    // B3: fashion and ledger sell paid in full only (no fiado, parcial or saldo a favor).
+    if (dto.paymentKind !== "paid" || dto.applyCredit === true) {
+      assertModeAllows(ctx.mode, "credit");
+    }
+
     const needsCustomer =
       dto.paymentKind === "partial" || dto.paymentKind === "credit";
     if (needsCustomer && !dto.customerId) {
@@ -213,7 +220,7 @@ export class SalesService {
 
     const amountReceived = asCop(dto.amountReceived);
     if (amountReceived > 0n) {
-      if (dto.method !== "Efectivo" && dto.method !== "Nequi") {
+      if (!isPayMethod(dto.method)) {
         throw new AppError(ERROR_CODES.VALIDATION, MESSAGES.noMethod);
       }
     }
@@ -779,12 +786,10 @@ export class SalesService {
           settlement.rest > 0n ? (toCredit > 0n ? "credit" : "refund") : null;
         const needsReview = offlineDefault && toCredit > 0n;
 
-        let method: "Efectivo" | "Nequi" | null = null;
+        let method: PayMethod | null = null;
         if (refundAmount > 0n) {
-          method =
-            sale.method === "Nequi" || sale.method === "Efectivo"
-              ? sale.method
-              : "Efectivo";
+          // B3: a transfer sale is refunded as a transfer (never out of the cash drawer).
+          method = asPayMethod(sale.method);
         }
 
         const returnId = randomUUID();

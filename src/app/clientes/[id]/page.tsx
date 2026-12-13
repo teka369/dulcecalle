@@ -26,6 +26,8 @@ import { listUnresolvedFinancialOps, type UnresolvedFinancialOp } from "@/data/p
 import { pendingDebtAdjustment } from "@/data/pwa/pending-debt";
 import { getPwaAuthSession } from "@/data/http/session";
 import { CustomerCreditPanel } from "@/components/customers/CustomerCreditPanel";
+import { useBusinessMode } from "@/components/brand/use-business-mode";
+import { modeAllows } from "@/domain/mode/policy";
 import { CustomerPaymentsPanel } from "@/components/reversal/CustomerPaymentsPanel";
 import { loadCustomerMoneyState, type CustomerMoneyState } from "@/data/pwa/customer-allocations";
 import { useOnline } from "@/components/shell/use-online";
@@ -33,6 +35,8 @@ import { useOnline } from "@/components/shell/use-online";
 export default function ClienteFichaPage() {
   const id = useEntityId();
   const [customer, setCustomer] = useState<RemoteCustomer | null>(null);
+  // B3: fashion/ledger have no fiado, abonos or saldos: their actions are not offered.
+  const credit = modeAllows(useBusinessMode(), "credit");
   const [editing, setEditing] = useState(false);
   const [editName, setEditName] = useState("");
   const [editPhone, setEditPhone] = useState("");
@@ -208,7 +212,7 @@ export default function ClienteFichaPage() {
             tone={hasDebt ? "danger" : "ok"}
           />
         </div>
-        {hasDebt ? (
+        {hasDebt && credit ? (
           <div className="mt-4">
             <HeroPill primary label="Registrar abono" href={`/clientes/${customer.id}/abono`} />
           </div>
@@ -218,13 +222,13 @@ export default function ClienteFichaPage() {
       <Sheet>
         <QuickTiles
           tiles={[
-            { href: `/clientes/${customer.id}/deuda-inicial`, label: "Agregar deuda anterior", icon: "plus" },
-            { href: `#pin-del-portal`, label: "PIN del portal", icon: "users" },
+            ...(credit ? [{ href: `/clientes/${customer.id}/deuda-inicial`, label: "Agregar deuda anterior", icon: "plus" as const }] : []),
+            { href: `#pin-del-portal`, label: "PIN del portal", icon: "users" as const },
           ]}
         />
 
         <RejectedOpsCard ops={unresolved} serverDebt={serverDebt} localDebt={customer.debt} />
-        {money ? (
+        {money && credit ? (
           <CustomerCreditPanel
             customerId={customer.id}
             customerName={customer.name}
@@ -233,7 +237,7 @@ export default function ClienteFichaPage() {
             onChanged={() => void load()}
           />
         ) : null}
-        {money ? (
+        {money && credit ? (
           <CustomerPaymentsPanel
             customerId={customer.id}
             customerName={customer.name}

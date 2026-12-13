@@ -128,8 +128,8 @@ export function paymentValues(input: CreateSaleInput, total: number) {
   if (input.paymentKind === "partial" && (received <= 0 || received >= total)) {
     throw new Error("El abono debe ser mayor que 0 y menor que el total.");
   }
-  if (received > 0 && input.method !== "Efectivo" && input.method !== "Nequi") {
-    throw new Error("Elige Efectivo o Nequi.");
+  if (received > 0 && input.method !== "Efectivo" && input.method !== "Nequi" && input.method !== "Transferencia") {
+    throw new Error("Elige Efectivo, Nequi o Transferencia.");
   }
   return { received, credit: subCop(total, received) };
 }

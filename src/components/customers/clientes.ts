@@ -86,9 +86,17 @@ export function statementRow(entry: DebtEntry): StatementRowView {
   }
 }
 
+/** Only Efectivo | Nequi: caja aportes/retiros. */
 export const ABONO_METHODS: ReadonlyArray<{ id: PayMethod; label: string }> = [
   { id: "Efectivo", label: "Efectivo" },
   { id: "Nequi", label: "Nequi" },
+];
+
+/** B3 (QA answer 2): everywhere else the server accepts Transferencia: abonos, gastos, compras. */
+export const PAY_METHOD_OPTIONS: ReadonlyArray<{ id: PayMethod; label: string }> = [
+  { id: "Efectivo", label: "Efectivo" },
+  { id: "Nequi", label: "Nequi" },
+  { id: "Transferencia", label: "Transferencia" },
 ];
 
 /** Abono form view state: validity, remaining, and the «Todo $X» chip value. */

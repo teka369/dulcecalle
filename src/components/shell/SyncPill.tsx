@@ -9,7 +9,11 @@ export { syncPillLabel } from "@/data/pwa/sync-copy";
 
 const HIDDEN_PREFIXES = ["/cliente", "/login", "/register"];
 
-export function SyncPill() {
+/**
+ * Floating sync status above the nav. B3: on Inicio it is rendered inline in
+ * the hero instead (`inline`), so it never floats over the Fiados pendientes list.
+ */
+export function SyncPill({ inline = false }: { inline?: boolean } = {}) {
   const pathname = usePathname();
   const { online, counts, flushing, authRequired, openCenter } = useSync();
   const aboveNav = !shellHidesChrome(pathname);
@@ -17,6 +21,7 @@ export function SyncPill() {
   if (HIDDEN_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
     return null;
   }
+  if (!inline && pathname === "/") return null;
 
   const label = syncPillLabel(online, counts, flushing, authRequired);
   const tone = !online
@@ -30,6 +35,20 @@ export function SyncPill() {
           : counts.total > 0
             ? "border-border bg-surface text-ink-muted"
             : "border-ok/25 bg-surface text-ink-muted";
+
+  if (inline) {
+    return (
+      <button
+        type="button"
+        onClick={openCenter}
+        data-testid="sync-pill-inline"
+        aria-label={`Pendientes: ${label}. Abrir detalle.`}
+        className={`flex min-h-11 max-w-full items-center gap-2 rounded-[var(--r-pill)] border px-3 py-2 text-xs font-semibold ${tone}`}
+      >
+        <span className="truncate">{label}</span>
+      </button>
+    );
+  }
 
   return (
     <div

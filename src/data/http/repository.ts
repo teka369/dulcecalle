@@ -67,7 +67,7 @@ export type CreateSaleInput = {
   paymentKind: "paid" | "partial" | "credit";
   customerId?: string;
   amountReceived: number;
-  method?: "Efectivo" | "Nequi";
+  method?: "Efectivo" | "Nequi" | "Transferencia";
   note?: string;
   /** C03 — device time of an offline sale (ISO 8601). */
   occurredAt?: string;
@@ -126,7 +126,7 @@ export type ReversalResult = {
 
 export type PaymentInput = {
   amount: number;
-  method: "Efectivo" | "Nequi";
+  method: "Efectivo" | "Nequi" | "Transferencia";
   note?: string;
   occurredAt?: string;
   target?: PaymentTarget;
@@ -651,7 +651,7 @@ export class HttpRepository {
     /** C04 R5b — owner gives saldo a favor back as money from today's caja. */
     refundCredit: async (
       customerId: string,
-      input: { amount: number; method: "Efectivo" | "Nequi"; note?: string },
+      input: { amount: number; method: "Efectivo" | "Nequi" | "Transferencia"; note?: string },
       requestId: string,
     ): Promise<{ creditBalanceAfter: number }> => {
       const row = await this.http.request<Record<string, unknown>>(
@@ -717,7 +717,7 @@ export class HttpRepository {
       customerId: string,
       paymentId: string,
       body: ReversalBody & {
-        replacement: { customerId: string; amount: number; method: "Efectivo" | "Nequi"; note?: string; requestId: string };
+        replacement: { customerId: string; amount: number; method: "Efectivo" | "Nequi" | "Transferencia"; note?: string; requestId: string };
       },
       opts: { requestId?: string; dryRun?: boolean },
     ): Promise<ReversalResult> => {
@@ -813,7 +813,7 @@ export class HttpRepository {
         qty: number;
         unitCost: number;
         totalCost: number;
-        method: "Efectivo" | "Nequi";
+        method: "Efectivo" | "Nequi" | "Transferencia";
         supplierId?: string | null;
         note?: string;
       },
@@ -1065,7 +1065,7 @@ export class HttpRepository {
       input: {
         kind?: string;
         amount: number;
-        method: "Efectivo" | "Nequi";
+        method: "Efectivo" | "Nequi" | "Transferencia";
         note?: string;
       },
       requestId: string,
@@ -1089,7 +1089,7 @@ export class HttpRepository {
       input: {
         kind?: string;
         amount: number;
-        method: "Efectivo" | "Nequi";
+        method: "Efectivo" | "Nequi" | "Transferencia";
         note?: string;
       },
       requestId: string,
@@ -1124,7 +1124,7 @@ export class HttpRepository {
       input: {
         amount: number;
         category: string;
-        method: "Efectivo" | "Nequi";
+        method: "Efectivo" | "Nequi" | "Transferencia";
         note?: string;
       },
       requestId: string,

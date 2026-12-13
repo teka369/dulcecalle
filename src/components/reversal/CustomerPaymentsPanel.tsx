@@ -10,7 +10,7 @@ import { formatCop } from "@/domain/money";
 import { AmountField } from "@/components/ui/AmountField";
 import { ChoiceSegmented } from "@/components/ui/ChoiceSegmented";
 import { SectionHead } from "@/components/ui/SectionHead";
-import { ABONO_METHODS } from "@/components/customers/clientes";
+import { PAY_METHOD_OPTIONS } from "@/components/customers/clientes";
 import { ReversalSheet } from "@/components/reversal/ReversalSheet";
 import { correctPaymentPreview } from "@/components/reversal/correct-preview";
 import { getPwaApi } from "@/data/pwa/api";
@@ -188,7 +188,7 @@ function CorrectPaymentSheet(props: {
             ))}
           </select>
           <AmountField label="Monto" value={raw} onChange={setRaw} />
-          <ChoiceSegmented label="¿Cómo?" options={ABONO_METHODS} value={method} onChange={setMethod} />
+          <ChoiceSegmented label="¿Cómo?" options={PAY_METHOD_OPTIONS} value={method} onChange={setMethod} />
           {amountOk ? (
             <p className="text-sm text-ink">
               {`Se anula el pago de ${formatCop(props.payment.amount)} y se registra uno nuevo de ${formatCop(amount)} a ${targetName}.`}

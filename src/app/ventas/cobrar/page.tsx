@@ -29,6 +29,8 @@ import { AmountField, amountInputInvalid } from "@/components/ui/AmountField";
 import { ActionBar, ACTION_BAR_SPACE } from "@/components/ui/ActionBar";
 import { StateBlock } from "@/components/ui/StateBlock";
 import { useOnline } from "@/components/shell/use-online";
+import { useBusinessMode } from "@/components/brand/use-business-mode";
+import { modeAllows } from "@/domain/mode/policy";
 import { saldoAFavorView } from "@/components/sale/saldo-a-favor";
 import {
   buildSaleRequest,
@@ -49,6 +51,8 @@ const KIND_OPTIONS: ReadonlyArray<{ id: PaymentKind; label: string }> = [
 const METHOD_OPTIONS: ReadonlyArray<{ id: PayMethod; label: string }> = [
   { id: "Efectivo", label: "Efectivo" },
   { id: "Nequi", label: "Nequi" },
+  // B3: Bancolombia / transferencia. Dinero recibido, never caja.
+  { id: "Transferencia", label: "Transferencia" },
 ];
 const KIND_LABEL: Record<PaymentKind, string> = { paid: "Pagada", partial: "Parcial", credit: "Fiada" };
 
@@ -82,6 +86,8 @@ export default function CobrarPage() {
   // C02 / NEW-02 — the requestId is bound to the sale payload.
   const requestIdRef = useRef<PayloadBoundId>(null);
   const rejected = useRejectedCorrection();
+  // B3: fashion and ledger sell paid in full only (the server rejects fiado/parcial too).
+  const creditAllowed = modeAllows(useBusinessMode(), "credit");
 
   useEffect(() => {
     void listCachedProducts()
@@ -156,6 +162,14 @@ export default function CobrarPage() {
     if (next.method !== state.method) setMethod(next.method);
     if (next.abonoInput !== state.abonoInput) setAbonoInput(next.abonoInput);
   }
+
+  // B3: a cart kept from before (or from another tab) can never carry fiado/parcial into a mode without credit.
+  useEffect(() => {
+    if (!creditAllowed && paymentKind !== "paid") {
+      setPaymentKind("paid");
+      setAmountReceived(null);
+    }
+  }, [creditAllowed, paymentKind, setPaymentKind, setAmountReceived]);
 
   async function confirm() {
     if (amountInputInvalid()) return; // a rejected amount is on screen: never send
@@ -235,15 +249,17 @@ export default function CobrarPage() {
       </HeroBlock>
 
       <Sheet>
-        <section className="flex flex-col gap-2">
-          <SectionHead title="¿Cómo pagan?" />
-          <ChoiceSegmented
-            label="¿Cómo pagan?"
-            options={KIND_OPTIONS}
-            value={paymentKind}
-            onChange={(kind) => dispatch({ type: "kind", kind })}
-          />
-        </section>
+        {creditAllowed ? (
+          <section className="flex flex-col gap-2">
+            <SectionHead title="¿Cómo pagan?" />
+            <ChoiceSegmented
+              label="¿Cómo pagan?"
+              options={KIND_OPTIONS}
+              value={paymentKind}
+              onChange={(kind) => dispatch({ type: "kind", kind })}
+            />
+          </section>
+        ) : null}
 
         {showsMethod(state) && (
           <section className="flex flex-col gap-2">
@@ -254,6 +270,11 @@ export default function CobrarPage() {
               value={method}
               onChange={(m) => dispatch({ type: "method", method: m })}
             />
+            {method === "Transferencia" ? (
+              <p className="text-xs text-ink-muted" data-testid="transfer-note">
+                Bancolombia / transferencia: cuenta como dinero recibido, no entra a la caja.
+              </p>
+            ) : null}
           </section>
         )}
 

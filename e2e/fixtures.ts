@@ -47,7 +47,7 @@ function cashToday(c: FakeCash) {
   for (const m of moves) {
     const d = m.direction === "in" ? Number(m.amount) : -Number(m.amount);
     if (m.method === "Efectivo") efectivo += d;
-    else nequi += d;
+    else if (m.method === "Nequi") nequi += d; // B3: Transferencia is in neither bucket
   }
   return { ...TODAY, session, canOpen: false, expected: { efectivo, nequi, total: efectivo + nequi }, moves };
 }
@@ -74,6 +74,8 @@ let cash: FakeCash;
 /** Server-side data another device may change (refresh-after-sync specs). */
 export type FakeServer = { extraSales: unknown[]; ventasDelta: number };
 let server: FakeServer = { extraSales: [], ventasDelta: 0 };
+/** B3: business mode answered by GET /business (candy unless a spec asks otherwise). */
+let businessMode: "candy" | "fashion" | "ledger" = "candy";
 
 function respond(p: string, url: URL): unknown {
   if (p === "/products") return [PROD, INSUMO];
@@ -90,7 +92,7 @@ function respond(p: string, url: URL): unknown {
   if (p.endsWith("/returns")) return [];
   if (p === "/sales") return [...server.extraSales, SALEO];
   if (p === "/cash/today") return cashToday(cash);
-  if (p === "/business") return { id: BIZ, name: "Tienda QA", displayName: null, mode: "candy", timezone: "America/Bogota", logoUrl: null, logoPublicId: null, contactPhone: null, docPrefix: "DC", modesConfig: {}, configuredAt: null, createdAt: new Date().toISOString(), role: "owner", logoUploadAvailable: false };
+  if (p === "/business") return { id: BIZ, name: "Tienda QA", displayName: null, mode: businessMode, timezone: "America/Bogota", logoUrl: null, logoPublicId: null, contactPhone: null, docPrefix: "DC", modesConfig: {}, configuredAt: null, createdAt: new Date().toISOString(), role: "owner", logoUploadAvailable: false };
   if (p === "/me") return { id: AUTH.user.id, email: AUTH.user.email, memberships: [{ businessId: BIZ, role: "owner", business: { id: BIZ, name: "Tienda QA" } }] };
   if (p.startsWith("/stats")) {
     const st = STATS(url.searchParams.get("period") ?? "hoy");
@@ -112,7 +114,11 @@ export type Fake = {
 };
 
 /** Fake API (same approach as /workspace/qa-plans scripts): intercepts every /v1/ request. */
-export async function installFakeApi(context: BrowserContext): Promise<Fake> {
+export async function installFakeApi(
+  context: BrowserContext,
+  opts: { mode?: "candy" | "fashion" | "ledger" } = {},
+): Promise<Fake> {
+  businessMode = opts.mode ?? "candy";
   cash = { sessions: new Map(), moves: new Map(), posts: [], dropNextOpenResponse: false };
   server = { extraSales: [], ventasDelta: 0 };
   const st: Fake = { offline: false, log: [], cash, slow: null, slowMs: 0, fail5xx: null, server };
