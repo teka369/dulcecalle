@@ -667,6 +667,9 @@ function reconcileCost(qty: number, unitCost: number, totalCost: number) {
   return { unitCost, totalCost: 0 };
 }
 
+/** B4 — honest message: per-size stock changes other than sales need a connection. */
+export const VARIANT_NEEDS_CONNECTION = "Para cambiar el stock de una talla o color necesitas conexión.";
+
 export async function surtirWithOfflineFallback(
   input: {
     productId: string;
@@ -676,6 +679,7 @@ export async function surtirWithOfflineFallback(
     method: "Efectivo" | "Nequi" | "Transferencia";
     supplierId?: string | null;
     note?: string;
+    variantId?: string;
   },
   requestId: string,
 ) {
@@ -686,6 +690,8 @@ export async function surtirWithOfflineFallback(
     };
   } catch (error) {
     if (!(error instanceof NetworkError)) throw error;
+    // B4 — per-size restock needs the server (variant stock is not mirrored for writes).
+    if (input.variantId) throw new Error(VARIANT_NEEDS_CONNECTION);
     const business = businessId();
     const db = getLocalDb();
     const now = Date.now();
@@ -793,6 +799,7 @@ export async function shrinkWithOfflineFallback(
     qty: number;
     reason: "me_lo_comi" | "regalar" | "perdido";
     note?: string;
+    variantId?: string;
   },
   requestId: string,
 ) {
@@ -801,12 +808,13 @@ export async function shrinkWithOfflineFallback(
       mode: "online" as const,
       value: await getPwaApi().inventory.shrink(
         input.productId,
-        { qty: input.qty, reason: input.reason, note: input.note },
+        { qty: input.qty, reason: input.reason, note: input.note, variantId: input.variantId },
         requestId,
       ),
     };
   } catch (error) {
     if (!(error instanceof NetworkError)) throw error;
+    if (input.variantId) throw new Error(VARIANT_NEEDS_CONNECTION);
     const business = businessId();
     const db = getLocalDb();
     const now = Date.now();

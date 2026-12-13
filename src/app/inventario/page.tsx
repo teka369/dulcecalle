@@ -25,7 +25,7 @@ import { PendingBadge } from "@/components/ui/StatusBadge";
 import { inventoryCounts, isOutOfStock, splitByStock, units } from "@/components/inventory/inventory";
 import type { RemoteProduct } from "@/data/http/mappers";
 import { useBusinessMode } from "@/components/brand/use-business-mode";
-import { ComingSoonNote } from "@/components/shell/ComingSoon";
+import { FashionInventory } from "@/components/fashion/FashionInventory";
 
 type Segment = "productos" | "proveedores";
 
@@ -133,8 +133,6 @@ export default function InventarioPage() {
       </HeroBlock>
 
       <Sheet>
-        {/* B3: variants belong to a later block; say so instead of faking them. */}
-        {mode === "fashion" ? <ComingSoonNote kind="variantes" /> : null}
         {gate === "loading" ? (
           <SkeletonRows />
         ) : gate === "error" ? (
@@ -150,6 +148,9 @@ export default function InventarioPage() {
                 </OfflineLink>
               }
             />
+          ) : mode === "fashion" ? (
+            // B4: visual inventory with sizes/colors and stock per size.
+            <FashionInventory products={products} query={query} onClearQuery={() => setQuery("")} />
           ) : split.low.length + split.rest.length === 0 && searching ? (
             <RowGroupNote>No hay productos con ese nombre.</RowGroupNote>
           ) : (

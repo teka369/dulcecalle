@@ -30,6 +30,8 @@ import type {
 import { useEntityId } from "@/components/shell/entity-route";
 import { inventoryStore } from "@/store/inventoryStore";
 import { ProductImageManager } from "@/components/product/ProductImageManager";
+import { useBusinessMode } from "@/components/brand/use-business-mode";
+import { VariantPanel } from "@/components/fashion/VariantPanel";
 
 const REASON_LABEL: Record<string, string> = {
   surtir: "Surtir",
@@ -45,6 +47,7 @@ const REASON_LABEL: Record<string, string> = {
 
 export default function ProductoFichaPage() {
   const offlineBand = useOfflineBand();
+  const mode = useBusinessMode();
   const id = useEntityId();
   const [product, setProduct] = useState<RemoteProduct | null>(null);
   const [moves, setMoves] = useState<RemoteStockMove[]>([]);
@@ -267,6 +270,11 @@ export default function ProductoFichaPage() {
               ]}
             />
           </section>
+        ) : null}
+
+        {/* B4: sizes/colors with stock per cell (fashion). */}
+        {mode === "fashion" && !product.archivedAt && product.sellable && !isCombo(product) ? (
+          <VariantPanel product={product} onChanged={() => void load()} />
         ) : null}
 
         {/* ProductImageManager renders its own «Fotos» heading. */}

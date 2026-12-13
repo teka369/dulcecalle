@@ -393,6 +393,8 @@ export const inventoryStore = {
     supplierNameCreate?: string;
     note?: string;
     requestId?: string;
+    /** B4 — the size/color restocked (required when the product has variants). */
+    variantId?: string;
   }): Promise<string> {
     const parsed = validateSurtirForm({
       qtyRaw: input.qtyRaw,
@@ -424,6 +426,7 @@ export const inventoryStore = {
           method: parsed.method,
           supplierId,
           note: input.note?.trim() || undefined,
+          ...(input.variantId ? { variantId: input.variantId } : {}),
         },
         requestId,
       );
@@ -441,11 +444,14 @@ export const inventoryStore = {
     note?: string;
     motivoRaw?: string;
     requestId?: string;
+    /** B4 — the size/color written off (required when the product has variants). */
+    variantId?: string;
   }): Promise<string> {
     const product = await this.getProduct(input.productId);
     if (!product) throw new Error("product not found");
 
-    const parsed = validateShrinkQty(input.qtyRaw, product.stock);
+    const variant = input.variantId ? product.variants?.find((v) => v.id === input.variantId) : undefined;
+    const parsed = validateShrinkQty(input.qtyRaw, variant ? variant.stock : product.stock);
     if ("error" in parsed) throw new Error(parsed.error);
 
     if (input.reason === "perdido") {
@@ -465,6 +471,7 @@ export const inventoryStore = {
           qty: parsed.qty,
           reason: input.reason,
           note,
+          ...(input.variantId ? { variantId: input.variantId } : {}),
         },
         input.requestId ?? crypto.randomUUID(),
       );

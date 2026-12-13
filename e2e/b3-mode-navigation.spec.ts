@@ -31,7 +31,9 @@ test("fashion: Inicio / Vender / Inventario / Apartados / Más; clientes in Más
   await page.goto("/mas");
   await expect(page.getByRole("link", { name: "Clientes", exact: true })).toBeVisible({ timeout: 15_000 });
   await page.goto("/inventario");
-  await expect(page.locator('[data-testid="coming-soon"][data-kind="variantes"]')).toBeVisible({ timeout: 15_000 });
+  // B4: the variants empty state is gone; fashion shows the visual inventory instead.
+  await expect(page.getByRole("heading", { name: "Inventario" }).first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('[data-testid="coming-soon"][data-kind="variantes"]')).toHaveCount(0);
   await page.goto("/clientes/x/abono");
   await expect(page.getByTestId("mode-unavailable")).toHaveAttribute("data-feature", "credit", { timeout: 15_000 });
 });

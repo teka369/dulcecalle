@@ -134,6 +134,10 @@ export function paymentValues(input: CreateSaleInput, total: number) {
   return { received, credit: subCop(total, received) };
 }
 
+function variantLabelOf(v: { size: string | null; color: string | null }): string {
+  return [v.size, v.color].filter((x) => x != null && x !== "").join(" · ");
+}
+
 async function createLocalSale(
   input: CreateSaleInput,
   businessId: string,
@@ -178,6 +182,8 @@ async function createLocalSale(
       let total = 0;
       const prepared: Array<{
         product: LocalProduct;
+        variantId: string | null;
+        variantLabel: string;
         lineId: string;
         qty: number;
         unitPrice: number;
@@ -195,6 +201,13 @@ async function createLocalSale(
           throw new Error(`El producto "${product.name}" es un insumo y no se puede vender.`);
         }
         if (product.stock < line.qty) throw new Error(`Stock insuficiente para "${product.name}".`);
+        // B4 — a product with sizes/colors sells per variant (cached stock, the server re-checks on sync).
+        const variants = product.variants ?? [];
+        const variant = line.variantId ? variants.find((v) => v.id === line.variantId) : undefined;
+        if (variants.length > 0 && !variant) throw new Error(`Elige la talla o el color de "${product.name}".`);
+        if (variant && variant.stock < line.qty) {
+          throw new Error(`Stock insuficiente para "${product.name} (${variantLabelOf(variant)})".`);
+        }
         const unitPrice = line.unitPrice ?? product.price;
         if (!Number.isInteger(unitPrice) || unitPrice < 0) {
           throw new Error("El precio tiene que ser 0 o más.");
@@ -206,6 +219,8 @@ async function createLocalSale(
         total = addCop(total, lineTotal);
         prepared.push({
           product,
+          variantId: variant?.id ?? null,
+          variantLabel: variant ? variantLabelOf(variant) : "",
           lineId: line.id ?? newEntityId(),
           qty: line.qty,
           unitPrice,
@@ -244,7 +259,7 @@ async function createLocalSale(
           businessId,
           saleId,
           productId: row.product.id,
-          productName: row.product.name,
+          productName: row.variantLabel ? `${row.product.name} (${row.variantLabel})` : row.product.name,
           qty: row.qty,
           unitPrice: row.unitPrice,
           unitCost: row.product.avgCost,
@@ -253,8 +268,12 @@ async function createLocalSale(
         };
         await db.saleLines.put(line);
         const nextStock = row.product.stock - row.qty;
-        await db.products.put({ ...row.product, stock: nextStock, updatedAt: now });
+        const nextVariants = row.variantId
+          ? (row.product.variants ?? []).map((v) => (v.id === row.variantId ? { ...v, stock: v.stock - row.qty } : v))
+          : row.product.variants;
+        await db.products.put({ ...row.product, stock: nextStock, updatedAt: now, ...(nextVariants ? { variants: nextVariants } : {}) });
         row.product.stock = nextStock;
+        if (nextVariants) row.product.variants = nextVariants;
         const move: LocalStockMove = {
           id: newEntityId(),
           businessId,

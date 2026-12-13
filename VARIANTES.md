@@ -37,3 +37,11 @@ VENTAS, DINERO RECIBIDO, GANANCIA, CAJA, FIADO y VALOR INVENTARIO siguen separad
 - `sizePresets`: `{ categoría: [tallas] }`, por defecto Ropa XS S M L XL y Calzado 35–44 + Única.
 
 El servidor valida estas dos llaves al guardar `PATCH /v1/business`.
+
+## Pantallas (solo `fashion`)
+
+- **Inventario** (`/inventario`): grilla visual (2 columnas en el celular, 3 en tableta, 5 en escritorio). Cada tarjeta muestra la foto 4:5 con la marca «⚠ Bajo» o «✕ Agotado», el nombre, el precio, los chips de talla con su stock («M·1»; en 0 van tachados), los puntos de color (con el nombre como texto alternativo) y el total. Búsqueda por nombre o SKU y filtros «Todos», «Stock bajo» y «Agotados», con «Limpiar filtros» cuando no hay resultados.
+- **Ficha del producto**: sección «Tallas y colores» con la matriz tallas × colores y el stock de cada celda. «Agregar talla o color» ofrece las tallas del preset (Ropa / Calzado) o una talla escrita, un color y el stock inicial. Para sumar unidades se usa **Surtir** y para restar, **Ajustes** (me lo comí, regalo, perdido); los dos piden elegir la talla y el color. «Quitar» aparece en las celdas con 0 (solo el dueño).
+- **Vender** (`/ventas/nueva`): venta rápida. Se busca el producto, se toca la foto, se elige la talla y el color (si hay una sola opción ya viene elegida), la cantidad (hasta lo disponible) y «Agregar». Luego «Cobrar», el medio (Efectivo, Nequi o Transferencia) y «Confirmar». Siempre es una venta pagada: no hay fiado. Los productos agotados no se pueden tocar. Si otro dispositivo vendió la última unidad, aparece el mensaje del servidor («… Quedó 0.») y el carrito sigue ahí para quitar esa línea.
+- **Mi negocio** (`/mas/negocio`): «Inventario» con el umbral de stock bajo por talla.
+- **Sin conexión**: una venta por variante se guarda como Pendiente, igual que las demás ventas, y descuenta el stock guardado de esa talla; el servidor vuelve a verificar al sincronizar. Agregar o quitar tallas, y surtir o dar de baja una talla, necesitan conexión.

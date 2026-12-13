@@ -17,6 +17,8 @@ import {
   mapToday,
   mapCashMove,
   mapStockMove,
+  mapVariant,
+  type RemoteVariant,
   mapExpense,
   mapSupplier,
   mapReturn,
@@ -63,7 +65,8 @@ export type PatchProductInput = {
 };
 
 export type CreateSaleInput = {
-  lines: Array<{ id?: string; productId: string; qty: number; unitPrice?: number }>;
+  /** B4: variantId only for products with sizes/colors (omitted otherwise, same hash as before). */
+  lines: Array<{ id?: string; productId: string; variantId?: string; qty: number; unitPrice?: number }>;
   paymentKind: "paid" | "partial" | "credit";
   customerId?: string;
   amountReceived: number;
@@ -816,6 +819,7 @@ export class HttpRepository {
         method: "Efectivo" | "Nequi" | "Transferencia";
         supplierId?: string | null;
         note?: string;
+        variantId?: string;
       },
       requestId: string,
     ): Promise<RemoteStockMove> => {
@@ -830,6 +834,7 @@ export class HttpRepository {
             "method",
             "supplierId",
             "note",
+            "variantId",
           ]),
           idempotencyKey: requestId,
         },
@@ -844,6 +849,7 @@ export class HttpRepository {
         qty: number;
         reason: "me_lo_comi" | "regalar" | "perdido";
         note?: string;
+        variantId?: string;
       },
       requestId: string,
     ): Promise<RemoteStockMove> => {
@@ -855,11 +861,34 @@ export class HttpRepository {
             "qty",
             "reason",
             "note",
+            "variantId",
           ]),
           idempotencyKey: requestId,
         },
       );
       return mapStockMove(row);
+    },
+
+    /** B4 — sizes/colors (fashion). Online only: they change the catalog shape. */
+    createVariant: async (
+      productId: string,
+      input: { size?: string; color?: string; sku?: string; stock?: number },
+      requestId: string,
+    ): Promise<RemoteVariant> => {
+      const row = await this.http.request<Record<string, unknown>>("POST", `/products/${productId}/variants`, {
+        body: dtoBody(input as Record<string, unknown>, ["size", "color", "sku", "stock"]),
+        idempotencyKey: requestId,
+      });
+      return mapVariant(row);
+    },
+
+    archiveVariant: async (productId: string, variantId: string): Promise<RemoteVariant> => {
+      const row = await this.http.request<Record<string, unknown>>(
+        "POST",
+        `/products/${productId}/variants/${variantId}/archive`,
+        { body: {} },
+      );
+      return mapVariant(row);
     },
 
     moves: async (productId: string): Promise<RemoteStockMove[]> => {
