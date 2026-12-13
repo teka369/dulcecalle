@@ -639,8 +639,8 @@ model DebtAllocation {
 
   business    Business     @relation(fields: [businessId], references: [id])
   customer    Customer     @relation(fields: [customerId], references: [id])
-  sale        Sale?        @relation(fields: [saleId], references: [id])
-  initialDebt InitialDebt? @relation(fields: [initialDebtId], references: [id])
+  sale        Sale?        @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  initialDebt InitialDebt? @relation(fields: [initialDebtId], references: [id], onDelete: Restrict)
 
   @@index([businessId, customerId])
   @@index([businessId, saleId])
@@ -712,7 +712,7 @@ model ProductImage {
   altText           String?  @map("alt_text")
   requestId         String?  @map("request_id") @db.Uuid
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   business Business @relation(fields: [businessId], references: [id])
   product  Product  @relation(fields: [productId], references: [id])
@@ -851,7 +851,7 @@ model Receipt {
   createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
 
   business Business                 @relation(fields: [businessId], references: [id])
-  prev     Receipt?                 @relation("ReceiptVersions", fields: [prevReceiptId], references: [id])
+  prev     Receipt?                 @relation("ReceiptVersions", fields: [prevReceiptId], references: [id], onDelete: Restrict)
   next     Receipt[]                @relation("ReceiptVersions")
   acks     ReceiptAcknowledgement[]
   links    ReceiptLink[]
@@ -957,9 +957,9 @@ model RegistrationRequest {
   createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt           DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  decidedBy User?                     @relation("RegistrationDecider", fields: [decidedByUserId], references: [id])
-  account   User?                     @relation("RegistrationAccount", fields: [userId], references: [id])
-  business  Business?                 @relation(fields: [businessId], references: [id])
+  decidedBy User?                     @relation("RegistrationDecider", fields: [decidedByUserId], references: [id], onDelete: Restrict)
+  account   User?                     @relation("RegistrationAccount", fields: [userId], references: [id], onDelete: Restrict)
+  business  Business?                 @relation(fields: [businessId], references: [id], onDelete: Restrict)
   logs      RegistrationDecisionLog[]
 
   @@index([status, createdAt])
@@ -975,8 +975,8 @@ model RegistrationDecisionLog {
   note        String?
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  request RegistrationRequest @relation(fields: [requestId], references: [id])
-  actor   User?               @relation("RegistrationLogActor", fields: [actorUserId], references: [id])
+  request RegistrationRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  actor   User?               @relation("RegistrationLogActor", fields: [actorUserId], references: [id], onDelete: Restrict)
 
   @@index([requestId, createdAt])
   @@map("registration_decision_logs")
