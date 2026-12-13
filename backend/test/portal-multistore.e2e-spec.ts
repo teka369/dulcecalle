@@ -28,6 +28,8 @@ describe("portal login: multi-store code needs the store", () => {
   let bizA = "";
   let bizB = "";
   let code = "";
+  let tokenA = "";
+  let tokenB = "";
 
   beforeAll(async () => {
     if (process.env.E2E_DATABASE_URL) process.env.DATABASE_URL = process.env.E2E_DATABASE_URL;
@@ -48,6 +50,8 @@ describe("portal login: multi-store code needs the store", () => {
     const b = await seedOwner(app, "multi-b@test.co", "Tienda Sur");
     bizA = a.business.id;
     bizB = b.business.id;
+    tokenA = a.accessToken;
+    tokenB = b.accessToken;
     const codes: string[] = [];
     for (const [o, pin] of [[a, PIN_A], [b, PIN_B]] as const) {
       const h = { Authorization: `Bearer ${o.accessToken}`, "X-Business-Id": o.business.id };
@@ -89,6 +93,28 @@ describe("portal login: multi-store code needs the store", () => {
     expect(wrongStore.body).toEqual(wrongPin.body);
     expect(otherStoresPin.body).toEqual(wrongPin.body);
     expect(wrongPin.body.error.code).toBe("UNAUTHORIZED");
+  });
+
+  it("BUG-2: the name set in «Mi negocio» (displayName) also identifies the store, normalized the same way", async () => {
+    const patch = (token: string, biz: string, displayName: string | null) =>
+      request(app.getHttpServer())
+        .patch("/v1/business")
+        .set({ Authorization: `Bearer ${token}`, "X-Business-Id": biz })
+        .send({ displayName })
+        .expect(200);
+    await patch(tokenB, bizB, "Moda Ñandú  Express");
+    const byDisplay = await login({ pin: PIN_B, store: "  MODA nandu express " }).expect(201);
+    expect(byDisplay.body.business.id).toBe(bizB);
+    // The legal name keeps working, and the other store is never picked by B's displayName.
+    expect((await login({ pin: PIN_B, store: "tienda sur" }).expect(201)).body.business.id).toBe(bizB);
+    const crossed = await login({ pin: PIN_A, store: "Moda Ñandú Express" }).expect(401);
+    expect(crossed.body.error.code).toBe("UNAUTHORIZED");
+    // A displayName that collides with another store's legal name is ambiguous → generic 401, no store picked.
+    await patch(tokenA, bizA, "Tienda Sur");
+    const ambiguous = await login({ pin: PIN_B, store: "Tienda Sur" }).expect(401);
+    expect(ambiguous.body.error.code).toBe("UNAUTHORIZED");
+    await patch(tokenA, bizA, null);
+    expect((await login({ pin: PIN_A, store: "Dulcería Norte" }).expect(201)).body.business.id).toBe(bizA);
   });
 
   it("store link (businessId) skips the store step", async () => {

@@ -35,10 +35,20 @@ function normalizeStore(raw: string | undefined): string | null {
   return v ? v : null;
 }
 
-/** Store short name (normalized, exact) or store code (first 8 hex of its id). */
-function storeMatches(store: string, businessId: string, name: string): boolean {
+/**
+ * Store short name, the name shown in «Mi negocio» (displayName), both
+ * normalized the same way (case, accents, spaces) and compared exactly, or
+ * store code (first 8 hex of its id).
+ */
+export function storeMatches(
+  store: string,
+  businessId: string,
+  name: string,
+  displayName?: string | null,
+): boolean {
   if (/^[0-9a-f]{8}$/.test(store) && businessId.toLowerCase().startsWith(store)) return true;
-  return normalizeStore(name) === store;
+  if (normalizeStore(name) === store) return true;
+  return displayName != null && normalizeStore(displayName) === store;
 }
 
 let dummyPinHash: Promise<string> | null = null;
@@ -139,7 +149,7 @@ export class CustomerAccessService {
       orderBy: { id: "asc" },
       take: store ? 50 : 2,
     });
-    const pool = store ? rows.filter((r) => storeMatches(store, r.businessId, r.business.name)) : rows;
+    const pool = store ? rows.filter((r) => storeMatches(store, r.businessId, r.business.name, r.business.displayName)) : rows;
     const candidate = pool.length === 1 ? pool[0] : null;
     // Soft cap (never a block), counted by the TYPED code before any lookup,
     // so an unknown code gets exactly the same schedule as a real one:
