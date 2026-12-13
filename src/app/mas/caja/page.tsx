@@ -25,6 +25,7 @@ import { useSync } from "@/store/syncStore";
 import { usePrep } from "@/store/prepStore";
 import { useCallback, useEffect, useState } from "react";
 import { formatCop } from "@/domain/money";
+import { transferenciasRecibidas } from "@/domain/cash/transfers";
 import {
   CASH_COPY,
   differenceLabel,
@@ -227,11 +228,17 @@ export default function CajaPage() {
       >
         <div className="mt-5">
           <HeroAmount
-            label="Efectivo esperado"
+            label="Efectivo esperado (solo efectivo)"
             value={formatCop(summary.expected.efectivo)}
             caption={`Nequi ${formatCop(summary.expected.nequi)} · Total ${formatCop(summary.expected.total)}`}
           />
           <p className="mt-2 text-xs text-on-hero-muted">Nequi no cuenta en billetes de cierre.</p>
+          {/* B3: informational; transfers are dinero recibido, never caja. */}
+          <p className="mt-1 text-xs text-on-hero-muted" data-testid="caja-transferencias">
+            Transferencias recibidas{" "}
+            <span className="font-semibold tabular-nums">{formatCop(transferenciasRecibidas(summary.moves))}</span>
+            {" · "}no entran al efectivo esperado
+          </p>
         </div>
       </HeroBlock>
 

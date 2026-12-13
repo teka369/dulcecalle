@@ -21,7 +21,7 @@ import { RowGroup } from "@/components/ui/RowGroup";
 import { StateBlock } from "@/components/ui/StateBlock";
 import { ActionBar, ACTION_BAR_SPACE } from "@/components/ui/ActionBar";
 import { ActionToast } from "@/components/ui/ActionToast";
-import { ABONO_METHODS } from "@/components/customers/clientes";
+import { ABONO_METHODS, PAY_METHOD_OPTIONS } from "@/components/customers/clientes";
 import { expectedAfter, type CashFormKind } from "./cash";
 
 const CFG = {
@@ -135,7 +135,7 @@ export function CashMoveForm({ kind }: { kind: CashFormKind }) {
         ) : null}
         <div className="flex flex-col gap-2">
           <p className={label}>{cfg.how}</p>
-          <ChoiceSegmented label={cfg.how} options={ABONO_METHODS} value={method} onChange={setMethod} />
+          <ChoiceSegmented label={cfg.how} options={kind === "gasto" ? PAY_METHOD_OPTIONS : ABONO_METHODS} value={method} onChange={setMethod} />
         </div>
         <div>
           <label className={label} htmlFor="nota">

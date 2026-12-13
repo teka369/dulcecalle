@@ -26,6 +26,7 @@ export function validateCashAmount(input: CashAmountInput): string | null {
   const amount = parseCopAmount(input.amountRaw);
   if (amount == null) return CASH_ERRORS.emptyAmount;
   if (amount <= 0) return CASH_ERRORS.notPositive;
+  // Aportes/retiros: drawer money only (Efectivo | Nequi), as the server.
   if (input.method !== "Efectivo" && input.method !== "Nequi") {
     return CASH_ERRORS.noMethod;
   }
@@ -33,7 +34,10 @@ export function validateCashAmount(input: CashAmountInput): string | null {
 }
 
 export function validateGasto(input: GastoInput): string | null {
-  const amountErr = validateCashAmount(input);
+  // B3: a gasto may be paid by transfer (the server accepts it); aportes/retiros may not.
+  const known = input.method === "Efectivo" || input.method === "Nequi" || input.method === "Transferencia";
+  const amountErr = validateCashAmount({ ...input, method: known ? "Efectivo" : null });
+  if (!known && amountErr == null) return CASH_ERRORS.noMethod;
   if (amountErr) return amountErr;
   if (!input.categoryRaw.trim()) return CASH_ERRORS.emptyCategory;
   return null;

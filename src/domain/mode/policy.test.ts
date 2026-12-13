@@ -60,6 +60,20 @@ describe("B3 mode policy", () => {
     expect(activeNavHref(navItemsForMode("candy"), "/ventas/1")).toBe("/ventas");
   });
 
+  it("apartados is fashion only and ingresos is ledger only (QA answer 5)", () => {
+    for (const p of ["/apartados", "/apartados/x"]) {
+      expect(blockedFeatureForPath("candy", p)).toBe("apartados");
+      expect(blockedFeatureForPath("ledger", p)).toBe("apartados");
+      expect(blockedFeatureForPath("fashion", p)).toBeNull();
+    }
+    for (const p of ["/ingresos", "/ingresos/x"]) {
+      expect(blockedFeatureForPath("candy", p)).toBe("ingresos");
+      expect(blockedFeatureForPath("fashion", p)).toBe("ingresos");
+      expect(blockedFeatureForPath("ledger", p)).toBeNull();
+    }
+    expect(blockedFeatureForPath("candy", "/apartadosx")).toBeNull();
+  });
+
   it("coming-soon copy is honest: says it is coming, carries no numbers or demo data", () => {
     for (const c of Object.values(COMING_SOON)) {
       expect(c.detail).toMatch(/próximo bloque/);

@@ -494,6 +494,10 @@ describe("registration approval", () => {
       ["tz1@test.co", "America/bogota", "America/Bogota"],
       ["tz2@test.co", "  AMERICA/LIMA ", "America/Lima"],
       ["tz3@test.co", "europe/madrid", "Europe/Madrid"],
+      // BUG-57-3: the IANA name chosen is kept; Intl must not swap it for an older name.
+      ["tz4@test.co", "America/Argentina/Buenos_Aires", "America/Argentina/Buenos_Aires"],
+      ["tz5@test.co", "asia/kolkata", "Asia/Kolkata"],
+      ["tz6@test.co", "EUROPE/KYIV", "Europe/Kyiv"],
     ] as const) {
       await api().post("/v1/auth/register").send(body(email, { timezone: sent })).expect(201);
       expect((await prisma.registrationRequest.findUniqueOrThrow({ where: { email } })).timezone).toBe(stored);

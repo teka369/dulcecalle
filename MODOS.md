@@ -20,6 +20,7 @@ Cada negocio tiene un modo que se elige en el registro y no cambia después. El 
 
 - `fashion`: «Clientes» y «Ventas» (el historial) están en Más. Inicio no muestra «Por cobrar» ni «Fiados pendientes». La ficha del cliente no ofrece abonos, deudas anteriores ni saldo a favor.
 - `ledger`: sin caja ni inventario en la navegación, en Inicio, en Más ni en Estadísticas. Si se entra por URL a una pantalla de caja o inventario, se ve un aviso «Este negocio no …» en lugar del formulario.
+- `/apartados` solo existe en `fashion` y `/ingresos` solo en `ledger`; en otro modo se ve el mismo aviso honesto «Este negocio no …» (solo en la app; los guards del servidor llegan con sus bloques).
 - Pantallas de bloques futuros (**Apartados**, **Ingresos** y las **variantes** de talla/color en el inventario de ropa) se muestran solo como un estado vacío honesto que dice qué viene. Sin datos de ejemplo.
 
 ## Transferencia (Bancolombia)
@@ -31,6 +32,8 @@ Nuevo método de pago `Transferencia`, aditivo (`ALTER TYPE "PayMethod" ADD VALU
 - La forma `expected { efectivo, nequi, total }` **no cambia**: `total` sigue siendo `efectivo + nequi`, como siempre, para no alterar el historial ni la pantalla de caja de la dulcería. Una transferencia no mueve ninguno de los tres.
 - Anular o devolver una venta por transferencia devuelve por transferencia: tampoco toca la caja.
 - Los aportes y retiros de caja siguen aceptando solo Efectivo o Nequi.
+- **Transferencia aparece como opción** donde el servidor la acepta: Cobrar, abonos (y corregir un pago, devolver saldo a favor), gastos y compras (surtir).
+- En el resumen de caja, el renglón principal dice **«Efectivo esperado (solo efectivo)»** y debajo aparece, solo informativo, **«Transferencias recibidas»** (neto de los movimientos por transferencia del día). «Total» no cambia: sigue siendo efectivo + Nequi.
 - VENTAS, DINERO RECIBIDO, GANANCIA, CAJA, FIADO y VALOR INVENTARIO siguen siendo métricas separadas.
 
 ## Inicio en el celular

@@ -7,7 +7,7 @@
  * ledger  (Registro de ingresos): Inicio / Ingresos / Estadísticas / Más; no caja, no inventario, no fiado.
  */
 export type BusinessMode = "candy" | "fashion" | "ledger";
-export type ModeFeature = "credit" | "inventory" | "caja";
+export type ModeFeature = "credit" | "inventory" | "caja" | "apartados" | "ingresos";
 
 export function asBusinessMode(v: unknown): BusinessMode | null {
   return v === "candy" || v === "fashion" || v === "ledger" ? v : null;
@@ -94,6 +94,9 @@ export function dashboardForMode(mode: BusinessMode | null | undefined) {
  */
 export function blockedFeatureForPath(mode: BusinessMode | null | undefined, pathname: string): ModeFeature | null {
   const m = mode ?? "candy";
+  // B3 (QA answer 5): future-block screens belong to one mode only.
+  if ((pathname === "/apartados" || pathname.startsWith("/apartados/")) && m !== "fashion") return "apartados";
+  if ((pathname === "/ingresos" || pathname.startsWith("/ingresos/")) && m !== "ledger") return "ingresos";
   if (m === "candy") return null;
   if (/^\/clientes\/[^/]+\/(abono|deuda-inicial)$/.test(pathname)) return "credit";
   if (m === "ledger") {
@@ -118,6 +121,14 @@ export const MODE_UNAVAILABLE_COPY: Record<ModeFeature, { title: string; detail:
   caja: {
     title: "Este negocio no usa caja",
     detail: "El registro de ingresos no lleva apertura ni cierre de caja.",
+  },
+  apartados: {
+    title: "Este negocio no usa apartados",
+    detail: "Los apartados son para tiendas de ropa y calzado.",
+  },
+  ingresos: {
+    title: "Este negocio no usa el registro de ingresos",
+    detail: "Los ingresos son para negocios en modo Registro de ingresos.",
   },
 };
 

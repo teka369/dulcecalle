@@ -18,7 +18,7 @@ import { ActionBar, ACTION_BAR_SPACE } from "@/components/ui/ActionBar";
 import { ActionToast } from "@/components/ui/ActionToast";
 import { QtyStepper } from "@/components/inventory/QtyStepper";
 import { stockAfter, units } from "@/components/inventory/inventory";
-import { ABONO_METHODS } from "@/components/customers/clientes";
+import { PAY_METHOD_OPTIONS } from "@/components/customers/clientes";
 import { useRouter } from "next/navigation";
 import { navigateOfflineAware } from "@/data/pwa/offline-nav";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -252,7 +252,7 @@ export default function SurtirPage() {
 
         <div className="flex flex-col gap-2">
           <p className={label}>¿Cómo pagaste?</p>
-          <ChoiceSegmented label="¿Cómo pagaste?" options={ABONO_METHODS} value={method} onChange={setMethod} />
+          <ChoiceSegmented label="¿Cómo pagaste?" options={PAY_METHOD_OPTIONS} value={method} onChange={setMethod} />
           {previewTotal > 0 && (
             <p className="text-sm text-ink-muted">
               Sale {formatCop(previewTotal)} de {method}. No es un gasto ni un retiro.

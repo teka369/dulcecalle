@@ -47,7 +47,7 @@ function cashToday(c: FakeCash) {
   for (const m of moves) {
     const d = m.direction === "in" ? Number(m.amount) : -Number(m.amount);
     if (m.method === "Efectivo") efectivo += d;
-    else nequi += d;
+    else if (m.method === "Nequi") nequi += d; // B3: Transferencia is in neither bucket
   }
   return { ...TODAY, session, canOpen: false, expected: { efectivo, nequi, total: efectivo + nequi }, moves };
 }

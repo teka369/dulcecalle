@@ -13,7 +13,7 @@ import { errorText } from "@/domain/ux/user-message";
 import { Button } from "@/components/ui/Button";
 import { AmountField } from "@/components/ui/AmountField";
 import { ChoiceSegmented } from "@/components/ui/ChoiceSegmented";
-import { ABONO_METHODS } from "@/components/customers/clientes";
+import { PAY_METHOD_OPTIONS } from "@/components/customers/clientes";
 import { SectionHead } from "@/components/ui/SectionHead";
 import { getPwaApi } from "@/data/pwa/api";
 import { planAllocation } from "@/domain/allocation";
@@ -283,7 +283,7 @@ function RefundCreditSheet(props: {
           />
           <div className="flex flex-col gap-2">
             <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">¿Cómo?</p>
-            <ChoiceSegmented label="¿Cómo?" options={ABONO_METHODS} value={method} onChange={setMethod} />
+            <ChoiceSegmented label="¿Cómo?" options={PAY_METHOD_OPTIONS} value={method} onChange={setMethod} />
           </div>
           <p className="text-xs text-ink-muted">Sale de la caja de hoy.</p>
           <div className="flex gap-2">
