@@ -6,6 +6,7 @@ import { primaryImageUrl } from "@/data/media/urls";
 import { ProductImageView } from "@/components/product/ProductImageView";
 import { formatCop } from "@/domain/money";
 import { colorsOf, productStockStatus, sizeChips, swatchFor } from "@/domain/inventory/fashion";
+import { withAvailableStock } from "@/domain/layaway";
 
 const CHIP: Record<"available" | "low" | "out", string> = {
   available: "border-border bg-surface-2 text-ink",
@@ -25,8 +26,11 @@ export function FashionProductCard({
   presets: Record<string, string[]>;
   href: string;
 }) {
-  const status = productStockStatus(product, threshold);
-  const chips = sizeChips(product, threshold, presets);
+  // B5: badges and chips show what is AVAILABLE (units in active apartados are held).
+  const view = withAvailableStock(product);
+  const reserved = product.reserved ?? 0;
+  const status = productStockStatus(view, threshold);
+  const chips = sizeChips(view, threshold, presets);
   const colors = colorsOf(product);
   return (
     <Link
@@ -62,7 +66,9 @@ export function FashionProductCard({
             <span key={c} title={c} aria-label={c} className="inline-block size-3 rounded-full border border-border" style={{ background: swatchFor(c) }} />
           ))}
         </span>
-        <span className="tabular-nums">Total {product.stock}</span>
+        <span className="tabular-nums">
+          {reserved > 0 ? `Disponible ${view.stock} · ${reserved} apartada${reserved === 1 ? "" : "s"}` : `Total ${product.stock}`}
+        </span>
       </div>
     </Link>
   );

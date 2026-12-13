@@ -34,6 +34,7 @@ import { reversalsByTarget, type ReversalRef } from "../shared/reversal-lookup";
 import { afterCursor, NEWEST_FIRST, paged, pageProbe, type PageQuery } from "../shared/http/paging";
 import { imageJson } from "./media.service";
 import { isPayMethod } from "../shared/pay-methods";
+import { reservedStock, reserveKey, type Reserved } from "../shared/layaway-reserve";
 import { moveVariantStock, productsWithVariants, resolveVariant, variantJson, type VariantRow } from "../shared/variant-stock";
 
 const VARIANTS_INCLUDE = {
@@ -85,6 +86,15 @@ function productJson(p: {
     images: (p.images ?? []).map(imageJson),
     // B4 — active sizes/colors; [] for products without variants.
     variants: (p.variants ?? []).filter((v) => v.archivedAt == null).map(variantJson),
+  };
+}
+
+/** B5 — units held by active apartados (computed). Available = stock − reserved. */
+function withReserved(p: ReturnType<typeof productJson>, r: Reserved) {
+  return {
+    ...p,
+    reserved: r.byProduct.get(p.id) ?? 0,
+    variants: p.variants.map((v) => ({ ...v, reserved: r.byKey.get(reserveKey(p.id, v.id)) ?? 0 })),
   };
 }
 
@@ -201,7 +211,8 @@ export class CatalogService {
       orderBy: { name: "asc" },
       include: { images: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] }, variants: VARIANTS_INCLUDE },
     });
-    return rows.map(productJson);
+    const reserved = await reservedStock(this.prisma, ctx.businessId);
+    return rows.map((p) => withReserved(productJson(p), reserved));
   }
 
   async getProduct(ctx: BusinessContext, id: string) {
@@ -210,7 +221,7 @@ export class CatalogService {
       include: { images: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] }, variants: VARIANTS_INCLUDE },
     });
     if (!p) throw new AppError(ERROR_CODES.NOT_FOUND, MESSAGES.notFound);
-    return productJson(p);
+    return withReserved(productJson(p), await reservedStock(this.prisma, ctx.businessId, [p.id]));
   }
 
   async listProductMoves(ctx: BusinessContext, productId: string, page: PageQuery = {}) {

@@ -1,0 +1,354 @@
+import { INestApplication, ValidationPipe } from "@nestjs/common";
+import { Test } from "@nestjs/testing";
+import { execSync } from "child_process";
+import { randomUUID } from "crypto";
+import * as path from "path";
+import request from "supertest";
+import { AppModule } from "../src/app.module";
+import { IdentityService } from "../src/identity/identity.service";
+import { PrismaService } from "../src/prisma/prisma.service";
+import { installBigIntJson } from "../src/shared/bigint";
+import { HttpErrorFilter } from "../src/shared/http/http-error.filter";
+import { dayColorIndex } from "../src/shared/day-color";
+import { startLocalPostgres, type PgHandle } from "./pg-harness";
+
+installBigIntJson();
+
+/**
+ * B5 — apartados (fashion only). Deposit/abonos are dinero recibido (caja by
+ * method), not a sale; units are reserved (computed) until Entregar, which
+ * creates the sale atomically and idempotently without counting money twice.
+ */
+describe("B5 apartados", () => {
+  let app: INestApplication;
+  let pg: PgHandle | null = null;
+  let prisma: PrismaService;
+
+  beforeAll(async () => {
+    pg = await startLocalPostgres();
+    process.env.DATABASE_URL = pg.url;
+    process.env.JWT_SECRET = "test-access-secret";
+    process.env.JWT_REFRESH_SECRET = "test-refresh-secret";
+    execSync(`${path.join(__dirname, "..", "node_modules", ".bin", "prisma")} migrate deploy`, {
+      cwd: path.join(__dirname, ".."),
+      env: { ...process.env },
+      stdio: "inherit",
+    });
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = moduleRef.createNestApplication();
+    app.setGlobalPrefix("v1");
+    app.useGlobalPipes(
+      new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, transformOptions: { enableImplicitConversion: true } }),
+    );
+    app.useGlobalFilters(new HttpErrorFilter());
+    await app.init();
+    prisma = app.get(PrismaService);
+  }, 180000);
+
+  afterAll(async () => {
+    await app?.close();
+    pg?.stop();
+  });
+
+  type Biz = { token: string; biz: string };
+  let seq = 0;
+  const api = () => request(app.getHttpServer());
+  const auth = (b: Biz) => ({ Authorization: `Bearer ${b.token}`, "X-Business-Id": b.biz });
+  const post = (b: Biz, url: string, body: object, key: string = randomUUID()) =>
+    api().post(url).set(auth(b)).set("Idempotency-Key", key).send(body);
+  const get = (b: Biz, url: string) => api().get(url).set(auth(b));
+  const expectErr = (res: request.Response, status: number, code: string) =>
+    expect({ status: res.status, code: res.body?.error?.code }).toEqual({ status, code });
+
+  async function newBiz(mode: "candy" | "fashion" | "ledger"): Promise<Biz> {
+    seq += 1;
+    const s = await app.get(IdentityService).register({ email: `b5-${seq}@test.co`, password: "password12", businessName: `B5 ${seq}` });
+    const b: Biz = { token: s.accessToken, biz: s.business.id };
+    expect((await post(b, "/v1/cash/sessions", { openingFloat: 10_000 })).status).toBe(201);
+    await prisma.business.update({ where: { id: b.biz }, data: { mode } });
+    return b;
+  }
+
+  /** Camisa 100.000 (cost 40.000): S×2, M×1. */
+  async function shirt(b: Biz) {
+    const p = await post(b, "/v1/products", { name: "Camisa lino", price: 100_000, stock: 0, avgCost: 40_000 });
+    expect(p.status).toBe(201);
+    const s = await post(b, `/v1/products/${p.body.id}/variants`, { size: "S", color: "Crudo", stock: 2 });
+    const m = await post(b, `/v1/products/${p.body.id}/variants`, { size: "M", color: "Crudo", stock: 1 });
+    expect([s.status, m.status]).toEqual([201, 201]);
+    return { productId: p.body.id as string, s: s.body.id as string, m: m.body.id as string };
+  }
+
+  const layawayBody = (productId: string, variantId: string, qty: number, deposit: number, method = "Efectivo") => ({
+    customerName: "Laura Gómez",
+    phone: "3001234567",
+    lines: [{ productId, variantId, qty }],
+    deposit: { amount: deposit, method },
+  });
+
+  async function stockOf(productId: string, variantId: string) {
+    const p = await prisma.product.findUniqueOrThrow({ where: { id: productId } });
+    const v = await prisma.productVariant.findUniqueOrThrow({ where: { id: variantId } });
+    return { product: p.stock, variant: v.stock };
+  }
+
+  const stats = async (b: Biz) => (await get(b, "/v1/stats?period=hoy")).body;
+
+  it("day color: index = daysSinceEpoch mod 7, 0 = jueves; fixed by createdBusinessDate", () => {
+    expect(dayColorIndex("1970-01-01")).toBe(0); // jueves
+    expect(dayColorIndex("2026-12-10")).toBe(0); // jueves
+    expect(dayColorIndex("2026-12-11")).toBe(1); // viernes
+    expect(dayColorIndex("2026-12-13")).toBe(3); // domingo
+    expect(dayColorIndex("2026-12-16")).toBe(6); // miércoles
+    expect(dayColorIndex("1969-12-31")).toBe(6);
+    expect(dayColorIndex(new Date("2026-12-14T00:00:00.000Z"))).toBe(4); // lunes
+  });
+
+  it("candy and ledger: APARTADOS_NOT_AVAILABLE_FOR_MODE (4xx) on every route", async () => {
+    for (const mode of ["candy", "ledger"] as const) {
+      const b = await newBiz(mode);
+      expectErr(await get(b, "/v1/layaways"), 400, "APARTADOS_NOT_AVAILABLE_FOR_MODE");
+      expectErr(await post(b, "/v1/layaways", layawayBody(randomUUID(), randomUUID(), 1, 1000)), 400, "APARTADOS_NOT_AVAILABLE_FOR_MODE");
+      expectErr(await post(b, `/v1/layaways/${randomUUID()}/deliver`, {}), 400, "APARTADOS_NOT_AVAILABLE_FOR_MODE");
+    }
+  });
+
+  it("create: validations, number, fixed day + color, deposit into caja, stock untouched but reserved; idempotent", async () => {
+    const b = await newBiz("fashion");
+    const { productId, s } = await shirt(b);
+    expectErr(await post(b, "/v1/layaways", layawayBody(productId, s, 1, 0)), 400, "VALIDATION");
+    expectErr(await post(b, "/v1/layaways", layawayBody(productId, s, 1, 100_001)), 400, "LAYAWAY_AMOUNT_INVALID");
+    expectErr(await post(b, "/v1/layaways", { ...layawayBody(productId, s, 1, 1000), customerName: "  " }), 400, "VALIDATION");
+    expectErr(await post(b, "/v1/layaways", { ...layawayBody(productId, s, 1, 1000), lines: [{ productId, qty: 1 }] }), 400, "VARIANT_REQUIRED");
+    expectErr(await post(b, "/v1/layaways", layawayBody(productId, s, 3, 1000)), 409, "INSUFFICIENT_STOCK");
+    expectErr(await post(b, "/v1/layaways", { ...layawayBody(productId, s, 1, 1000), dueDate: "2001-01-01" }), 400, "VALIDATION");
+    expectErr(
+      await post(b, "/v1/layaways", layawayBody(productId, s, 1, 1000)).set("X-Offline-Replay", "1"),
+      409,
+      "LAYAWAY_ONLINE_ONLY",
+    );
+
+    const key = randomUUID();
+    const body = { ...layawayBody(productId, s, 2, 50_000), dueDate: "2099-01-31" };
+    const res = await post(b, "/v1/layaways", body, key);
+    expect(res.status).toBe(201);
+    const today = (await prisma.layaway.findUniqueOrThrow({ where: { id: res.body.id } })).createdBusinessDate.toISOString().slice(0, 10);
+    expect(res.body).toMatchObject({
+      number: "SG-AP-000001",
+      status: "activo",
+      customerName: "Laura Gómez",
+      total: 200_000,
+      paid: 50_000,
+      balance: 150_000,
+      dueDate: "2099-01-31",
+      createdBusinessDate: today,
+      colorIndex: dayColorIndex(today),
+      saleId: null,
+    });
+    expect(res.body.lines).toEqual([expect.objectContaining({ productName: "Camisa lino (S · Crudo)", qty: 2, unitPrice: 100_000 })]);
+    expect(res.body.payments).toEqual([expect.objectContaining({ kind: "deposit", amount: 50_000, method: "Efectivo" })]);
+    expect(res.body.events.map((e: { kind: string }) => e.kind)).toEqual(["creado"]);
+    // Same key → same apartado, no second deposit; other payload → 422.
+    const again = await post(b, "/v1/layaways", body, key);
+    expect(again.body.id).toBe(res.body.id);
+    expectErr(await post(b, "/v1/layaways", { ...body, phone: "1" }, key), 422, "IDEMPOTENCY_MISMATCH");
+    const moves = await prisma.cashMove.findMany({ where: { businessId: b.biz, refId: res.body.id } });
+    expect(moves.map((m) => [m.kind, m.direction, m.method, Number(m.amount), m.sessionId != null])).toEqual([["apartado", "in", "Efectivo", 50_000, true]]);
+    // No sale, no stock move, stock intact; the catalog shows the reservation.
+    expect(await prisma.sale.count({ where: { businessId: b.biz } })).toBe(0);
+    expect(await stockOf(productId, s)).toEqual({ product: 3, variant: 2 });
+    const prod = (await get(b, `/v1/products/${productId}`)).body;
+    expect(prod.reserved).toBe(2);
+    expect(prod.variants.map((v: { size: string; reserved: number }) => [v.size, v.reserved])).toEqual([["S", 2], ["M", 0]]);
+    const listed = (await get(b, "/v1/products")).body.find((x: { id: string }) => x.id === productId);
+    expect(listed.reserved).toBe(2);
+    // Lists and filters.
+    expect((await get(b, "/v1/layaways?status=activo")).body).toHaveLength(1);
+    expect((await get(b, "/v1/layaways?status=entregado")).body).toHaveLength(0);
+    expect((await get(b, `/v1/layaways/${res.body.id}`)).body.id).toBe(res.body.id);
+    // Never a debt.
+    expect(await prisma.customer.count({ where: { businessId: b.biz, debt: { gt: 0 } } })).toBe(0);
+  });
+
+  it("reservation vs fast sale: reserved units cannot be sold (server check); released on cancel", async () => {
+    const b = await newBiz("fashion");
+    const { productId, s, m } = await shirt(b);
+    const l = await post(b, "/v1/layaways", layawayBody(productId, s, 2, 10_000));
+    expect(l.status).toBe(201);
+    const saleS = { lines: [{ productId, variantId: s, qty: 1, unitPrice: 100_000 }], paymentKind: "paid", amountReceived: 100_000, method: "Efectivo" };
+    const blocked = await post(b, "/v1/sales", saleS);
+    expectErr(blocked, 409, "INSUFFICIENT_STOCK");
+    expect(blocked.body.error.message).toContain("apartada");
+    expect(await stockOf(productId, s)).toEqual({ product: 3, variant: 2 });
+    // Other sizes still sell.
+    const saleM = await post(b, "/v1/sales", { ...saleS, lines: [{ productId, variantId: m, qty: 1, unitPrice: 100_000 }] });
+    expect(saleM.status).toBe(201);
+    // A second apartado cannot take the reserved units either.
+    const second = await post(b, "/v1/layaways", layawayBody(productId, s, 1, 1000));
+    expectErr(second, 409, "INSUFFICIENT_STOCK");
+    expect(second.body.error.message).toContain("Solo hay 0 disponibles");
+    // Cancel releases the reservation.
+    expect((await post(b, `/v1/layaways/${l.body.id}/cancel`, { refundAmount: 10_000, refundMethod: "Efectivo" })).status).toBe(201);
+    expect((await post(b, "/v1/sales", saleS)).status).toBe(201);
+    expect((await get(b, `/v1/products/${productId}`)).body.reserved).toBe(0);
+  });
+
+  it("payments, listo, Entregar: balance rules, no double cash, stock out once, idempotent", async () => {
+    const b = await newBiz("fashion");
+    const { productId, s } = await shirt(b);
+    const l = (await post(b, "/v1/layaways", layawayBody(productId, s, 1, 30_000))).body;
+    const url = `/v1/layaways/${l.id}`;
+    expectErr(await post(b, `${url}/payments`, { amount: 70_001, method: "Nequi" }), 400, "LAYAWAY_AMOUNT_INVALID");
+    expectErr(await post(b, `${url}/payments`, { amount: 0, method: "Nequi" }), 400, "VALIDATION");
+    expectErr(await post(b, `${url}/deliver`, {}), 409, "LAYAWAY_BALANCE_DUE");
+    // Marcar listo does not need balance 0, and is idempotent.
+    const ready = await post(b, `${url}/ready`, {});
+    expect(ready.body).toMatchObject({ status: "listo", balance: 70_000 });
+    expect((await post(b, `${url}/ready`, {})).body.status).toBe("listo");
+    const payKey = randomUUID();
+    const p1 = await post(b, `${url}/payments`, { amount: 40_000, method: "Transferencia" }, payKey);
+    expect(p1.body).toMatchObject({ paid: 70_000, balance: 30_000 });
+    const p1again = await post(b, `${url}/payments`, { amount: 40_000, method: "Transferencia" }, payKey);
+    expect(p1again.body.paid).toBe(70_000);
+    expectErr(await post(b, `${url}/payments`, { amount: 40_000, method: "Nequi" }, payKey), 422, "IDEMPOTENCY_MISMATCH");
+    expect((await post(b, `${url}/payments`, { amount: 30_000, method: "Nequi" })).body.balance).toBe(0);
+    expectErr(await post(b, `${url}/payments`, { amount: 1, method: "Nequi" }), 400, "LAYAWAY_AMOUNT_INVALID");
+    const cashBefore = await prisma.cashMove.count({ where: { businessId: b.biz } });
+
+    const key = randomUUID();
+    const d = await post(b, `${url}/deliver`, {}, key);
+    expect(d.status).toBe(201);
+    expect(d.body).toMatchObject({ status: "entregado", paid: 100_000, balance: 0 });
+    expect(d.body.sale.number).toBe("SG-000001");
+    expect(d.body.events.map((e: { kind: string }) => e.kind)).toEqual(["creado", "listo", "abono", "abono", "entregado"]);
+    const sale = await prisma.sale.findUniqueOrThrow({ where: { id: d.body.sale.id }, include: { lines: true } });
+    expect(sale).toMatchObject({ paymentKind: "paid", saleTotal: 100_000n, amountReceived: 100_000n, credit: 0n, method: "Transferencia" });
+    expect(sale.lines.map((x) => [x.variantId, x.qty, Number(x.unitCost)])).toEqual([[s, 1, 40_000]]);
+    expect(await stockOf(productId, s)).toEqual({ product: 2, variant: 1 });
+    // No cash move at Entregar: the money already came in.
+    expect(await prisma.cashMove.count({ where: { businessId: b.biz } })).toBe(cashBefore);
+    expect(await prisma.receipt.count({ where: { businessId: b.biz, sourceId: sale.id } })).toBe(1);
+    // Replay with the same key → same sale; another key → 409; no more abonos.
+    const replay = await post(b, `${url}/deliver`, {}, key);
+    expect(replay.body.sale.id).toBe(sale.id);
+    const other = await post(b, `${url}/deliver`, {});
+    expectErr(other, 409, "LAYAWAY_NOT_OPEN");
+    expect(other.body.error.message).toBe("Este apartado ya fue entregado.");
+    expectErr(await post(b, `${url}/payments`, { amount: 1, method: "Nequi" }), 409, "LAYAWAY_NOT_OPEN");
+    expectErr(await post(b, `${url}/cancel`, { refundAmount: 0 }), 409, "LAYAWAY_NOT_OPEN");
+    expect(await prisma.sale.count({ where: { businessId: b.biz } })).toBe(1);
+    expect(await stockOf(productId, s)).toEqual({ product: 2, variant: 1 });
+    expect((await get(b, `/v1/products/${productId}`)).body.reserved).toBe(0);
+  });
+
+  it("Entregar concurrency: parallel different keys → exactly one sale; parallel same key → same sale", async () => {
+    const b = await newBiz("fashion");
+    const { productId, s, m } = await shirt(b);
+    const l1 = (await post(b, "/v1/layaways", layawayBody(productId, s, 2, 200_000))).body;
+    const results = await Promise.all([1, 2, 3, 4].map(() => post(b, `/v1/layaways/${l1.id}/deliver`, {})));
+    expect(results.filter((r) => r.status === 201)).toHaveLength(1);
+    expect(results.filter((r) => r.status === 409 && r.body.error.code === "LAYAWAY_NOT_OPEN")).toHaveLength(3);
+    expect(await prisma.sale.count({ where: { businessId: b.biz } })).toBe(1);
+    expect(await stockOf(productId, s)).toEqual({ product: 1, variant: 0 });
+
+    const l2 = (await post(b, "/v1/layaways", layawayBody(productId, m, 1, 100_000))).body;
+    const key = randomUUID();
+    const same = await Promise.all([1, 2, 3].map(() => post(b, `/v1/layaways/${l2.id}/deliver`, {}, key)));
+    expect(same.map((r) => r.status)).toEqual([201, 201, 201]);
+    expect(new Set(same.map((r) => r.body.sale.id)).size).toBe(1);
+    expect(await prisma.sale.count({ where: { businessId: b.biz } })).toBe(2);
+    expect(await stockOf(productId, m)).toEqual({ product: 0, variant: 0 });
+  });
+
+  it("Cancelar: explicit refund 0..paid, one refund row, at most one cash move, reason when retaining; idempotent", async () => {
+    const b = await newBiz("fashion");
+    const { productId, s, m } = await shirt(b);
+    const a = (await post(b, "/v1/layaways", layawayBody(productId, s, 1, 20_000))).body;
+    const urlA = `/v1/layaways/${a.id}/cancel`;
+    expectErr(await post(b, urlA, { refundAmount: 20_001, refundMethod: "Efectivo" }), 400, "LAYAWAY_AMOUNT_INVALID");
+    expectErr(await post(b, urlA, { refundAmount: 5_000 }), 400, "VALIDATION"); // method missing
+    expectErr(await post(b, urlA, { refundAmount: 5_000, refundMethod: "Efectivo" }), 400, "VALIDATION"); // retains 15.000 without reason
+    const key = randomUUID();
+    const body = { refundAmount: 5_000, refundMethod: "Efectivo", retainReason: "Acordado: se retiene por separar 3 semanas" };
+    const c = await post(b, urlA, body, key);
+    expect(c.status).toBe(201);
+    expect(c.body).toMatchObject({ status: "cancelado", paid: 20_000, refunded: 5_000, retained: 15_000, retainReason: body.retainReason });
+    expect(c.body.payments.map((p: { kind: string; amount: number }) => [p.kind, p.amount])).toEqual([["deposit", 20_000], ["refund", 5_000]]);
+    expect((await post(b, urlA, body, key)).body.refunded).toBe(5_000);
+    expectErr(await post(b, urlA, body), 409, "LAYAWAY_NOT_OPEN");
+    expectErr(await post(b, urlA, { ...body, refundAmount: 4_000 }, key), 422, "IDEMPOTENCY_MISMATCH");
+    const movesA = await prisma.cashMove.findMany({ where: { refId: a.id }, orderBy: { createdAt: "asc" } });
+    expect(movesA.map((x) => [x.kind, x.direction, Number(x.amount)])).toEqual([["apartado", "in", 20_000], ["apartado_reembolso", "out", 5_000]]);
+    expect(await prisma.layawayPayment.count({ where: { layawayId: a.id, kind: "refund" } })).toBe(1);
+
+    // Refund 0: recorded explicitly, no cash move; full retention needs a reason.
+    const z = (await post(b, "/v1/layaways", layawayBody(productId, m, 1, 10_000))).body;
+    expectErr(await post(b, `/v1/layaways/${z.id}/cancel`, { refundAmount: 0 }), 400, "VALIDATION");
+    const cz = await post(b, `/v1/layaways/${z.id}/cancel`, { refundAmount: 0, retainReason: "No volvió" });
+    expect(cz.body).toMatchObject({ status: "cancelado", refunded: 0, retained: 10_000 });
+    expect(await prisma.cashMove.count({ where: { refId: z.id } })).toBe(1);
+    expect(await prisma.layawayPayment.count({ where: { layawayId: z.id, kind: "refund", amount: 0 } })).toBe(1);
+
+    // Full refund needs no reason.
+    const f = (await post(b, "/v1/layaways", layawayBody(productId, s, 1, 15_000, "Nequi"))).body;
+    const cf = await post(b, `/v1/layaways/${f.id}/cancel`, { refundAmount: 15_000, refundMethod: "Nequi" });
+    expect(cf.body).toMatchObject({ refunded: 15_000, retained: 0, retainReason: null });
+    expect(await stockOf(productId, s)).toEqual({ product: 3, variant: 2 });
+    expect((await get(b, `/v1/products/${productId}`)).body.reserved).toBe(0);
+  });
+
+  it("metrics: abonos are DINERO RECIBIDO by method; VENTAS/GANANCIA/stock only at Entregar; caja by method; never fiado", async () => {
+    const b = await newBiz("fashion");
+    const { productId, s, m } = await shirt(b);
+    const s0 = await stats(b);
+    expect(s0).toMatchObject({ ventas: 0, recibido: 0, recibidoApartados: 0, porCobrar: 0, valorInventario: 120_000 });
+
+    const l = (await post(b, "/v1/layaways", layawayBody(productId, s, 1, 30_000))).body;
+    let st = await stats(b);
+    expect(st).toMatchObject({ ventas: 0, ventasCount: 0, recibido: 30_000, recibidoApartados: 30_000, recibidoEfectivo: 30_000, ganancia: 0, porCobrar: 0, valorInventario: 120_000 });
+    await post(b, `/v1/layaways/${l.id}/payments`, { amount: 50_000, method: "Nequi" });
+    await post(b, `/v1/layaways/${l.id}/payments`, { amount: 20_000, method: "Transferencia" });
+    st = await stats(b);
+    expect(st).toMatchObject({ ventas: 0, recibido: 100_000, recibidoEfectivo: 30_000, recibidoNequi: 50_000, recibidoTransferencia: 20_000 });
+    let caja = (await get(b, "/v1/cash/today")).body;
+    // Transferencia is informational: never expected cash.
+    expect(caja.expected).toMatchObject({ efectivo: 40_000, nequi: 50_000 });
+
+    await post(b, `/v1/layaways/${l.id}/deliver`, {});
+    st = await stats(b);
+    expect(st).toMatchObject({
+      ventas: 100_000,
+      ventasCount: 1,
+      recibido: 100_000, // not twice
+      recibidoApartados: 100_000,
+      recibidoEfectivo: 30_000,
+      recibidoNequi: 50_000,
+      recibidoTransferencia: 20_000,
+      ganancia: 60_000,
+      porCobrar: 0,
+      valorInventario: 80_000,
+    });
+    caja = (await get(b, "/v1/cash/today")).body;
+    expect(caja.expected).toMatchObject({ efectivo: 40_000, nequi: 50_000 });
+
+    // A cancelled apartado: deposit in, refund out (net), no sale.
+    const c = (await post(b, "/v1/layaways", layawayBody(productId, m, 1, 20_000))).body;
+    await post(b, `/v1/layaways/${c.id}/cancel`, { refundAmount: 8_000, refundMethod: "Efectivo", retainReason: "Acuerdo con la clienta" });
+    st = await stats(b);
+    expect(st).toMatchObject({ ventas: 100_000, recibido: 112_000, recibidoApartados: 112_000, recibidoEfectivo: 42_000, porCobrar: 0 });
+    caja = (await get(b, "/v1/cash/today")).body;
+    expect(caja.expected).toMatchObject({ efectivo: 52_000, nequi: 50_000 });
+    expect(await prisma.customer.count({ where: { businessId: b.biz } })).toBe(0);
+  });
+
+  it("business wipe removes apartados too", async () => {
+    const b = await newBiz("fashion");
+    const { productId, s } = await shirt(b);
+    await post(b, "/v1/layaways", layawayBody(productId, s, 1, 1000));
+    const res = await api().delete("/v1/business/data").set(auth(b));
+    expect(res.status).toBe(200);
+    expect(res.body.deleted.layaways).toBe(1);
+    expect(await prisma.layaway.count({ where: { businessId: b.biz } })).toBe(0);
+    expect(await prisma.product.count({ where: { businessId: b.biz } })).toBe(0);
+  });
+});

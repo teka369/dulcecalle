@@ -67,6 +67,8 @@ export type RemoteVariant = {
   color: string | null;
   sku: string | null;
   stock: number;
+  /** B5 — units held by active apartados (absent = 0). Available = stock − reserved. */
+  reserved?: number;
 };
 
 export function mapVariant(raw: Record<string, unknown>): RemoteVariant {
@@ -77,6 +79,7 @@ export function mapVariant(raw: Record<string, unknown>): RemoteVariant {
     color: raw.color == null ? null : String(raw.color),
     sku: raw.sku == null ? null : String(raw.sku),
     stock: Number(raw.stock ?? 0),
+    ...(typeof raw.reserved === "number" && raw.reserved > 0 ? { reserved: raw.reserved } : {}),
   };
 }
 
@@ -97,6 +100,8 @@ export type RemoteProduct = {
   images: RemoteProductImage[];
   /** B4 — active sizes/colors. Absent = product without variants (candy, legacy). */
   variants?: RemoteVariant[];
+  /** B5 — units held by active apartados (absent = 0). */
+  reserved?: number;
 };
 
 function asPositiveIntOrNull(value: unknown): number | null {
@@ -143,6 +148,7 @@ export function mapProduct(raw: Record<string, unknown>): RemoteProduct {
     ...(Array.isArray(raw.variants) && raw.variants.length > 0
       ? { variants: (raw.variants as Record<string, unknown>[]).map(mapVariant) }
       : {}),
+    ...(typeof raw.reserved === "number" && raw.reserved > 0 ? { reserved: raw.reserved } : {}),
   };
 }
 
@@ -713,3 +719,85 @@ export type RemoteStats = {
   emptyPeriod: boolean;
 };
 
+
+/** B5 — apartado (fashion). Money in integer COP; the day color index is fixed by createdBusinessDate. */
+export type RemoteLayawayStatus = "activo" | "listo" | "entregado" | "cancelado";
+export type RemoteLayaway = {
+  id: string;
+  number: string | null;
+  status: RemoteLayawayStatus;
+  customerId: string | null;
+  customerName: string;
+  phone: string | null;
+  createdBusinessDate: string;
+  colorIndex: number;
+  dueDate: string | null;
+  total: number;
+  paid: number;
+  balance: number;
+  refunded: number;
+  retained: number | null;
+  retainReason: string | null;
+  note: string | null;
+  saleId: string | null;
+  createdAt: number;
+  lines: Array<{ id: string; productId: string; variantId: string | null; productName: string; qty: number; unitPrice: number; lineTotal: number }>;
+  payments: Array<{ id: string; kind: "deposit" | "payment" | "refund"; amount: number; method: string | null; businessDate: string; paidAt: number }>;
+  events: Array<{ id: string; kind: string; amount: number | null; note: string | null; at: number }>;
+  /** Only in the Entregar response. */
+  sale?: { id: string; number: string | null } | null;
+};
+
+const LAYAWAY_STATUSES: readonly RemoteLayawayStatus[] = ["activo", "listo", "entregado", "cancelado"];
+
+export function mapLayaway(raw: Record<string, unknown>): RemoteLayaway {
+  const status = LAYAWAY_STATUSES.includes(raw.status as RemoteLayawayStatus) ? (raw.status as RemoteLayawayStatus) : null;
+  if (!status) throw new ContractError("layaway.status: unknown value");
+  const arr = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]) : []);
+  const sale = raw.sale as Record<string, unknown> | null | undefined;
+  return {
+    id: asUuid(raw.id, "layaway.id"),
+    number: raw.number == null ? null : String(raw.number),
+    status,
+    customerId: raw.customerId == null ? null : String(raw.customerId),
+    customerName: String(raw.customerName ?? ""),
+    phone: raw.phone == null ? null : String(raw.phone),
+    createdBusinessDate: asDateKey(raw.createdBusinessDate),
+    colorIndex: Number(raw.colorIndex ?? 0),
+    dueDate: raw.dueDate == null ? null : asDateKey(raw.dueDate),
+    total: asCopJson(raw.total, "layaway.total"),
+    paid: asCopJson(raw.paid ?? 0, "layaway.paid"),
+    balance: asCopJson(raw.balance ?? 0, "layaway.balance"),
+    refunded: asCopJson(raw.refunded ?? 0, "layaway.refunded"),
+    retained: raw.retained == null ? null : asCopJson(raw.retained, "layaway.retained"),
+    retainReason: raw.retainReason == null ? null : String(raw.retainReason),
+    note: raw.note == null ? null : String(raw.note),
+    saleId: raw.saleId == null ? null : String(raw.saleId),
+    createdAt: asIsoEpoch(raw.createdAt),
+    lines: arr(raw.lines).map((l) => ({
+      id: String(l.id),
+      productId: String(l.productId),
+      variantId: l.variantId == null ? null : String(l.variantId),
+      productName: String(l.productName ?? ""),
+      qty: Number(l.qty),
+      unitPrice: asCopJson(l.unitPrice, "layaway.line.unitPrice"),
+      lineTotal: asCopJson(l.lineTotal, "layaway.line.lineTotal"),
+    })),
+    payments: arr(raw.payments).map((p) => ({
+      id: String(p.id),
+      kind: p.kind === "deposit" || p.kind === "refund" ? p.kind : "payment",
+      amount: asCopJson(p.amount, "layaway.payment.amount"),
+      method: p.method == null ? null : String(p.method),
+      businessDate: asDateKey(p.businessDate),
+      paidAt: asIsoEpoch(p.paidAt),
+    })),
+    events: arr(raw.events).map((e) => ({
+      id: String(e.id),
+      kind: String(e.kind),
+      amount: e.amount == null ? null : asCopJson(e.amount, "layaway.event.amount"),
+      note: e.note == null ? null : String(e.note),
+      at: asIsoEpoch(e.at),
+    })),
+    ...(sale !== undefined ? { sale: sale ? { id: String(sale.id), number: sale.number == null ? null : String(sale.number) } : null } : {}),
+  };
+}

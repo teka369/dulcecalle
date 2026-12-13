@@ -22,6 +22,9 @@ import { HeroSearch } from "@/components/ui/HeroSearch";
 import { Button } from "@/components/ui/Button";
 import { syncStore } from "@/store/syncStore";
 import { useFashionConfig } from "./use-fashion-config";
+import { useOnline } from "@/components/shell/use-online";
+import { withAvailableStock } from "@/domain/layaway";
+import { LayawayCreateSheet } from "@/components/layaways/LayawayCreateSheet";
 
 type Line = {
   key: string;
@@ -44,6 +47,8 @@ const METHODS: Array<{ id: PayMethod; label: string }> = [
  * method → confirm. Always a paid sale (no fiado in fashion; the server guards it
  * too). Atomic on the server; the requestId is bound to the payload, so a retry of
  * the same cart never sells twice. Offline it is saved as Pendiente like any sale.
+ * B5: what it offers is the AVAILABLE stock (stock − units in active apartados), and
+ * «Apartar» (online only) turns the cart into an apartado with an abono inicial.
  */
 export function FashionQuickSale() {
   const cfg = useFashionConfig();
@@ -60,10 +65,12 @@ export function FashionQuickSale() {
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const requestIdRef = useRef<PayloadBoundId>(null);
+  const online = useOnline();
+  const [apartando, setApartando] = useState(false);
 
   const reload = useCallback(() => {
     void listCachedProducts()
-      .then(setProducts)
+      .then((rows) => setProducts(rows.map(withAvailableStock)))
       .catch(() => setProducts([]));
   }, []);
   useEffect(() => {
@@ -309,9 +316,30 @@ export function FashionQuickSale() {
               {busy ? "Registrando…" : `Confirmar · ${formatCop(total)} · ${method}`}
             </Button>
           ) : (
-            <Button onClick={() => setConfirming(true)}>{`Cobrar · ${count} · ${formatCop(total)}`}</Button>
+            <div className="flex gap-2">
+              <Button className="flex-1" onClick={() => setConfirming(true)}>{`Cobrar · ${count} · ${formatCop(total)}`}</Button>
+              {online ? (
+                <Button variant="secondary" onClick={() => { setError(null); setApartando(true); }}>
+                  Apartar
+                </Button>
+              ) : null}
+            </div>
           )}
         </div>
+      ) : null}
+
+      {apartando && lines.length > 0 ? (
+        <LayawayCreateSheet
+          lines={lines}
+          total={total}
+          onClose={() => setApartando(false)}
+          onCreated={(l) => {
+            setApartando(false);
+            setLines([]);
+            setDone(`Apartado ${l.number ?? ""} creado · Saldo ${formatCop(l.balance)}`);
+            reload();
+          }}
+        />
       ) : null}
     </div>
   );

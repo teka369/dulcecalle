@@ -14,6 +14,7 @@ Cada negocio tiene un modo que se elige en el registro y no cambia después. El 
 
 - **`fashion` y `ledger`**: ventas fiadas o parciales, usar saldo a favor, abonos, aplicar o devolver saldo, revisar pagos, conciliación de saldo y deudas iniciales. Responde **400 `CREDIT_NOT_AVAILABLE_FOR_MODE`** y no guarda nada.
 - **`ledger`**: crear, editar, archivar, surtir o dar de baja productos, sus fotos, sus movimientos, las preparaciones y crear o editar proveedores. Responde **400 `INVENTORY_NOT_AVAILABLE_FOR_MODE`**. Leer productos y proveedores sigue permitido.
+- **`candy`** y **`ledger`**: apartados (`/v1/layaways*`). Responde **400 `APARTADOS_NOT_AVAILABLE_FOR_MODE`** (B5).
 - **`candy`**: igual que antes.
 
 ## Más, Inicio y pantallas por modo
@@ -21,7 +22,8 @@ Cada negocio tiene un modo que se elige en el registro y no cambia después. El 
 - `fashion`: «Clientes» y «Ventas» (el historial) están en Más. Inicio no muestra «Por cobrar» ni «Fiados pendientes». La ficha del cliente no ofrece abonos, deudas anteriores ni saldo a favor.
 - `ledger`: sin caja ni inventario en la navegación, en Inicio, en Más ni en Estadísticas. Si se entra por URL a una pantalla de caja o inventario, se ve un aviso «Este negocio no …» en lugar del formulario.
 - `/apartados` solo existe en `fashion` y `/ingresos` solo en `ledger`; en otro modo se ve el mismo aviso honesto «Este negocio no …» (solo en la app; los guards del servidor llegan con sus bloques).
-- Pantallas de bloques futuros (**Apartados** e **Ingresos**) se muestran solo como un estado vacío honesto que dice qué viene. Sin datos de ejemplo.
+- Pantallas de bloques futuros (**Ingresos**) se muestran solo como un estado vacío honesto que dice qué viene. Sin datos de ejemplo.
+- B5: **Apartados** ya existe en `fashion` (panel, detalle, «Apartar» desde Vender, stock reservado). Ver `APARTADOS.md`.
 - B4: las **variantes** de talla/color ya existen en `fashion` (inventario visual y venta rápida). Ver `VARIANTES.md`.
 
 ## Transferencia (Bancolombia)

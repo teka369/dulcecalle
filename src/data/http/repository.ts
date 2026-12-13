@@ -19,6 +19,8 @@ import {
   mapStockMove,
   mapVariant,
   type RemoteVariant,
+  mapLayaway,
+  type RemoteLayaway,
   mapExpense,
   mapSupplier,
   mapReturn,
@@ -1192,6 +1194,56 @@ export class HttpRepository {
       }),
     list: async (): Promise<RemoteClientEvent[]> =>
       this.http.request<RemoteClientEvent[]>("GET", "/audit/client-events"),
+  };
+
+  /**
+   * B5 — apartados (fashion). ONLINE ONLY: no offline queue for creating,
+   * paying, delivering or cancelling (the UI says so and disables actions).
+   * Every write carries an Idempotency-Key; a retry of the same send is safe.
+   */
+  readonly layaways = {
+    list: async (status: "activo" | "listo" | "entregado" | "cancelado" | "all" = "all"): Promise<RemoteLayaway[]> => {
+      const rows = await this.http.request<Record<string, unknown>[]>("GET", `/layaways?status=${encodeURIComponent(status)}`);
+      return rows.map(mapLayaway);
+    },
+    get: async (id: string): Promise<RemoteLayaway> => {
+      return mapLayaway(await this.http.request<Record<string, unknown>>("GET", `/layaways/${id}`));
+    },
+    create: async (
+      input: {
+        customerName: string;
+        phone?: string;
+        dueDate?: string;
+        note?: string;
+        lines: Array<{ productId: string; variantId?: string; qty: number; unitPrice?: number }>;
+        deposit: { amount: number; method: string };
+      },
+      requestId: string,
+    ): Promise<RemoteLayaway> => {
+      return mapLayaway(await this.http.request<Record<string, unknown>>("POST", "/layaways", { body: input, idempotencyKey: requestId }));
+    },
+    pay: async (id: string, input: { amount: number; method: string }, requestId: string): Promise<RemoteLayaway> => {
+      return mapLayaway(
+        await this.http.request<Record<string, unknown>>("POST", `/layaways/${id}/payments`, { body: input, idempotencyKey: requestId }),
+      );
+    },
+    ready: async (id: string): Promise<RemoteLayaway> => {
+      return mapLayaway(await this.http.request<Record<string, unknown>>("POST", `/layaways/${id}/ready`, { body: {} }));
+    },
+    deliver: async (id: string, requestId: string): Promise<RemoteLayaway> => {
+      return mapLayaway(
+        await this.http.request<Record<string, unknown>>("POST", `/layaways/${id}/deliver`, { body: {}, idempotencyKey: requestId }),
+      );
+    },
+    cancel: async (
+      id: string,
+      input: { refundAmount: number; refundMethod?: string; retainReason?: string },
+      requestId: string,
+    ): Promise<RemoteLayaway> => {
+      return mapLayaway(
+        await this.http.request<Record<string, unknown>>("POST", `/layaways/${id}/cancel`, { body: input, idempotencyKey: requestId }),
+      );
+    },
   };
 
   readonly stats = {

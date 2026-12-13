@@ -24,6 +24,7 @@ export class StatsService {
       customers,
       returns,
       reversals,
+      layawayPayments,
     ] = await Promise.all([
       this.prisma.sale.findMany({
         where: {
@@ -71,14 +72,34 @@ export class StatsService {
           occurredOn: { gte: from, lte: to },
         },
       }),
+      // B5 — deposit/abonos are dinero recibido on THEIR day; refunds subtract.
+      this.prisma.layawayPayment.findMany({
+        where: {
+          businessId: ctx.businessId,
+          businessDate: { gte: from, lte: to },
+        },
+      }),
     ]);
+
+    // B5 — the sale created by Entregar counts in Ventas/Ganancia on its day,
+    // but its money was already counted as abonos: never twice in Recibido.
+    const fromLayaway = new Set(
+      sales.length === 0
+        ? []
+        : (
+            await this.prisma.layaway.findMany({
+              where: { businessId: ctx.businessId, saleId: { in: sales.map((s) => s.id) } },
+              select: { saleId: true },
+            })
+          ).map((l) => l.saleId),
+    );
 
     let ventas = 0n;
     let recibidoSales = 0n;
     let ganancia = 0n;
     for (const s of sales) {
       ventas = addCop(ventas, s.saleTotal);
-      recibidoSales = addCop(recibidoSales, s.amountReceived);
+      if (!fromLayaway.has(s.id)) recibidoSales = addCop(recibidoSales, s.amountReceived);
       for (const line of s.lines) {
         ganancia = addCop(
           ganancia,
@@ -90,6 +111,11 @@ export class StatsService {
     let recibidoAbonos = 0n;
     for (const p of payments) recibidoAbonos = addCop(recibidoAbonos, p.amount);
 
+    let recibidoApartados = 0n;
+    for (const p of layawayPayments) {
+      recibidoApartados = p.kind === "refund" ? subCop(recibidoApartados, p.amount) : addCop(recibidoApartados, p.amount);
+    }
+
     let recibidoEfectivo = 0n;
     let recibidoNequi = 0n;
     // B3: dinero recibido por transferencia (Bancolombia). Never caja.
@@ -97,7 +123,7 @@ export class StatsService {
     let inverti = 0n;
     for (const m of moves) {
       if (m.kind === "compra") inverti = addCop(inverti, m.amount);
-      if (m.kind !== "sale" && m.kind !== "debt_collect") continue;
+      if (m.kind !== "sale" && m.kind !== "debt_collect" && m.kind !== "apartado") continue;
       if (m.direction !== "in") continue;
       if (m.method === "Efectivo") recibidoEfectivo = addCop(recibidoEfectivo, m.amount);
       else if (m.method === "Nequi") recibidoNequi = addCop(recibidoNequi, m.amount);
@@ -134,7 +160,7 @@ export class StatsService {
       }
     }
     for (const m of moves) {
-      if (m.kind !== "reverso" || m.direction !== "out") continue;
+      if ((m.kind !== "reverso" && m.kind !== "apartado_reembolso") || m.direction !== "out") continue;
       if (m.method === "Efectivo") recibidoEfectivo = subCop(recibidoEfectivo, m.amount);
       else if (m.method === "Nequi") recibidoNequi = subCop(recibidoNequi, m.amount);
       else if (m.method === "Transferencia") recibidoTransferencia = subCop(recibidoTransferencia, m.amount);
@@ -159,7 +185,8 @@ export class StatsService {
       expenses.length === 0 &&
       moves.length === 0 &&
       returns.length === 0 &&
-      reversals.length === 0;
+      reversals.length === 0 &&
+      layawayPayments.length === 0;
 
     return {
       period,
@@ -172,7 +199,9 @@ export class StatsService {
       reversosCount: reversals.length,
       devoluciones: copToJson(devoluciones),
       devolucionesCount: returns.length,
-      recibido: copToJson(subCop(addCop(recibidoSales, recibidoAbonos), recibidoAnulado)),
+      recibido: copToJson(subCop(addCop(addCop(recibidoSales, recibidoAbonos), recibidoApartados), recibidoAnulado)),
+      /** B5 — of «recibido»: apartado deposits/abonos minus refunds in the period. */
+      recibidoApartados: copToJson(recibidoApartados),
       recibidoEfectivo: copToJson(recibidoEfectivo),
       recibidoNequi: copToJson(recibidoNequi),
       recibidoTransferencia: copToJson(recibidoTransferencia),

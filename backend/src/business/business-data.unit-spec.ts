@@ -87,6 +87,10 @@ function fakePrisma(seedImages: Row[] = [{ businessId: BIZ, productId: "p1", pub
   const tx = {
     customer: table("customer"),
     debtAllocation: table("debtAllocation"),
+    layawayEvent: table("layawayEvent"),
+    layawayPayment: table("layawayPayment"),
+    layawayLine: table("layawayLine"),
+    layaway: table("layaway"),
     reversal: table("reversal"),
     saleReturnLine: table("saleReturnLine"),
     saleReturn: table("saleReturn"),
@@ -190,6 +194,20 @@ describe("BusinessDataService.resetData", () => {
     expect(at("debtAllocation")).toBeGreaterThanOrEqual(0);
     for (const later of ["sale", "customerPayment", "initialDebt", "customer"]) {
       expect(at("debtAllocation")).toBeLessThan(at(later));
+    }
+  });
+
+  it("B5: wipes apartados (events, payments, lines, layaways) before sales, customers and products", async () => {
+    const prisma = fakePrisma();
+    const result = await service(prisma, okMedia()).resetData(ctx());
+    expect(result.deleted).toHaveProperty("layaways");
+    const calls = prisma.__state.calls;
+    const at = (name: string) => calls.indexOf(name + ".deleteMany");
+    expect(at("layawayEvent")).toBeLessThan(at("layaway"));
+    expect(at("layawayPayment")).toBeLessThan(at("layaway"));
+    expect(at("layawayLine")).toBeLessThan(at("layaway"));
+    for (const later of ["sale", "customer", "productVariant", "product"]) {
+      expect(at("layaway")).toBeLessThan(at(later));
     }
   });
 
