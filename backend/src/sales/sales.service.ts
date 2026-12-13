@@ -3,7 +3,7 @@ import { Injectable } from "@nestjs/common";
 import { randomUUID } from "crypto";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
-import { productsWithVariants, resolveVariant, moveVariantStock, variantLabel } from "../shared/variant-stock";
+import { assertNoLegacyVariantLines, productsWithVariants, resolveVariant, moveVariantStock, variantLabel } from "../shared/variant-stock";
 import { AppError, ERROR_CODES, MESSAGES } from "../shared/errors";
 import { addCop, asCop, copToJson, mulCop } from "../shared/money";
 import { occurredOnDate, dateKey } from "../shared/clock";
@@ -772,6 +772,7 @@ export class SalesService {
         if (prepared.length === 0) {
           throw new AppError(ERROR_CODES.VALIDATION, MESSAGES.returnEmpty);
         }
+        await assertNoLegacyVariantLines(tx, ctx.businessId, prepared);
 
         let customerDebt = 0n;
         let customerBefore: { id: string; code: string; name: string; debt: bigint; creditBalance: bigint } | null = null;

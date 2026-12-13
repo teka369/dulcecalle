@@ -50,6 +50,8 @@ export const ERROR_CODES = {
   VARIANT_REQUIRED: "VARIANT_REQUIRED",
   VARIANT_DUPLICATE: "VARIANT_DUPLICATE",
   VARIANTS_NEED_ZERO_STOCK: "VARIANTS_NEED_ZERO_STOCK",
+  STOCK_DISTRIBUTION_MISMATCH: "STOCK_DISTRIBUTION_MISMATCH",
+  LEGACY_LINE_HAS_VARIANTS: "LEGACY_LINE_HAS_VARIANTS",
   INVENTORY_NOT_AVAILABLE_FOR_MODE: "INVENTORY_NOT_AVAILABLE_FOR_MODE",
   INTERNAL: "INTERNAL",
 } as const;
@@ -105,6 +107,8 @@ export const HTTP_FOR_CODE: Record<ErrorCode, number> = {
   VARIANT_REQUIRED: 400,
   VARIANT_DUPLICATE: 409,
   VARIANTS_NEED_ZERO_STOCK: 409,
+  STOCK_DISTRIBUTION_MISMATCH: 409,
+  LEGACY_LINE_HAS_VARIANTS: 409,
   INVENTORY_NOT_AVAILABLE_FOR_MODE: 400,
   INTERNAL: 500,
 };
@@ -157,6 +161,7 @@ export const MESSAGES = {
   variantRequired: "Este producto tiene tallas o colores: elige cuál.",
   variantDuplicate: "Ya existe esa talla y color en este producto.",
   variantsNeedZeroStock: "Este producto ya tiene stock sin tallas. Déjalo en 0 antes de agregar tallas o colores.",
+  legacyLineHasVariants: "Esta venta es de antes de las tallas y colores de este producto, y no se puede devolver ni anular sola. Ajusta el stock por talla.",
   variantNeedsAxis: "Indica la talla, el color o ambos.",
   inventoryNotAvailableForMode: "Este tipo de negocio no maneja inventario.",
   unauthorized: "Inicia sesión.",

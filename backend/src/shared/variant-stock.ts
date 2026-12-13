@@ -103,3 +103,21 @@ export async function moveVariantStock(
     );
   }
 }
+
+/**
+ * Returning/voiding a line sold BEFORE its product got variants (variant_id NULL)
+ * would add units to the product without a variant and break «stock = Σ variants».
+ * Refuse it with a clear message instead (fashion shops that distributed stock).
+ */
+export async function assertNoLegacyVariantLines(
+  tx: Tx,
+  businessId: string,
+  lines: ReadonlyArray<{ productId: string; variantId?: string | null }>,
+): Promise<void> {
+  const legacy = [...new Set(lines.filter((l) => !l.variantId).map((l) => l.productId))];
+  if (legacy.length === 0) return;
+  const withVariants = await productsWithVariants(tx, businessId, legacy);
+  if (withVariants.size > 0) {
+    throw new AppError(ERROR_CODES.LEGACY_LINE_HAS_VARIANTS, MESSAGES.legacyLineHasVariants);
+  }
+}

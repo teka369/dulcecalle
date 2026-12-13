@@ -2,7 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { createHash, randomUUID } from "crypto";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
-import { moveVariantStock } from "../shared/variant-stock";
+import { assertNoLegacyVariantLines, moveVariantStock } from "../shared/variant-stock";
 import { AppError, ERROR_CODES, MESSAGES, type ErrorCode } from "../shared/errors";
 import { assertSamePayload, IDEMPOTENCY_MISMATCH_MESSAGE, payloadHash } from "../shared/payload-hash";
 import { asCop, copToJson, mulCop } from "../shared/money";
@@ -729,6 +729,8 @@ export class ReversalsService {
       cur.qty += rem;
       perProduct.set(l.productId, cur);
     }
+
+    await assertNoLegacyVariantLines(tx, ctx.businessId, stockItems);
 
     const state = sale.customerId ? await this.customerState(tx, ctx.businessId, sale.customerId) : null;
     let plan: ReturnType<typeof planSaleVoid>;

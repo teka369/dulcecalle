@@ -5,7 +5,7 @@ import type { BusinessContext } from "../identity/auth.types";
 import { resolveIdempotencyKey } from "../shared/idempotency";
 import { UuidParam } from "../shared/http/params";
 import { VariantsService } from "./variants.service";
-import { CreateVariantDto, PatchVariantDto } from "./variants.dto";
+import { CreateVariantDto, DistributeVariantsDto, PatchVariantDto } from "./variants.dto";
 
 /** B4 — sizes/colors (fashion only). Stock changes go through surtir/shrink with variantId. */
 @Controller()
@@ -21,6 +21,17 @@ export class VariantsController {
     @Headers("idempotency-key") key?: string,
   ) {
     return this.variants.create(ctx, id, dto, resolveIdempotencyKey(key, dto.requestId));
+  }
+
+  @ModeFeature("variants")
+  @Post("products/:id/variants/distribute")
+  distribute(
+    @CurrentBusiness() ctx: BusinessContext,
+    @Param("id", UuidParam) id: string,
+    @Body() dto: DistributeVariantsDto,
+    @Headers("idempotency-key") key?: string,
+  ) {
+    return this.variants.distribute(ctx, id, dto, resolveIdempotencyKey(key, dto.requestId));
   }
 
   @ModeFeature("variants")

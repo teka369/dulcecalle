@@ -217,4 +217,96 @@ describe("B4 product variants", () => {
     expect(ok.body.modesConfig.fashion.lowStockThreshold).toBe(3);
   });
 
+
+  describe("distribute existing stock across the first variants", () => {
+    async function stocked(b: Biz, stock = 6) {
+      const p = await post(b, "/v1/products", { name: "Blusa", price: 50_000, stock, avgCost: 20_000 });
+      expect(p.status).toBe(201);
+      return p.body.id as string;
+    }
+    const dist = (b: Biz, productId: string, variants: object[], key: string = randomUUID()) =>
+      post(b, `/v1/products/${productId}/variants/distribute`, { variants }, key);
+
+    it("exact sum: variants get the units, product total unchanged, no cash, moves carry variantId", async () => {
+      const b = await newBiz("fashion");
+      const productId = await stocked(b);
+      const cashBefore = await prisma.cashMove.count({ where: { businessId: b.biz } });
+      const res = await dist(b, productId, [{ size: "S", color: "Azul", stock: 2 }, { size: "M", color: "Azul", stock: 4 }]);
+      expect(res.status).toBe(201);
+      expect(res.body.variants.map((v: { size: string; stock: number }) => [v.size, v.stock])).toEqual([["S", 2], ["M", 4]]);
+      const sum = await assertSum(productId);
+      expect(sum.product).toBe(6);
+      expect(await prisma.cashMove.count({ where: { businessId: b.biz } })).toBe(cashBefore);
+      const moves = await prisma.stockMove.findMany({ where: { productId, refType: "variant_distribute" }, orderBy: { delta: "asc" } });
+      expect(moves.map((m) => [m.delta, m.variantId != null, m.reason])).toEqual([[-6, false, "adjust"], [2, true, "adjust"], [4, true, "adjust"]]);
+      // The product's moves still add up to its stock.
+      const all = await prisma.stockMove.findMany({ where: { productId } });
+      expect(all.reduce((a, m) => a + m.delta, 0)).toBe(6);
+      const avg = (await prisma.product.findUniqueOrThrow({ where: { id: productId } })).avgCost;
+      expect(avg).toBe(20_000n);
+    });
+
+    it("a mismatched sum is rejected and nothing is created; single create with stock still 409", async () => {
+      const b = await newBiz("fashion");
+      const productId = await stocked(b);
+      expectErr(await dist(b, productId, [{ size: "S", stock: 2 }, { size: "M", stock: 3 }]), 409, "STOCK_DISTRIBUTION_MISMATCH");
+      expectErr(await dist(b, productId, [{ size: "S", stock: 9 }]), 409, "STOCK_DISTRIBUTION_MISMATCH");
+      expectErr(await dist(b, productId, [{ size: "S", stock: 3 }, { size: "s", stock: 3 }]), 409, "VARIANT_DUPLICATE");
+      expectErr(await dist(b, productId, [{ stock: 6 }]), 400, "VALIDATION");
+      expect(await prisma.productVariant.count({ where: { productId } })).toBe(0);
+      expect((await prisma.product.findUniqueOrThrow({ where: { id: productId } })).stock).toBe(6);
+      expectErr(await post(b, `/v1/products/${productId}/variants`, { size: "S", stock: 1 }), 409, "VARIANTS_NEED_ZERO_STOCK");
+      const ok = await dist(b, productId, [{ size: "S", stock: 6 }]);
+      expect(ok.status).toBe(201);
+      // Already has variants: spreading again is refused.
+      expectErr(await dist(b, productId, [{ size: "M", stock: 6 }]), 400, "VALIDATION");
+    });
+
+    it("idempotent: the same key returns the same variants and never distributes twice", async () => {
+      const b = await newBiz("fashion");
+      const productId = await stocked(b);
+      const key = randomUUID();
+      const rows = [{ size: "S", stock: 1 }, { size: "M", stock: 5 }];
+      const a = await dist(b, productId, rows, key);
+      const c = await dist(b, productId, rows, key);
+      expect([a.status, c.status]).toEqual([201, 201]);
+      expect(c.body.variants.map((v: { id: string }) => v.id)).toEqual(a.body.variants.map((v: { id: string }) => v.id));
+      expect(await prisma.productVariant.count({ where: { productId } })).toBe(2);
+      expect(await prisma.stockMove.count({ where: { productId, refType: "variant_distribute" } })).toBe(3);
+      expect((await assertSum(productId)).product).toBe(6);
+    });
+
+    it("concurrency: parallel retries of one key and parallel different keys end in exactly one distribution", async () => {
+      const b = await newBiz("fashion");
+      const p1 = await stocked(b, 8);
+      const key = randomUUID();
+      const rows = [{ size: "S", stock: 3 }, { size: "L", stock: 5 }];
+      const same = await Promise.all([dist(b, p1, rows, key), dist(b, p1, rows, key), dist(b, p1, rows, key)]);
+      expect(same.map((r) => r.status)).toEqual([201, 201, 201]);
+      expect(new Set(same.map((r) => r.body.variants.map((v: { id: string }) => v.id).join(","))).size).toBe(1);
+      expect(await prisma.productVariant.count({ where: { productId: p1 } })).toBe(2);
+      expect(await prisma.stockMove.count({ where: { productId: p1, refType: "variant_distribute" } })).toBe(3);
+      await assertSum(p1);
+
+      const p2 = await stocked(b, 4);
+      const diff = await Promise.all([
+        dist(b, p2, [{ size: "S", stock: 4 }]),
+        dist(b, p2, [{ size: "M", stock: 4 }]),
+      ]);
+      expect(diff.map((r) => r.status).sort()).toEqual([201, 400]);
+      expect(await prisma.productVariant.count({ where: { productId: p2 } })).toBe(1);
+      expect((await assertSum(p2)).product).toBe(4);
+    });
+
+    it("a sale made before the variants cannot be voided or returned automatically (keeps stock = Σ variants)", async () => {
+      const b = await newBiz("fashion");
+      const productId = await stocked(b, 6);
+      const sale = await post(b, "/v1/sales", { lines: [{ productId, qty: 1 }], paymentKind: "paid", amountReceived: 50_000, method: "Efectivo" });
+      expect(sale.status).toBe(201);
+      expect((await dist(b, productId, [{ size: "S", stock: 2 }, { size: "M", stock: 3 }])).status).toBe(201);
+      expectErr(await post(b, `/v1/sales/${sale.body.id}/void`, { reasonCode: "duplicado" }), 409, "LEGACY_LINE_HAS_VARIANTS");
+      expectErr(await post(b, `/v1/sales/${sale.body.id}/returns`, { lines: [{ saleLineId: sale.body.lines[0].id, qty: 1 }] }), 409, "LEGACY_LINE_HAS_VARIANTS");
+      expect((await assertSum(productId)).product).toBe(5);
+    });
+  });
 });
