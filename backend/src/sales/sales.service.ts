@@ -879,6 +879,11 @@ export class SalesService {
         }
 
         for (const row of prepared) {
+          // B4 — units go back to the line's variant; an archived one is reactivated
+          // (or its active twin gets them). Same tx as the stock move.
+          if (row.variantId) {
+            row.variantId = await moveVariantStock(tx, ctx.businessId, row.variantId, row.qty, undefined, { reactivate: true });
+          }
           await tx.saleReturnLine.create({
             data: {
               id: randomUUID(),
@@ -900,9 +905,6 @@ export class SalesService {
             WHERE id = ${row.productId}::uuid
               AND business_id = ${ctx.businessId}::uuid
           `;
-          if (row.variantId) {
-            await moveVariantStock(tx, ctx.businessId, row.variantId, row.qty);
-          }
 
           await tx.stockMove.create({
             data: {

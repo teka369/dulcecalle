@@ -38,3 +38,10 @@ export function assertFashionConfig(cfg: Record<string, unknown>): void {
     }
   }
 }
+
+/** modesConfig.fashion.lowStockThreshold, or the default 2 when absent or malformed. */
+export function fashionLowStockThreshold(modesConfig: unknown): number {
+  const f = (modesConfig as { fashion?: { lowStockThreshold?: unknown } } | null)?.fashion;
+  const t = f?.lowStockThreshold;
+  return typeof t === "number" && Number.isInteger(t) && t >= 0 && t <= 999 ? t : DEFAULT_LOW_STOCK_THRESHOLD;
+}
