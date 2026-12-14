@@ -1103,6 +1103,8 @@ model Layaway {
   saleId              String?       @unique @map("sale_id") @db.Uuid
   deliverRequestId    String?       @map("deliver_request_id") @db.Uuid
   cancelRequestId     String?       @map("cancel_request_id") @db.Uuid
+  /// BUG-60-2: payloadHash of the whole cancel body (refundAmount, refundMethod, retainReason).
+  cancelPayloadHash   String?       @map("cancel_payload_hash")
   retainedAmount      BigInt?       @map("retained_amount")
   retainReason        String?       @map("retain_reason")
   readyAt             DateTime?     @map("ready_at") @db.Timestamptz(3)

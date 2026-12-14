@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getPwaApi } from "@/data/pwa/api";
 import type { RemoteLayaway } from "@/data/http/mappers";
+import { DayGroupHead } from "@/components/ui/DayLegend";
+import { useBusinessToday } from "@/components/shell/use-business-today";
 import { HeroBlock } from "@/components/ui/HeroBlock";
 import { HeroSearch } from "@/components/ui/HeroSearch";
 import { Sheet } from "@/components/ui/Sheet";
@@ -36,6 +38,19 @@ export function LayawaysPanel() {
   }, [online, load]);
 
   const shown = useMemo(() => (rows ?? []).filter((l) => matchesFilter(l, filter) && matchesQuery(l, query)), [rows, filter, query]);
+  const { today } = useBusinessToday();
+  // B6: grouped by the creation day (the layaway's color day), in list order.
+  const groups = useMemo(() => {
+    const out: { key: string; rows: RemoteLayaway[] }[] = [];
+    for (const l of shown) {
+      const key = l.createdBusinessDate;
+      const last = out[out.length - 1];
+      const g = last && last.key === key ? last : out.find((x) => x.key === key);
+      if (g) g.rows.push(l);
+      else out.push({ key, rows: [l] });
+    }
+    return out;
+  }, [shown]);
   const active = useMemo(() => (rows ?? []).filter((l) => isOpen(l)), [rows]);
   const owed = active.reduce((s, l) => s + l.balance, 0);
   const selected = openId ? (rows ?? []).find((l) => l.id === openId) ?? null : null;
@@ -93,9 +108,16 @@ export function LayawaysPanel() {
               ) : rows && shown.length === 0 ? (
                 <p className="py-4 text-sm text-ink-muted">{query.trim() ? `Nada con «${query.trim()}».` : "No hay apartados con este filtro."}</p>
               ) : (
-                <div className="grid gap-2 md:grid-cols-2 lg:grid-cols-3" aria-label="Lista de apartados">
-                  {shown.map((l) => (
-                    <LayawayCard key={l.id} layaway={l} onOpen={() => setOpenId(l.id)} />
+                <div className="flex flex-col gap-3" aria-label="Lista de apartados">
+                  {groups.map((g, gi) => (
+                    <section key={g.key} className="flex flex-col gap-2">
+                      <DayGroupHead businessDate={g.key} today={today} legend={gi === 0} />
+                      <div className="grid gap-2 md:grid-cols-2 lg:grid-cols-3">
+                        {g.rows.map((l) => (
+                          <LayawayCard key={l.id} layaway={l} onOpen={() => setOpenId(l.id)} />
+                        ))}
+                      </div>
+                    </section>
                   ))}
                 </div>
               )}

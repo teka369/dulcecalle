@@ -596,9 +596,21 @@ export class LayawaysService {
     const refund = asCop(dto.refundAmount);
     const method = refund > 0n ? dto.refundMethod ?? null : dto.refundMethod ?? null;
     const reason = clean(dto.retainReason);
+    // BUG-60-2: every body field is part of the idempotency hash (requestId is the key itself).
+    const cancelHash = payloadHash({
+      kind: "layaway.cancel",
+      refundAmount: refund.toString(),
+      refundMethod: dto.refundMethod ?? null,
+      retainReason: reason ?? null,
+    });
     const replayed = (l: LayawayFull) => {
       if (l.status !== "cancelado") return null;
       if (l.cancelRequestId !== requestId) throw new AppError(ERROR_CODES.LAYAWAY_NOT_OPEN, MESSAGES.layawayCancelled);
+      if (l.cancelPayloadHash) {
+        assertSamePayload(l.cancelPayloadHash, cancelHash);
+        return layawayJson(l);
+      }
+      // Legacy cancels (before cancel_payload_hash): compare what was stored.
       const row = l.payments.find((p) => p.kind === "refund");
       if (!row || row.amount !== refund || (refund > 0n && row.method !== method)) {
         throw new AppError(ERROR_CODES.IDEMPOTENCY_MISMATCH, IDEMPOTENCY_MISMATCH_MESSAGE);
@@ -649,6 +661,7 @@ export class LayawaysService {
           status: "cancelado",
           canceledAt: now,
           cancelRequestId: requestId,
+          cancelPayloadHash: cancelHash,
           retainedAmount: retained,
           retainReason: retained > 0n ? reason : null,
           updatedAt: now,

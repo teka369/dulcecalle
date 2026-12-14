@@ -9,7 +9,6 @@ import { HeroAmount } from "@/components/ui/HeroAmount";
 import { HeroPill } from "@/components/ui/HeroPill";
 import { HeroSegmented } from "@/components/ui/HeroSegmented";
 import { Sheet } from "@/components/ui/Sheet";
-import { SectionHead } from "@/components/ui/SectionHead";
 import { RowGroup } from "@/components/ui/RowGroup";
 import { Row } from "@/components/ui/Row";
 import { StateBlock } from "@/components/ui/StateBlock";
@@ -22,8 +21,11 @@ import { listSalesForScreen, type LocalSaleRow } from "@/data/pwa/offline-sales"
 import { LIST_STALE_TEXT } from "@/data/pwa/list-status";
 import { ventasErrorMessage, ventasHero } from "@/components/sale/sales-list";
 import { summarizeSales } from "@/components/sale/checkout";
+import { dayGroupLabel } from "@/domain/day-color/day-color";
 import { saleReference } from "@/domain/sale-number";
-import { bogotaKey, dayHeading, groupByDay, saleCustomerLabel, saleDateLabel, saleMethodLabel, ventasSheetState } from "@/components/sale/sales-list";
+import { DayGroupHead } from "@/components/ui/DayLegend";
+import { useBusinessToday } from "@/components/shell/use-business-today";
+import { groupByDay, saleCustomerLabel, saleDateLabel, saleMethodLabel, ventasSheetState } from "@/components/sale/sales-list";
 
 const kindLabel: Record<string, string> = {
   paid: "Pagada",
@@ -84,7 +86,8 @@ export default function VentasPage() {
     return map;
   }, [customers]);
 
-  const [todayKey] = useState(() => bogotaKey(Date.now()));
+  // B6: «Hoy» follows the business time zone, not the device.
+  const { today: todayKey } = useBusinessToday();
 
   const filtered = useMemo(
     () => (filter === "all" ? sales : sales.filter((s) => s.paymentKind === filter)),
@@ -182,9 +185,9 @@ export default function VentasPage() {
             }
           />
         ) : (
-          groups.map((g) => (
-            <section key={g.key} className="flex flex-col gap-2" aria-label={dayHeading(g.key, todayKey)}>
-              <SectionHead title={dayHeading(g.key, todayKey)} />
+          groups.map((g, gi) => (
+            <section key={g.key} className="flex flex-col gap-2" aria-label={g.key === todayKey ? `Hoy · ${dayGroupLabel(g.key)}` : /^\d{4}-\d{2}-\d{2}$/.test(g.key) ? dayGroupLabel(g.key) : g.key || "Sin fecha"}>
+              <DayGroupHead businessDate={g.key} today={todayKey} legend={gi === 0} />
               <RowGroup>
                 {g.rows.map((s) => {
                   const name = s.customerId ? customerName.get(s.customerId) : null;
@@ -198,6 +201,7 @@ export default function VentasPage() {
                   return (
                     <Row
                       key={s.id}
+                      dayDate={/^\d{4}-\d{2}-\d{2}$/.test(g.key) ? g.key : undefined}
                       href={`/ventas/${s.id}`}
                       title={title}
                       meta={

@@ -123,7 +123,7 @@ test.describe("390px", () => {
     const cards = page.getByTestId("layaway-card");
     await expect(cards).toHaveCount(2, { timeout: 15_000 });
     await expect(cards.first()).toHaveAttribute("data-day-color", "4");
-    await expect(cards.first().getByTestId("day-chip")).toHaveText("Lu 14");
+    await expect(cards.first().getByTestId("day-chip")).toHaveText("Lu");
     await expect(cards.first()).toContainText("Pendiente de pago");
     await expect(cards.nth(1)).toContainText("Pagado pendiente de entrega");
     await page.getByRole("button", { name: "Pagado pendiente de entrega", exact: true }).click();

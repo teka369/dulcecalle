@@ -2,14 +2,16 @@
 
 import type { RemoteLayaway } from "@/data/http/mappers";
 import { Badge } from "@/components/ui/Badge";
-import { DERIVED_LABEL, dayChipLabel, derivedState, progressPct } from "@/domain/layaway";
+import { DayChip, DayStripe } from "@/components/ui/DayMark";
+import { dayGroupLabel } from "@/domain/day-color/day-color";
+import { DERIVED_LABEL, derivedState, progressPct } from "@/domain/layaway";
 import { formatCop } from "@/domain/money";
 
 const TONE = { pendiente_pago: "warning", pagado_pendiente_entrega: "info", entregado: "ok", cancelado: "danger" } as const;
 
 /**
- * B5 §7 — LayawayCard: day stripe + day chip «Lu 14» (the B6 palette colors it by
- * data-day-color; neutral until then), number, customer, items, progress, saldo.
+ * B5 §7 / B6 — LayawayCard: day stripe + day chip «Lu» in the color of the day it was
+ * CREATED (createdBusinessDate, never rewritten), number, customer, items, progress, saldo.
  */
 export function LayawayCard({ layaway, onOpen }: { layaway: RemoteLayaway; onOpen: () => void }) {
   const state = derivedState(layaway);
@@ -24,13 +26,12 @@ export function LayawayCard({ layaway, onOpen }: { layaway: RemoteLayaway; onOpe
       className="relative flex w-full flex-col gap-1.5 overflow-hidden rounded-[var(--r-md)] border border-border bg-surface py-3 pl-5 pr-3 text-left"
       aria-label={`${layaway.number ?? "Apartado"} de ${layaway.customerName}, ${DERIVED_LABEL[state]}`}
     >
-      <span aria-hidden className="day-stripe absolute inset-y-0 left-0 w-1 bg-border" data-day-color={layaway.colorIndex} />
+      <DayStripe businessDate={layaway.createdBusinessDate} />
       <span className="flex items-center justify-between gap-2">
         <span className="flex items-center gap-2">
-          <span className="rounded-full border border-border px-2 py-0.5 text-xs font-semibold" data-testid="day-chip">
-            {dayChipLabel(layaway.createdBusinessDate)}
-          </span>
+          <DayChip businessDate={layaway.createdBusinessDate} />
           <span className="text-xs tabular-nums text-ink-muted">{layaway.number}</span>
+          <span className="text-xs text-ink-muted">Creado {dayGroupLabel(layaway.createdBusinessDate)}</span>
         </span>
         <Badge tone={TONE[state]}>{DERIVED_LABEL[state]}</Badge>
       </span>

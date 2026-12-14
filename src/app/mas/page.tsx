@@ -15,6 +15,7 @@ import { SectionHead } from "@/components/ui/SectionHead";
 import { RowGroup } from "@/components/ui/RowGroup";
 import { Row } from "@/components/ui/Row";
 import { Badge } from "@/components/ui/Badge";
+import { DayLegendSheet } from "@/components/ui/DayLegend";
 import { GlyphIcon, type Glyph } from "@/components/ui/icons";
 import { useIsBusinessOwner } from "@/components/account/BusinessProfileForm";
 import { useBusinessMode } from "@/components/brand/use-business-mode";
@@ -34,6 +35,7 @@ export default function MasPage() {
   // Read after mount (session lives in localStorage); no fetch — null until Inicio has loaded it.
   const [businessLabel, setBusinessLabel] = useState<string | null>(null);
   const [platformAdmin, setPlatformAdmin] = useState(false);
+  const [legendOpen, setLegendOpen] = useState(false);
   useEffect(() => setBusinessLabel(getCachedBusinessLabel()), []);
   const isOwner = useIsBusinessOwner();
   const mode = useBusinessMode();
@@ -97,6 +99,7 @@ export default function MasPage() {
           <RowGroup label="Ajustes">
             {isOwner ? <Row href="/mas/negocio" leading={<Lead icon="package" />} title="Mi negocio" /> : null}
             <Row href="/mas/apariencia" leading={<Lead icon="check" />} title="Apariencia" />
+            <Row onPress={() => setLegendOpen(true)} leading={<Lead icon="clock" />} title="Colores del día" />
             <Row href="/mas/datos" leading={<Lead icon="package" />} title="Datos" />
             {rows.portal ? <Row href="/mas/portal" leading={<Lead icon="users" />} title="Portal de clientes" /> : null}
             <Row href="/login" leading={<Lead icon="users" />} title="Cuenta" />
@@ -106,6 +109,7 @@ export default function MasPage() {
           </RowGroup>
         </section>
       </Sheet>
+      {legendOpen ? <DayLegendSheet onClose={() => setLegendOpen(false)} /> : null}
     </div>
   );
 }

@@ -6,12 +6,12 @@ import type { RemoteLayaway } from "@/data/http/mappers";
 import { AmountField } from "@/components/ui/AmountField";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { DayChip } from "@/components/ui/DayMark";
 import { Input } from "@/components/ui/Input";
 import {
   DERIVED_LABEL,
   cancelSummary,
   checkPayment,
-  dayChipLabel,
   deliverBlock,
   derivedState,
   isOpen,
@@ -118,7 +118,7 @@ export function LayawayDetail({
       {!online ? <OfflineLayawayNotice /> : null}
       <header className="flex flex-col gap-1">
         <span className="flex items-center gap-2">
-          <span className="rounded-full border border-border px-2 py-0.5 text-xs font-semibold">{dayChipLabel(l.createdBusinessDate)}</span>
+          <DayChip businessDate={l.createdBusinessDate} />
           <span className="text-sm tabular-nums text-ink-muted">{l.number}</span>
           <Badge tone={state === "pendiente_pago" ? "warning" : state === "cancelado" ? "danger" : state === "entregado" ? "ok" : "info"}>{DERIVED_LABEL[state]}</Badge>
         </span>
