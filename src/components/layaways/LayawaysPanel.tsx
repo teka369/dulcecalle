@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getPwaApi } from "@/data/pwa/api";
 import type { RemoteLayaway } from "@/data/http/mappers";
+import { DayLegendButton } from "@/components/ui/DayLegend";
 import { HeroBlock } from "@/components/ui/HeroBlock";
 import { HeroSearch } from "@/components/ui/HeroSearch";
 import { Sheet } from "@/components/ui/Sheet";
@@ -61,6 +62,10 @@ export function LayawaysPanel() {
           ) : (
             <>
               {!online ? <OfflineLayawayNotice /> : null}
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-xs font-semibold uppercase tracking-wide text-ink-muted">Lista de apartados</h2>
+                <DayLegendButton />
+              </div>
               <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="group" aria-label="Filtros">
                 {FILTERS.map((f) => (
                   <button

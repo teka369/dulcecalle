@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { OfflineLink } from "@/components/shell/OfflineLink";
 import { Chevron } from "./icons";
+import { DayStripe } from "./DayMark";
 
 export type RowProps = {
   href?: string;
@@ -9,10 +10,14 @@ export type RowProps = {
   meta?: ReactNode;
   trailing?: ReactNode;
   chevron?: boolean;
+  /** B6 — business date: draws the 4 px day stripe on the left edge. */
+  dayDate?: string;
+  /** Row that acts on press (no navigation), e.g. opens a sheet. */
+  onPress?: () => void;
 };
 
 /** List row (min 56px). Whole row is one link when href is set. */
-export function Row({ href, leading, title, meta, trailing, chevron = href != null }: RowProps) {
+export function Row({ href, leading, title, meta, trailing, onPress, dayDate, chevron = href != null || onPress != null }: RowProps) {
   const body = (
     <>
       {leading ? <span className="shrink-0">{leading}</span> : null}
@@ -26,8 +31,13 @@ export function Row({ href, leading, title, meta, trailing, chevron = href != nu
   );
   const cls = "flex min-h-14 items-center gap-3 px-3 py-2.5";
   return (
-    <li>
-      {href ? (
+    <li className={dayDate ? "relative" : undefined}>
+      {dayDate ? <DayStripe businessDate={dayDate} /> : null}
+      {onPress ? (
+        <button type="button" onClick={onPress} className={cls + " w-full text-left"}>
+          {body}
+        </button>
+      ) : href ? (
         <OfflineLink href={href} className={cls}>
           {body}
         </OfflineLink>

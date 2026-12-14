@@ -2,6 +2,15 @@
 
 /* Shared light semantics + space / radii / shadow (Spec §2.5) */
 :root {
+  /* B6 — daily colors (DC-DISENO §8.1): same hex in light and dark, ≥ 3:1 on every app background.
+     Index 0 = jueves … 6 = miércoles; mirrors DAY_PALETTE in domain/day-color. */
+  --day-0: #b4572a;
+  --day-1: #3f73c8;
+  --day-2: #3d8b4f;
+  --day-3: #c2467c;
+  --day-4: #9e7d1f;
+  --day-5: #1e8e8e;
+  --day-6: #7a5bc4;
   --ok: #166534;
   --ok-soft: #d8f3e7;
   --warning: #92400e;
