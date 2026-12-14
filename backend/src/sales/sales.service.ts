@@ -1,4 +1,5 @@
 import { assertSamePayload, IDEMPOTENCY_MISMATCH_MESSAGE, payloadHash } from "../shared/payload-hash";
+import { layawaySaleMethodNet, splitRefundByMethodNet } from "../shared/layaway-refund-split";
 import { Injectable } from "@nestjs/common";
 import { randomUUID } from "crypto";
 import { Prisma } from "@prisma/client";
@@ -821,9 +822,16 @@ export class SalesService {
         const needsReview = offlineDefault && toCredit > 0n;
 
         let method: PayMethod | null = null;
+        let refundParts: Array<{ method: PayMethod; amount: bigint }> = [];
         if (refundAmount > 0n) {
           // B3: a transfer sale is refunded as a transfer (never out of the cash drawer).
           method = asPayMethod(sale.method);
+          // B5 (BUG-60-1): a sale delivered from a mixed apartado is refunded by the
+          // methods that brought the money, never more than each one's remaining net
+          // (same rule as voiding it), one cash move per method.
+          const net = await layawaySaleMethodNet(tx, ctx.businessId, saleId);
+          refundParts = net ? splitRefundByMethodNet(refundAmount, net, method) : [{ method, amount: refundAmount }];
+          method = refundParts[0]!.method;
         }
 
         const returnId = randomUUID();
@@ -928,13 +936,13 @@ export class SalesService {
             where: { businessId: ctx.businessId, closedAt: null },
           });
           const link = linkForNewMove(opens, occurredOn);
-          await tx.cashMove.create({
+          for (const part of refundParts) await tx.cashMove.create({
             data: {
               id: randomUUID(),
               businessId: ctx.businessId,
-              amount: refundAmount,
+              amount: part.amount,
               direction: "out",
-              method,
+              method: part.method,
               kind: "devolucion",
               sessionId: link.sessionId,
               pendingForSessionId: link.pendingForSessionId,

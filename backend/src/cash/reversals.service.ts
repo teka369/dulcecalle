@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { layawaySaleMethodNet, splitRefundByMethodNet } from "../shared/layaway-refund-split";
 import { createHash, randomUUID } from "crypto";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
@@ -772,44 +773,15 @@ export class ReversalsService {
     }
     const method: Method | null = isPayMethod(sale.method) ? sale.method : null;
     let cash = plan.cashOut > 0n ? { amount: plan.cashOut, method: method ?? "Efectivo" } : null;
-    // B5 (Jefecito Q1) — a delivered apartado's sale: each method gets back exactly
-    // the net it brought in (abonos − refunds by method). If earlier returns already
-    // refunded part (with the sale's method), only what is left goes out, taken from
-    // the sale's method first and then the others, never more than each method's net.
+    // B5 (Jefecito Q1, BUG-60-1) — a delivered apartado's sale: each method gets back
+    // exactly the net it still holds (abonos − refunds by method − what earlier returns
+    // already refunded per method, read from their cash moves). Never more than a
+    // method's net; if the nets exceed what is left, the sale's method goes first.
     let cashParts: Array<{ amount: bigint; method: Method }> | undefined;
-    const layaway = cash
-      ? await tx.layaway.findFirst({ where: { businessId: ctx.businessId, saleId }, select: { id: true } })
-      : null;
-    if (cash && layaway) {
-      const pays = await tx.layawayPayment.findMany({ where: { businessId: ctx.businessId, layawayId: layaway.id } });
-      const order: Method[] = ["Efectivo", "Nequi", "Transferencia"];
-      const net = new Map<Method, bigint>();
-      for (const p of pays) {
-        if (!p.method || !isPayMethod(p.method)) continue;
-        const m = asPayMethod(p.method);
-        net.set(m, (net.get(m) ?? 0n) + (p.kind === "refund" ? -p.amount : p.amount));
-      }
-      for (const r of sale.returns) {
-        if (r.refundAmount <= 0n || !r.method || !isPayMethod(r.method)) continue;
-        const m = asPayMethod(r.method);
-        net.set(m, (net.get(m) ?? 0n) - r.refundAmount);
-      }
-      const total = order.reduce((a, m) => a + ((net.get(m) ?? 0n) > 0n ? net.get(m)! : 0n), 0n);
-      if (total === plan.cashOut) {
-        cashParts = order.filter((m) => (net.get(m) ?? 0n) > 0n).map((m) => ({ method: m, amount: net.get(m)! }));
-      } else if (total > plan.cashOut) {
-        let left = plan.cashOut;
-        cashParts = [];
-        const pref = [cash.method, ...order.filter((m) => m !== cash!.method)];
-        for (const m of pref) {
-          const avail = net.get(m) ?? 0n;
-          if (left <= 0n || avail <= 0n) continue;
-          const take = avail < left ? avail : left;
-          cashParts.push({ method: m, amount: take });
-          left -= take;
-        }
-      }
-      if (cashParts && cashParts.length > 0) cash = { amount: plan.cashOut, method: cashParts[0]!.method };
+    const net = cash ? await layawaySaleMethodNet(tx, ctx.businessId, saleId) : null;
+    if (cash && net) {
+      cashParts = splitRefundByMethodNet(plan.cashOut, net, cash.method);
+      if (cashParts.length > 0) cash = { amount: plan.cashOut, method: cashParts[0]!.method };
     }
     const day = await this.dayAndCaja(tx, ctx, {
       originalOccurredOn: sale.occurredOn,

@@ -297,6 +297,49 @@ describe("B5 apartados", () => {
     expect((await get(b, `/v1/products/${productId}`)).body.reserved).toBe(0);
   });
 
+  it("BUG-60-2: the cancel idempotency hash covers every body field (refundAmount, refundMethod, retainReason) → 422 on mismatch", async () => {
+    const b = await newBiz("fashion");
+    const { productId, s, m } = await shirt(b);
+    const a = (await post(b, "/v1/layaways", layawayBody(productId, s, 1, 20_000))).body;
+    const urlA = `/v1/layaways/${a.id}/cancel`;
+    const key = randomUUID();
+    const body = { refundAmount: 5_000, refundMethod: "Efectivo", retainReason: "Acordado con la clienta" };
+    expect((await post(b, urlA, body, key)).status).toBe(201);
+    const stored = await prisma.layaway.findUniqueOrThrow({ where: { id: a.id } });
+    expect(stored.cancelPayloadHash).toMatch(/^[0-9a-f]{64}$/);
+    // Same body (reason only re-trimmed) → replay, no second refund.
+    const again = await post(b, urlA, { ...body, retainReason: "  Acordado con la clienta " }, key);
+    expect(again.status).toBe(201);
+    expect(again.body).toMatchObject({ status: "cancelado", refunded: 5_000, retained: 15_000 });
+    expectErr(await post(b, urlA, { ...body, retainReason: "Otro motivo" }, key), 422, "IDEMPOTENCY_MISMATCH");
+    expectErr(await post(b, urlA, { refundAmount: 5_000, refundMethod: "Efectivo" }, key), 422, "IDEMPOTENCY_MISMATCH");
+    expectErr(await post(b, urlA, { ...body, refundMethod: "Nequi" }, key), 422, "IDEMPOTENCY_MISMATCH");
+    expectErr(await post(b, urlA, { ...body, refundAmount: 4_000 }, key), 422, "IDEMPOTENCY_MISMATCH");
+
+    // Refund 0: the method is not stored on the refund row, but it is still part of the hash.
+    const z = (await post(b, "/v1/layaways", layawayBody(productId, m, 1, 10_000))).body;
+    const urlZ = `/v1/layaways/${z.id}/cancel`;
+    const keyZ = randomUUID();
+    const bodyZ = { refundAmount: 0, retainReason: "No volvió" };
+    expect((await post(b, urlZ, bodyZ, keyZ)).status).toBe(201);
+    expect((await post(b, urlZ, bodyZ, keyZ)).body).toMatchObject({ refunded: 0, retained: 10_000 });
+    expectErr(await post(b, urlZ, { ...bodyZ, refundMethod: "Nequi" }, keyZ), 422, "IDEMPOTENCY_MISMATCH");
+
+    // Full refund: no reason is stored (nothing retained), but a different reason on replay is still a mismatch.
+    const f = (await post(b, "/v1/layaways", layawayBody(productId, s, 1, 15_000, "Nequi"))).body;
+    const urlF = `/v1/layaways/${f.id}/cancel`;
+    const keyF = randomUUID();
+    expect((await post(b, urlF, { refundAmount: 15_000, refundMethod: "Nequi" }, keyF)).status).toBe(201);
+    expectErr(await post(b, urlF, { refundAmount: 15_000, refundMethod: "Nequi", retainReason: "x y z" }, keyF), 422, "IDEMPOTENCY_MISMATCH");
+
+    // Legacy cancel (no stored hash): falls back to the stored refund amount/method.
+    await prisma.layaway.update({ where: { id: a.id }, data: { cancelPayloadHash: null } });
+    expect((await post(b, urlA, body, key)).status).toBe(201);
+    expectErr(await post(b, urlA, { ...body, refundAmount: 4_000 }, key), 422, "IDEMPOTENCY_MISMATCH");
+    expect(await prisma.layawayPayment.count({ where: { layawayId: a.id, kind: "refund" } })).toBe(1);
+    expect(await prisma.cashMove.count({ where: { refId: a.id, kind: "apartado_reembolso" } })).toBe(1);
+  });
+
   it("metrics: abonos are DINERO RECIBIDO by method; VENTAS/GANANCIA/stock only at Entregar; caja by method; never fiado", async () => {
     const b = await newBiz("fashion");
     const { productId, s, m } = await shirt(b);
@@ -518,6 +561,47 @@ describe("B5 apartados", () => {
     expect(v2.status).toBe(201);
     const out2 = await prisma.cashMove.findMany({ where: { businessId: b.biz, kind: "reverso", refId: v2.body.id } });
     expect(out2.map((x) => [x.method, Number(x.amount)])).toEqual([["Nequi", 100_000]]);
+  });
+
+  it("BUG-60-1: a partial return on a mixed apartado sale is refunded by the original methods (never above each net); the void then leaves every method at 0", async () => {
+    const b = await newBiz("fashion");
+    const { productId, s } = await shirt(b);
+    const body = { customerName: "Laura Gómez", lines: [{ productId, variantId: s, qty: 2, unitPrice: 50_000 }], deposit: { amount: 30_000, method: "Efectivo" } };
+    const l = (await post(b, "/v1/layaways", body)).body;
+    await post(b, `/v1/layaways/${l.id}/payments`, { amount: 45_000, method: "Nequi" });
+    await post(b, `/v1/layaways/${l.id}/payments`, { amount: 25_000, method: "Transferencia" });
+    const d = (await post(b, `/v1/layaways/${l.id}/deliver`, {})).body;
+    const sale = (await get(b, `/v1/sales/${d.sale.id}`)).body;
+    expect(sale.method).toBe("Nequi");
+    const ret = await post(b, `/v1/sales/${d.sale.id}/returns`, { lines: [{ saleLineId: sale.lines[0].id, qty: 1 }] });
+    expect(ret.status).toBe(201);
+    const rmoves = await prisma.cashMove.findMany({ where: { businessId: b.biz, kind: "devolucion" } });
+    // Nequi (the sale's method) first, never more than the 45.000 it brought; the rest from Efectivo.
+    expect(rmoves.map((x) => [x.direction, x.method, Number(x.amount)]).sort()).toEqual([
+      ["out", "Efectivo", 5_000],
+      ["out", "Nequi", 45_000],
+    ]);
+    const dry = await post(b, `/v1/sales/${d.sale.id}/void?dryRun=true`, { reasonCode: "duplicado" });
+    expect(dry.body.effects.cashMoves.map((c: { method: string; amount: number }) => [c.method, c.amount])).toEqual([["Efectivo", 25_000], ["Transferencia", 25_000]]);
+    const v = await post(b, `/v1/sales/${d.sale.id}/void`, { reasonCode: "duplicado" });
+    expect(v.status).toBe(201);
+    const vmoves = await prisma.cashMove.findMany({ where: { businessId: b.biz, kind: "reverso", refId: v.body.id } });
+    expect(vmoves.map((x) => [x.direction, x.method, Number(x.amount)]).sort()).toEqual([
+      ["out", "Efectivo", 25_000],
+      ["out", "Transferencia", 25_000],
+    ]);
+    // Every method nets 0 over the whole cycle (abonos − return − void).
+    const all = await prisma.cashMove.findMany({ where: { businessId: b.biz, kind: { in: ["apartado", "devolucion", "reverso"] } } });
+    const net = new Map<string, number>();
+    for (const x of all) net.set(x.method, (net.get(x.method) ?? 0) + (x.direction === "in" ? 1 : -1) * Number(x.amount));
+    expect(Object.fromEntries(net)).toEqual({ Efectivo: 0, Nequi: 0, Transferencia: 0 });
+    const st = await stats(b);
+    // Ventas/anulado/devoluciones stay separate; recibido by method minus what the return
+    // refunded by that method is 0 for every method (before the fix: Nequi -5.000, Transferencia +5.000).
+    expect(st).toMatchObject({ ventas: 50_000, anulado: 50_000, devoluciones: 50_000, recibido: 50_000, recibidoApartados: 100_000 });
+    expect([st.recibidoEfectivo - 5_000, st.recibidoNequi - 45_000, st.recibidoTransferencia - 0]).toEqual([0, 0, 0]);
+    const caja = (await get(b, "/v1/cash/today")).body;
+    expect(caja.expected).toMatchObject({ efectivo: 10_000, nequi: 0 });
   });
 
   it("business wipe removes apartados too", async () => {
