@@ -297,6 +297,49 @@ describe("B5 apartados", () => {
     expect((await get(b, `/v1/products/${productId}`)).body.reserved).toBe(0);
   });
 
+  it("BUG-60-2: the cancel idempotency hash covers every body field (refundAmount, refundMethod, retainReason) → 422 on mismatch", async () => {
+    const b = await newBiz("fashion");
+    const { productId, s, m } = await shirt(b);
+    const a = (await post(b, "/v1/layaways", layawayBody(productId, s, 1, 20_000))).body;
+    const urlA = `/v1/layaways/${a.id}/cancel`;
+    const key = randomUUID();
+    const body = { refundAmount: 5_000, refundMethod: "Efectivo", retainReason: "Acordado con la clienta" };
+    expect((await post(b, urlA, body, key)).status).toBe(201);
+    const stored = await prisma.layaway.findUniqueOrThrow({ where: { id: a.id } });
+    expect(stored.cancelPayloadHash).toMatch(/^[0-9a-f]{64}$/);
+    // Same body (reason only re-trimmed) → replay, no second refund.
+    const again = await post(b, urlA, { ...body, retainReason: "  Acordado con la clienta " }, key);
+    expect(again.status).toBe(201);
+    expect(again.body).toMatchObject({ status: "cancelado", refunded: 5_000, retained: 15_000 });
+    expectErr(await post(b, urlA, { ...body, retainReason: "Otro motivo" }, key), 422, "IDEMPOTENCY_MISMATCH");
+    expectErr(await post(b, urlA, { refundAmount: 5_000, refundMethod: "Efectivo" }, key), 422, "IDEMPOTENCY_MISMATCH");
+    expectErr(await post(b, urlA, { ...body, refundMethod: "Nequi" }, key), 422, "IDEMPOTENCY_MISMATCH");
+    expectErr(await post(b, urlA, { ...body, refundAmount: 4_000 }, key), 422, "IDEMPOTENCY_MISMATCH");
+
+    // Refund 0: the method is not stored on the refund row, but it is still part of the hash.
+    const z = (await post(b, "/v1/layaways", layawayBody(productId, m, 1, 10_000))).body;
+    const urlZ = `/v1/layaways/${z.id}/cancel`;
+    const keyZ = randomUUID();
+    const bodyZ = { refundAmount: 0, retainReason: "No volvió" };
+    expect((await post(b, urlZ, bodyZ, keyZ)).status).toBe(201);
+    expect((await post(b, urlZ, bodyZ, keyZ)).body).toMatchObject({ refunded: 0, retained: 10_000 });
+    expectErr(await post(b, urlZ, { ...bodyZ, refundMethod: "Nequi" }, keyZ), 422, "IDEMPOTENCY_MISMATCH");
+
+    // Full refund: no reason is stored (nothing retained), but a different reason on replay is still a mismatch.
+    const f = (await post(b, "/v1/layaways", layawayBody(productId, s, 1, 15_000, "Nequi"))).body;
+    const urlF = `/v1/layaways/${f.id}/cancel`;
+    const keyF = randomUUID();
+    expect((await post(b, urlF, { refundAmount: 15_000, refundMethod: "Nequi" }, keyF)).status).toBe(201);
+    expectErr(await post(b, urlF, { refundAmount: 15_000, refundMethod: "Nequi", retainReason: "x y z" }, keyF), 422, "IDEMPOTENCY_MISMATCH");
+
+    // Legacy cancel (no stored hash): falls back to the stored refund amount/method.
+    await prisma.layaway.update({ where: { id: a.id }, data: { cancelPayloadHash: null } });
+    expect((await post(b, urlA, body, key)).status).toBe(201);
+    expectErr(await post(b, urlA, { ...body, refundAmount: 4_000 }, key), 422, "IDEMPOTENCY_MISMATCH");
+    expect(await prisma.layawayPayment.count({ where: { layawayId: a.id, kind: "refund" } })).toBe(1);
+    expect(await prisma.cashMove.count({ where: { refId: a.id, kind: "apartado_reembolso" } })).toBe(1);
+  });
+
   it("metrics: abonos are DINERO RECIBIDO by method; VENTAS/GANANCIA/stock only at Entregar; caja by method; never fiado", async () => {
     const b = await newBiz("fashion");
     const { productId, s, m } = await shirt(b);

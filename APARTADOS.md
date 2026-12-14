@@ -69,7 +69,7 @@ No hay cola offline para crear, abonar, entregar ni cancelar. Sin conexión la a
 
 ## Idempotencia
 
-- Crear, abonar, entregar y cancelar llevan `Idempotency-Key`. La misma llave con los mismos datos devuelve el mismo resultado; con otros datos → 422 `IDEMPOTENCY_MISMATCH`.
+- Crear, abonar, entregar y cancelar llevan `Idempotency-Key`. La misma llave con los mismos datos devuelve el mismo resultado; con otros datos → 422 `IDEMPOTENCY_MISMATCH`. En cancelar, "los mismos datos" son todos los campos del cuerpo: monto del reembolso, método y motivo de retención (aunque el motivo o el método no se guarden porque no aplican).
 - Entregar: la misma llave devuelve la misma venta (también en paralelo); otra llave después de entregado → 409 `LAYAWAY_NOT_OPEN`. Varias entregas simultáneas crean **una** sola venta.
 
 ## API
