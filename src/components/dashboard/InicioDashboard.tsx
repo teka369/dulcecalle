@@ -242,7 +242,7 @@ export function InicioDashboard({
             <p className="text-xs font-semibold uppercase tracking-wide text-on-hero-muted">Hoy</p>
             <p className="text-sm text-on-hero-muted">{ventas}</p>
           </div>
-          <Link href={mode === "ledger" ? "/mas/estadisticas" : "/ventas"} className="mt-2 block">
+          <Link href="/ventas" className="mt-2 block">
             <p className="break-all text-5xl font-semibold leading-none tracking-tight tabular-nums max-[359px]:text-4xl">
               {formatCop(snap.todaySalesTotal)}
             </p>

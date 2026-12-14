@@ -56,7 +56,7 @@ export function LedgerStats() {
   return (
     <div className="flex flex-col pb-24">
       <HeroBlock size="compact" title="Estadísticas" subtitle="Libreta de ingresos">
-        <HeroSegmented label="Período" options={INCOME_PERIODS.map((x) => ({ value: x.id, label: x.label }))} value={period} onChange={setPeriod} />
+        <HeroSegmented label="Período" options={INCOME_PERIODS} value={period} onChange={setPeriod} />
       </HeroBlock>
       <Sheet>
         <div className="flex flex-col gap-3" data-testid="ledger-stats">

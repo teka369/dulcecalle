@@ -171,19 +171,18 @@ export function HBars({ rows }: { rows: Array<{ label: string; value: number }> 
 /** Donut (chart 4) with the percentage written next to each segment's name. */
 export function Donut({ rows }: { rows: Array<{ label: string; value: number }> }) {
   const total = rows.reduce((s, r) => s + Math.max(0, r.value), 0) || 1;
-  let acc = 0;
   const C = 2 * Math.PI * 15.915;
+  const parts = rows.map((r) => (Math.max(0, r.value) / total) * C);
+  const offsets = parts.map((_, i) => parts.slice(0, i).reduce((s, x) => s + x, 0));
   return (
     <div className="flex items-center gap-4">
       <svg viewBox="0 0 42 42" className="size-28 shrink-0 -rotate-90">
         <circle cx="21" cy="21" r="15.915" fill="none" stroke="var(--surface-2)" strokeWidth="7" />
         {rows.map((r, i) => {
-          const part = (Math.max(0, r.value) / total) * C;
-          const el = (
-            <circle key={r.label} cx="21" cy="21" r="15.915" fill="none" stroke={RAMP[i === 2 ? 4 : i]} strokeWidth="7" strokeDasharray={part + " " + (C - part)} strokeDashoffset={-acc} />
+          const part = parts[i];
+          return (
+            <circle key={r.label} cx="21" cy="21" r="15.915" fill="none" stroke={RAMP[i === 2 ? 4 : i]} strokeWidth="7" strokeDasharray={part + " " + (C - part)} strokeDashoffset={-offsets[i]} />
           );
-          acc += part;
-          return el;
         })}
       </svg>
       <ul className="flex flex-col gap-1 text-[12px] text-ink">
