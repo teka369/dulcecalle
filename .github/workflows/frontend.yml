@@ -1,0 +1,65 @@
+name: frontend
+
+# Frontend checks that offline-e2e.yml does not cover: type check, lint, the whole vitest suite
+# (src/**/*.test.ts, which includes the day-color front/back sync test, OBS-61-4) and the Playwright suite.
+# The client data layer against PostgreSQL (vitest.client-pg.config.ts) already runs in offline-e2e.yml
+# (job client-postgres), so it is not repeated here.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  vitest:
+    name: vitest (typecheck, lint, unit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install frontend
+        run: npm ci
+      - name: Type check
+        run: npx tsc --noEmit
+      - name: Lint
+        run: npx eslint
+      - name: Frontend unit tests (includes the day-color sync test)
+        run: npx vitest run
+
+  playwright:
+    name: playwright (production build, fake API)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install frontend
+        run: npm ci
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Build
+        run: npm run build
+      - name: Playwright
+        env:
+          E2E_PORT: "4317"
+        run: npx playwright test
+      - name: Upload Playwright traces on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-test-results
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
