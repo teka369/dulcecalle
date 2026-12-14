@@ -16,6 +16,7 @@ import { SalesModule } from "./sales/sales.module";
 import { CashModule } from "./cash/cash.module";
 import { StatsModule } from "./stats/stats.module";
 import { LayawaysModule } from "./layaways/layaways.module";
+import { IncomeModule } from "./income/income.module";
 import { CustomerAccessModule } from "./customer-access/customer-access.module";
 import { HealthController } from "./health/health.controller";
 import { JwtAuthGuard } from "./identity/jwt.guard";
@@ -51,6 +52,7 @@ import { shouldSkipThrottle } from "./http-setup";
     CashModule,
     StatsModule,
     LayawaysModule,
+    IncomeModule,
     CustomerAccessModule,
     AuditModule,
     ReceiptsModule,

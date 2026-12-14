@@ -94,6 +94,10 @@ function respond(p: string, url: URL): unknown {
   if (p === "/cash/today") return cashToday(cash);
   if (p === "/business") return { id: BIZ, name: "Tienda QA", displayName: null, mode: businessMode, timezone: "America/Bogota", logoUrl: null, logoPublicId: null, contactPhone: null, docPrefix: "DC", modesConfig: {}, configuredAt: null, createdAt: new Date().toISOString(), role: "owner", logoUploadAvailable: false };
   if (p === "/me") return { id: AUTH.user.id, email: AUTH.user.email, memberships: [{ businessId: BIZ, role: "owner", business: { id: BIZ, name: "Tienda QA" } }] };
+  // B7 — libreta de ingresos (empty unless a spec routes its own data).
+  if (p === "/income-entries") return { entries: [], totals: { grossCOP: 0, taxCOP: 0, netCOP: 0, count: 0 }, rows: 0, truncated: false };
+  if (p === "/income-entries/categories" || p === "/tax-rates") return [];
+  if (p === "/income/stats") return emptyIncomeStats(url.searchParams.get("from") ?? today, url.searchParams.get("to") ?? today);
   if (p.startsWith("/stats")) {
     const st = STATS(url.searchParams.get("period") ?? "hoy");
     return { ...st, ventas: st.ventas + server.ventasDelta, ventasCount: st.ventasCount + server.extraSales.length };
@@ -164,4 +168,14 @@ export async function readiness(page: Page): Promise<string | null> {
       q.onerror = () => ok(null);
     });
   }, BIZ);
+}
+
+/** B7 — empty /income/stats answer for a range. */
+export function emptyIncomeStats(from: string, to: string) {
+  const z = { grossCOP: 0, taxCOP: 0, netCOP: 0, count: 0 };
+  return {
+    from, to, today, totals: z, previous: { from, to, totals: z }, byDay: [], byCategory: [],
+    byMethod: ["Efectivo", "Nequi", "Transferencia"].map((method) => ({ method, grossCOP: 0, taxCOP: 0, netCOP: 0 })),
+    byTax: [], monthCumulative: { month: to.slice(0, 7), current: [], previousMonth: to.slice(0, 7), previous: [] }, byMonth: [], hasTaxRates: false,
+  };
 }

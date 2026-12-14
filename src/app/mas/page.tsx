@@ -91,6 +91,7 @@ export default function MasPage() {
               />
             ) : null}
             {rows.estadisticas ? <Row href="/mas/estadisticas" leading={<Lead icon="clock" />} title={STATS_COPY.masItem} /> : null}
+            {rows.impuestos ? <Row href="/mas/impuestos" leading={<Lead icon="check" />} title="Impuestos" /> : null}
             <Row href="/mas/gastos" leading={<Lead icon="bag" />} title={CASH_COPY.masGastos} />
           </RowGroup>
         </section>

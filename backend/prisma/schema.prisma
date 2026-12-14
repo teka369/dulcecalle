@@ -138,6 +138,8 @@ enum SequenceKind {
   imputation
   /// B5 — apartados (SG-AP-000001).
   layaway
+  /// B7 — libreta de ingresos (SG-IN-000001).
+  income
 }
 
 /// B5 — persisted states of an apartado. «Pendiente de pago» / «Pagado
@@ -226,6 +228,9 @@ model Business {
   layawayLines         LayawayLine[]
   layawayPayments      LayawayPayment[]
   layawayEvents        LayawayEvent[]
+  taxRates             TaxRate[]
+  incomeEntries        IncomeEntry[]
+  incomeEntryTaxes     IncomeEntryTax[]
 
   @@map("businesses")
 }
@@ -389,16 +394,16 @@ model Sale {
 }
 
 model SaleLine {
-  id            String @id @db.Uuid
-  businessId    String @map("business_id") @db.Uuid
-  saleId        String @map("sale_id") @db.Uuid
-  productId     String @map("product_id") @db.Uuid
-  productName   String @map("product_name")
+  id            String  @id @db.Uuid
+  businessId    String  @map("business_id") @db.Uuid
+  saleId        String  @map("sale_id") @db.Uuid
+  productId     String  @map("product_id") @db.Uuid
+  productName   String  @map("product_name")
   qty           Int
-  unitPrice     BigInt @map("unit_price")
-  unitCost      BigInt @map("unit_cost")
-  lineTotal     BigInt @map("line_total")
-  legacyDexieId Int?   @map("legacy_dexie_id")
+  unitPrice     BigInt  @map("unit_price")
+  unitCost      BigInt  @map("unit_cost")
+  lineTotal     BigInt  @map("line_total")
+  legacyDexieId Int?    @map("legacy_dexie_id")
   /// B4: the variant sold (null = product without variants).
   variantId     String? @map("variant_id") @db.Uuid
 
@@ -442,15 +447,15 @@ model SaleReturn {
 }
 
 model SaleReturnLine {
-  id            String @id @db.Uuid
-  businessId    String @map("business_id") @db.Uuid
-  returnId      String @map("return_id") @db.Uuid
-  saleLineId    String @map("sale_line_id") @db.Uuid
-  productId     String @map("product_id") @db.Uuid
+  id            String  @id @db.Uuid
+  businessId    String  @map("business_id") @db.Uuid
+  returnId      String  @map("return_id") @db.Uuid
+  saleLineId    String  @map("sale_line_id") @db.Uuid
+  productId     String  @map("product_id") @db.Uuid
   qty           Int
-  unitPrice     BigInt @map("unit_price")
-  unitCost      BigInt @map("unit_cost")
-  legacyDexieId Int?   @map("legacy_dexie_id")
+  unitPrice     BigInt  @map("unit_price")
+  unitCost      BigInt  @map("unit_cost")
+  legacyDexieId Int?    @map("legacy_dexie_id")
   /// B4: the variant returned (copied from the sale line).
   variantId     String? @map("variant_id") @db.Uuid
 
@@ -749,27 +754,27 @@ model ImportIdMap {
 /// B4 — a size/color of a product with its own stock. When a product has
 /// active variants, products.stock = Σ variant stock (kept in the same tx).
 model ProductVariant {
-  id         String    @id @db.Uuid
-  businessId String    @map("business_id") @db.Uuid
-  productId  String    @map("product_id") @db.Uuid
-  size       String?
-  color      String?
-  sku        String?
-  stock      Int       @default(0)
-  requestId  String?   @map("request_id") @db.Uuid
+  id            String    @id @db.Uuid
+  businessId    String    @map("business_id") @db.Uuid
+  productId     String    @map("product_id") @db.Uuid
+  size          String?
+  color         String?
+  sku           String?
+  stock         Int       @default(0)
+  requestId     String?   @map("request_id") @db.Uuid
   /// B4 — sha256 of the create payload bound to request_id (same key + other body → 422).
-  payloadHash String?  @map("payload_hash")
+  payloadHash   String?   @map("payload_hash")
   /// OBS-59-3 — client Idempotency-Key of the distribution that created this variant.
-  distributeKey String? @map("distribute_key") @db.Uuid
-  archivedAt DateTime? @map("archived_at") @db.Timestamptz(3)
-  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt  DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  distributeKey String?   @map("distribute_key") @db.Uuid
+  archivedAt    DateTime? @map("archived_at") @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  business    Business         @relation(fields: [businessId], references: [id], onDelete: Restrict)
-  product     Product          @relation(fields: [productId], references: [id], onDelete: Restrict)
-  saleLines   SaleLine[]
-  returnLines SaleReturnLine[]
-  stockMoves  StockMove[]
+  business     Business         @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  product      Product          @relation(fields: [productId], references: [id], onDelete: Restrict)
+  saleLines    SaleLine[]
+  returnLines  SaleReturnLine[]
+  stockMoves   StockMove[]
   layawayLines LayawayLine[]
 
   @@unique([businessId, requestId])
@@ -1181,4 +1186,89 @@ model LayawayEvent {
 
   @@index([layawayId])
   @@map("layaway_events")
+}
+
+/// B7 — a tax rate is either included in the typed amount or added on top of it.
+enum TaxMode {
+  included
+  added
+}
+
+/// B7 — tax rates of a ledger business. None predefined; the owner configures them.
+/// Never deleted: entries keep a snapshot (IncomeEntryTax), so a rate can only be deactivated.
+model TaxRate {
+  id         String   @id @db.Uuid
+  businessId String   @map("business_id") @db.Uuid
+  name       String
+  /// Basis points: 1900 = 19 %.
+  rateBp     Int      @map("rate_bp")
+  mode       TaxMode
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  business   Business         @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  entryTaxes IncomeEntryTax[]
+
+  @@index([businessId, active])
+  @@map("tax_rates")
+}
+
+/// B7 — one asiento of the libreta de ingresos (ledger mode). Integer COP, half-up
+/// rounding per entry. Never edited or deleted: a correction is a reversal entry
+/// (negative amounts, reversalOfId) plus, optionally, a new entry (correctsId).
+model IncomeEntry {
+  id           String    @id @db.Uuid
+  businessId   String    @map("business_id") @db.Uuid
+  number       Int
+  docPrefix    String    @map("doc_prefix")
+  /// Instant the entry was registered.
+  date         DateTime  @db.Timestamptz(3)
+  /// Business day the income belongs to (defines the B6 day color).
+  businessDate DateTime  @map("business_date") @db.Date
+  category     String
+  description  String?
+  method       PayMethod
+  grossCOP     BigInt    @map("gross_cop")
+  taxCOP       BigInt    @map("tax_cop")
+  netCOP       BigInt    @map("net_cop")
+  reversalOfId String?   @unique @map("reversal_of_id") @db.Uuid
+  /// The new entry of a correction points at the entry it replaces.
+  correctsId   String?   @map("corrects_id") @db.Uuid
+  reason       String?
+  requestId    String    @map("request_id") @db.Uuid
+  payloadHash  String    @map("payload_hash")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  business    Business         @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  reversalOf  IncomeEntry?     @relation("IncomeReversal", fields: [reversalOfId], references: [id], onDelete: NoAction)
+  reversedBy  IncomeEntry?     @relation("IncomeReversal")
+  corrects    IncomeEntry?     @relation("IncomeCorrection", fields: [correctsId], references: [id], onDelete: NoAction)
+  correctedBy IncomeEntry[]    @relation("IncomeCorrection")
+  taxes       IncomeEntryTax[]
+
+  @@unique([businessId, requestId])
+  @@unique([businessId, number])
+  @@index([businessId, businessDate])
+  @@map("income_entries")
+}
+
+/// B7 — snapshot of each tax applied to an entry (name/rate/mode as they were).
+model IncomeEntryTax {
+  id         String  @id @db.Uuid
+  businessId String  @map("business_id") @db.Uuid
+  entryId    String  @map("entry_id") @db.Uuid
+  taxRateId  String? @map("tax_rate_id") @db.Uuid
+  name       String
+  rateBp     Int     @map("rate_bp")
+  mode       TaxMode
+  taxCOP     BigInt  @map("tax_cop")
+
+  business Business    @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  entry    IncomeEntry @relation(fields: [entryId], references: [id], onDelete: Restrict)
+  taxRate  TaxRate?    @relation(fields: [taxRateId], references: [id], onDelete: Restrict)
+
+  @@index([entryId])
+  @@index([businessId, taxRateId])
+  @@map("income_entry_taxes")
 }
