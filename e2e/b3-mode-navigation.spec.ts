@@ -51,7 +51,8 @@ test("ledger: Inicio / Ingresos / Estadísticas / Más; no caja or inventory in 
   await expect(page.getByRole("link", { name: /caja/i })).toHaveCount(0);
   await expect(page.locator('a[href="/inventario"], a[href^="/mas/caja"]')).toHaveCount(0);
   await nav(page).getByRole("link", { name: "Ingresos" }).click();
-  await expect(page.getByTestId("coming-soon")).toContainText("próximo bloque");
+  await expect(page.getByTestId("ingresos-empty")).toBeVisible({ timeout: 15_000 }); // B7: the libreta is live
+  await expect(page.getByTestId("coming-soon")).toHaveCount(0);
   await page.goto("/mas");
   await expect(page.getByRole("link", { name: "Mi negocio" })).toBeVisible({ timeout: 15_000 });
   await expect(page.locator('a[href^="/mas/caja"], a[href="/inventario"]')).toHaveCount(0);

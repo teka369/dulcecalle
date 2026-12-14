@@ -87,14 +87,15 @@ export default function VentasPage() {
   }, [customers]);
 
   // B6: «Hoy» follows the business time zone, not the device.
-  const { today: todayKey } = useBusinessToday();
+  const { today: todayKey, timeZone } = useBusinessToday();
 
   const filtered = useMemo(
     () => (filter === "all" ? sales : sales.filter((s) => s.paymentKind === filter)),
     [sales, filter],
   );
   const totals = useMemo(() => summarizeSales(filtered), [filtered]);
-  const groups = useMemo(() => groupByDay(filtered), [filtered]);
+  // BUG-61-2: pending offline rows fall on the business day, not Bogotá's.
+  const groups = useMemo(() => groupByDay(filtered, timeZone), [filtered, timeZone]);
   const hero = ventasHero({ ready, fromCache, salesCount: sales.length, error });
   const sheet = ventasSheetState({ ready, error, salesCount: sales.length, filteredCount: filtered.length });
 

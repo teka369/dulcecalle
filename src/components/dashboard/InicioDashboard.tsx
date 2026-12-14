@@ -1,5 +1,6 @@
 "use client";
 
+import { LedgerInicioCards } from "@/components/income/LedgerInicioCards";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { formatCop } from "@/domain/money";
@@ -234,12 +235,14 @@ export function InicioDashboard({
           <PrepIndicator inline />
         </div>
 
+        {mode === "ledger" ? null : (
+        <>
         <div className="mt-7" aria-label="Ventas de hoy">
           <div className="flex items-baseline justify-between gap-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-on-hero-muted">Hoy</p>
             <p className="text-sm text-on-hero-muted">{ventas}</p>
           </div>
-          <Link href={mode === "ledger" ? "/mas/estadisticas" : "/ventas"} className="mt-2 block">
+          <Link href="/ventas" className="mt-2 block">
             <p className="break-all text-5xl font-semibold leading-none tracking-tight tabular-nums max-[359px]:text-4xl">
               {formatCop(snap.todaySalesTotal)}
             </p>
@@ -259,6 +262,8 @@ export function InicioDashboard({
             {formatCop(days ? weekTotal(days) : snap.todaySalesTotal)}
           </p>
         </div>
+        </>
+        )}
         <div className="-mb-2 mt-0 flex items-center justify-end gap-3">
           <Link href="/mas/estadisticas" className="inline-flex min-h-11 items-center text-xs font-semibold underline underline-offset-2">
             Ver estadísticas
@@ -267,6 +272,8 @@ export function InicioDashboard({
       </InicioHero>
 
       <Sheet>
+        {/* B7: a ledger business sees its libreta (Hoy / Este mes), never ventas. */}
+        {mode === "ledger" ? <LedgerInicioCards /> : null}
         {mode === "ledger" ? null : (
         <SegmentedMetrics
           label="Señales del día"

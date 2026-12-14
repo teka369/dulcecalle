@@ -7,7 +7,7 @@ import type { Prisma } from "@prisma/client";
  * upsert takes the row lock, so concurrent creators serialize, and a rollback
  * undoes the bump (no gaps, I-C6). Never reset (a business wipe keeps them).
  */
-export type SequenceKind = "sale" | "payment" | "reversal" | "adjustment" | "return" | "imputation" | "layaway";
+export type SequenceKind = "sale" | "payment" | "reversal" | "adjustment" | "return" | "imputation" | "layaway" | "income";
 
 /**
  * B2 — the business letters (businesses.doc_prefix) go in front: DC-P-000001
@@ -23,6 +23,8 @@ const KIND_MARK: Record<SequenceKind, string> = {
   imputation: "I-",
   // B5 — apartados (SG-AP-0001), own counter.
   layaway: "AP-",
+  // B7 — libreta de ingresos (SG-IN-000001), own counter.
+  income: "IN-",
 };
 
 /**
@@ -54,6 +56,7 @@ export async function nextNumber(tx: Prisma.TransactionClient, businessId: strin
 export function formatNumber(kind: SequenceKind, n: number | null | undefined, prefix?: string | null): string | null {
   if (n == null) return null;
   // B5 — apartados use 4 digits like customer codes (DC-AP-0001 / SG-AP-0001).
-  const width = kind === "layaway" ? 4 : 6;
+  // B7 — libreta entries too (DC-IN-0001 / SG-IN-0001), same pattern as apartados.
+  const width = kind === "layaway" || kind === "income" ? 4 : 6;
   return `${prefix || LEGACY_DOC_PREFIX}-${KIND_MARK[kind]}${String(n).padStart(width, "0")}`;
 }

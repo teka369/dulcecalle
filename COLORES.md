@@ -1,6 +1,6 @@
 # Colores del día (B6)
 
-Cada día de negocio tiene un color fijo. Sirve para reconocer de un vistazo, en listas de ventas, apartados y movimientos, de qué día es cada cosa. **El color nunca va solo**: siempre acompaña la inicial del día (chip «Lu», «Ma»…) y el encabezado de grupo («Lun 14 dic»).
+Cada día de negocio tiene un color fijo. Sirve para reconocer de un vistazo, en listas de ventas, apartados y movimientos, de qué día es cada cosa. **El color nunca va solo**: siempre acompaña la inicial del día (chip «Lu», «Ma»…) y el encabezado de grupo («Lun 14 dic»). Decisión de Jefecito tras la QA de #61: el chip va **solo en el encabezado de grupo** (ventas, apartados e Ingresos), no en cada fila; cada fila lleva la franja de 4 px. Los detalles (apartado, asiento) conservan su chip.
 
 ## Regla
 
@@ -49,4 +49,4 @@ Contraste ≥ 3:1 contra los seis fondos (claro y oscuro) — verificado en `day
 
 ## API / migración
 
-Sin migración ni campos nuevos: el front calcula el color desde la fecha. El apartado sigue devolviendo `createdBusinessDate` y `colorIndex` (calculado en el servidor con la misma utilidad).
+B6 no agrega tablas ni campos para el color: el front lo calcula desde la fecha. Ojo: el PR #61 **sí trajo una migración**, `20261213180000_b5_layaway_cancel_hash` (columna nullable `layaways.cancel_payload_hash`, aditiva), pero es del arreglo BUG-60-2 (idempotencia de cancelar apartado), no del color. El apartado sigue devolviendo `createdBusinessDate` y `colorIndex` (calculado en el servidor con la misma utilidad).

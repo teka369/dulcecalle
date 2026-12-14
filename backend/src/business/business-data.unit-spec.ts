@@ -91,7 +91,11 @@ function fakePrisma(seedImages: Row[] = [{ businessId: BIZ, productId: "p1", pub
     layawayPayment: table("layawayPayment"),
     layawayLine: table("layawayLine"),
     layaway: table("layaway"),
+    incomeEntryTax: table("incomeEntryTax"),
+    incomeEntry: table("incomeEntry"),
+    taxRate: table("taxRate"),
     reversal: table("reversal"),
+    saleReturnRefund: table("saleReturnRefund"),
     saleReturnLine: table("saleReturnLine"),
     saleReturn: table("saleReturn"),
     saleLine: table("saleLine"),
@@ -209,6 +213,21 @@ describe("BusinessDataService.resetData", () => {
     for (const later of ["sale", "customer", "productVariant", "product"]) {
       expect(at("layaway")).toBeLessThan(at(later));
     }
+  });
+
+  it("B7: wipes the libreta (tax snapshots, entries, tax rates) in FK order", async () => {
+    const prisma = fakePrisma();
+    const result = await service(prisma, okMedia()).resetData(ctx());
+    expect(result.deleted).toHaveProperty("incomeEntries");
+    expect(result.deleted).toHaveProperty("taxRates");
+    const calls = prisma.__state.calls;
+    const at = (name: string) => calls.indexOf(name + ".deleteMany");
+    expect(at("incomeEntryTax")).toBeGreaterThanOrEqual(0);
+    expect(at("incomeEntryTax")).toBeLessThan(at("incomeEntry"));
+    // BUG-61-1: refund lines go before their sale returns.
+    expect(at("saleReturnRefund")).toBeGreaterThanOrEqual(0);
+    expect(at("saleReturnRefund")).toBeLessThan(at("saleReturn"));
+    expect(at("incomeEntry")).toBeLessThan(at("taxRate"));
   });
 
   it("C07: wipes reversals (business wipe is the only delete of that table)", async () => {

@@ -1,4 +1,5 @@
-/** Presentation helpers for /ventas (grouping by business day, Bogotá). */
+/** Presentation helpers for /ventas (grouping by business day, in the business time zone). */
+import { businessDateKey } from "@/domain/day-color/day-color";
 
 export type DayGroupable = { occurredOn?: string | null; createdAt?: number | null };
 
@@ -20,9 +21,13 @@ export function bogotaKey(ms: number): string {
   return keyFmt.format(new Date(ms));
 }
 
-export function saleDayKey(s: DayGroupable): string {
+/**
+ * Business day of a row: the server's occurredOn, else (offline pending row) the day of
+ * createdAt in the BUSINESS time zone (BUG-61-2), so it never changes day or color on sync.
+ */
+export function saleDayKey(s: DayGroupable, timeZone = "America/Bogota"): string {
   if (s.occurredOn) return s.occurredOn;
-  if (s.createdAt) return bogotaKey(s.createdAt);
+  if (s.createdAt) return businessDateKey(s.createdAt, timeZone);
   return "";
 }
 
@@ -42,12 +47,15 @@ export function dayHeading(key: string, todayKey: string): string {
   return key === todayKey ? `Hoy · ${label}` : label;
 }
 
-/** Groups in the given order (list is already newest-first). */
-export function groupByDay<T extends DayGroupable>(rows: ReadonlyArray<T>): Array<{ key: string; rows: T[] }> {
+/**
+ * Groups by business day, newest DAY first (businessDate desc, OBS-61-3), whatever the
+ * creation order; rows keep their order inside a group. Rows without a date go last.
+ */
+export function groupByDay<T extends DayGroupable>(rows: ReadonlyArray<T>, timeZone?: string): Array<{ key: string; rows: T[] }> {
   const out: Array<{ key: string; rows: T[] }> = [];
   const idx = new Map<string, number>();
   for (const r of rows) {
-    const k = saleDayKey(r);
+    const k = saleDayKey(r, timeZone);
     let i = idx.get(k);
     if (i == null) {
       i = out.length;
@@ -56,6 +64,8 @@ export function groupByDay<T extends DayGroupable>(rows: ReadonlyArray<T>): Arra
     }
     out[i].rows.push(r);
   }
+  const isDay = (k: string) => /^\d{4}-\d{2}-\d{2}$/.test(k);
+  out.sort((a, b) => (isDay(a.key) === isDay(b.key) ? (a.key < b.key ? 1 : a.key > b.key ? -1 : 0) : isDay(a.key) ? -1 : 1));
   return out;
 }
 

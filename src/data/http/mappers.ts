@@ -634,6 +634,8 @@ export type RemoteReturn = {
   refundAmount: number;
   debtReduced: number;
   method: string | null;
+  /** BUG-61-1 — per-method refund breakdown (absent on old servers). */
+  refunds?: Array<{ method: string; amount: number }>;
   note: string | null;
   occurredOn: string;
   createdAt: number;
@@ -660,6 +662,14 @@ export function mapReturn(raw: Record<string, unknown>): RemoteReturn {
     ...(raw.remainderMode === "refund" || raw.remainderMode === "credit" ? { remainderMode: raw.remainderMode } : {}),
     ...(raw.needsReview === true ? { needsReview: true } : {}),
     ...(Array.isArray(raw.allocations) ? { allocations: mapAllocations(raw.allocations) } : {}),
+    ...(Array.isArray(raw.refunds)
+      ? {
+          refunds: (raw.refunds as Array<Record<string, unknown>>).map((p) => ({
+            method: String(p.method),
+            amount: asCopJson(p.amount, "return.refunds.amount"),
+          })),
+        }
+      : {}),
     lines: linesRaw.map((line) => {
       const l = line as Record<string, unknown>;
       return {

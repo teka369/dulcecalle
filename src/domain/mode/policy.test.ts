@@ -17,7 +17,7 @@ describe("B3 mode policy", () => {
     expect(labels("candy")).toEqual(["Inicio", "Ventas", "Clientes", "Inventario", "Más"]);
     expect(labels(null)).toEqual(labels("candy"));
     expect(modeShowsFab("candy")).toBe(true);
-    expect(masRowsForMode("candy")).toEqual({ caja: true, estadisticas: true, gastos: true, clientes: false, ventas: false, portal: true });
+    expect(masRowsForMode("candy")).toEqual({ caja: true, estadisticas: true, gastos: true, clientes: false, ventas: false, portal: true, impuestos: false });
     expect(dashboardForMode("candy")).toEqual({ cajaPill: true, inventory: true, fiado: true, sellBanner: true });
     for (const p of ["/inventario", "/mas/caja", "/clientes/x/abono", "/clientes/x/deuda-inicial", "/ventas/nueva"]) {
       expect(blockedFeatureForPath("candy", p)).toBeNull();
@@ -28,6 +28,7 @@ describe("B3 mode policy", () => {
     expect(labels("fashion")).toEqual(["Inicio", "Vender", "Inventario", "Apartados", "Más"]);
     expect(masRowsForMode("fashion").clientes).toBe(true);
     expect(masRowsForMode("fashion").caja).toBe(true);
+    expect(masRowsForMode("fashion").impuestos).toBe(false);
     expect(dashboardForMode("fashion").fiado).toBe(false);
     expect(modeAllows("fashion", "credit")).toBe(false);
     expect(modeAllows("fashion", "inventory")).toBe(true);
@@ -42,7 +43,7 @@ describe("B3 mode policy", () => {
     const hrefs = navItemsForMode("ledger").map((i) => i.href);
     expect(hrefs.some((h) => h.startsWith("/inventario") || h.startsWith("/mas/caja"))).toBe(false);
     expect(modeShowsFab("ledger")).toBe(false);
-    expect(masRowsForMode("ledger")).toMatchObject({ caja: false, portal: false });
+    expect(masRowsForMode("ledger")).toMatchObject({ caja: false, portal: false, impuestos: true });
     expect(dashboardForMode("ledger")).toEqual({ cajaPill: false, inventory: false, fiado: false, sellBanner: false });
     expect(blockedFeatureForPath("ledger", "/inventario")).toBe("inventory");
     expect(blockedFeatureForPath("ledger", "/inventario/p1/surtir")).toBe("inventory");

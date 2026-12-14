@@ -575,6 +575,13 @@ describe("B5 apartados", () => {
     expect(sale.method).toBe("Nequi");
     const ret = await post(b, `/v1/sales/${d.sale.id}/returns`, { lines: [{ saleLineId: sale.lines[0].id, qty: 1 }] });
     expect(ret.status).toBe(201);
+    // BUG-61-1: the breakdown is persisted and returned; sale_returns.method keeps the first part.
+    expect(ret.body.refunds).toEqual([{ method: "Nequi", amount: 45_000 }, { method: "Efectivo", amount: 5_000 }]);
+    expect(ret.body).toMatchObject({ refundAmount: 50_000, method: "Nequi" });
+    const rows = await prisma.saleReturnRefund.findMany({ where: { saleReturnId: ret.body.id }, orderBy: { position: "asc" } });
+    expect(rows.map((r) => [r.method, Number(r.amount)])).toEqual([["Nequi", 45_000], ["Efectivo", 5_000]]);
+    const listed = (await get(b, "/v1/sales/" + d.sale.id + "/returns")).body;
+    expect(listed[0].refunds).toEqual(ret.body.refunds);
     const rmoves = await prisma.cashMove.findMany({ where: { businessId: b.biz, kind: "devolucion" } });
     // Nequi (the sale's method) first, never more than the 45.000 it brought; the rest from Efectivo.
     expect(rmoves.map((x) => [x.direction, x.method, Number(x.amount)]).sort()).toEqual([

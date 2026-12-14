@@ -19,10 +19,17 @@ import type { RemoteStats } from "@/data/http/mappers";
 import { loadStatsWithOfflineFallback } from "@/data/pwa/offline-snapshots";
 import { useBusinessMode } from "@/components/brand/use-business-mode";
 import { modeAllows } from "@/domain/mode/policy";
+import { LedgerStats } from "@/components/income/LedgerStats";
 
 const PERIODS: StatsPeriod[] = ["hoy", "semana", "mes"];
 
+/** B7: a ledger business sees the libreta stats (gross/tax/net, 6 charts); the others, the sales stats. */
 export default function EstadisticasPage() {
+  const mode = useBusinessMode();
+  return mode === "ledger" ? <LedgerStats /> : <SalesStatsPage />;
+}
+
+function SalesStatsPage() {
   const [period, setPeriod] = useState<StatsPeriod>("hoy");
   const [stats, setStats] = useState<RemoteStats | null>(null);
   const [capturedAt, setCapturedAt] = useState<number | null>(null);

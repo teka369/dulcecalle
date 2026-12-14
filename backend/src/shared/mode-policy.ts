@@ -6,11 +6,12 @@
  * fashion (Ropa y calzado): no fiado / crédito / saldos / pagos parciales.
  * ledger  (Registro de ingresos): no fiado and no inventory.
  * B5: apartados only in fashion.
+ * B7: libreta de ingresos only in ledger.
  */
 import { AppError, ERROR_CODES, MESSAGES } from "./errors";
 
 export type BusinessMode = "candy" | "fashion" | "ledger";
-export type ModeFeature = "credit" | "inventory" | "variants" | "layaways";
+export type ModeFeature = "credit" | "inventory" | "variants" | "layaways" | "ingresos";
 
 export function modeAllows(mode: BusinessMode | null | undefined, feature: ModeFeature): boolean {
   const m = mode ?? "candy";
@@ -19,6 +20,8 @@ export function modeAllows(mode: BusinessMode | null | undefined, feature: ModeF
   if (feature === "variants") return m === "fashion";
   // B5: apartados are a fashion feature.
   if (feature === "layaways") return m === "fashion";
+  // B7: the libreta de ingresos (entries, tax rates, stats, CSV) is ledger only.
+  if (feature === "ingresos") return m === "ledger";
   return m !== "ledger";
 }
 
@@ -32,6 +35,9 @@ export function assertModeAllows(mode: BusinessMode | null | undefined, feature:
   }
   if (feature === "layaways") {
     throw new AppError(ERROR_CODES.APARTADOS_NOT_AVAILABLE_FOR_MODE, MESSAGES.apartadosNotAvailableForMode);
+  }
+  if (feature === "ingresos") {
+    throw new AppError(ERROR_CODES.INGRESOS_NOT_AVAILABLE_FOR_MODE, MESSAGES.ingresosNotAvailableForMode);
   }
   throw new AppError(ERROR_CODES.INVENTORY_NOT_AVAILABLE_FOR_MODE, MESSAGES.inventoryNotAvailableForMode);
 }
