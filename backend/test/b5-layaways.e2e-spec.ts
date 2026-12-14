@@ -520,6 +520,47 @@ describe("B5 apartados", () => {
     expect(out2.map((x) => [x.method, Number(x.amount)])).toEqual([["Nequi", 100_000]]);
   });
 
+  it("BUG-60-1: a partial return on a mixed apartado sale is refunded by the original methods (never above each net); the void then leaves every method at 0", async () => {
+    const b = await newBiz("fashion");
+    const { productId, s } = await shirt(b);
+    const body = { customerName: "Laura Gómez", lines: [{ productId, variantId: s, qty: 2, unitPrice: 50_000 }], deposit: { amount: 30_000, method: "Efectivo" } };
+    const l = (await post(b, "/v1/layaways", body)).body;
+    await post(b, `/v1/layaways/${l.id}/payments`, { amount: 45_000, method: "Nequi" });
+    await post(b, `/v1/layaways/${l.id}/payments`, { amount: 25_000, method: "Transferencia" });
+    const d = (await post(b, `/v1/layaways/${l.id}/deliver`, {})).body;
+    const sale = (await get(b, `/v1/sales/${d.sale.id}`)).body;
+    expect(sale.method).toBe("Nequi");
+    const ret = await post(b, `/v1/sales/${d.sale.id}/returns`, { lines: [{ saleLineId: sale.lines[0].id, qty: 1 }] });
+    expect(ret.status).toBe(201);
+    const rmoves = await prisma.cashMove.findMany({ where: { businessId: b.biz, kind: "devolucion" } });
+    // Nequi (the sale's method) first, never more than the 45.000 it brought; the rest from Efectivo.
+    expect(rmoves.map((x) => [x.direction, x.method, Number(x.amount)]).sort()).toEqual([
+      ["out", "Efectivo", 5_000],
+      ["out", "Nequi", 45_000],
+    ]);
+    const dry = await post(b, `/v1/sales/${d.sale.id}/void?dryRun=true`, { reasonCode: "duplicado" });
+    expect(dry.body.effects.cashMoves.map((c: { method: string; amount: number }) => [c.method, c.amount])).toEqual([["Efectivo", 25_000], ["Transferencia", 25_000]]);
+    const v = await post(b, `/v1/sales/${d.sale.id}/void`, { reasonCode: "duplicado" });
+    expect(v.status).toBe(201);
+    const vmoves = await prisma.cashMove.findMany({ where: { businessId: b.biz, kind: "reverso", refId: v.body.id } });
+    expect(vmoves.map((x) => [x.direction, x.method, Number(x.amount)]).sort()).toEqual([
+      ["out", "Efectivo", 25_000],
+      ["out", "Transferencia", 25_000],
+    ]);
+    // Every method nets 0 over the whole cycle (abonos − return − void).
+    const all = await prisma.cashMove.findMany({ where: { businessId: b.biz, kind: { in: ["apartado", "devolucion", "reverso"] } } });
+    const net = new Map<string, number>();
+    for (const x of all) net.set(x.method, (net.get(x.method) ?? 0) + (x.direction === "in" ? 1 : -1) * Number(x.amount));
+    expect(Object.fromEntries(net)).toEqual({ Efectivo: 0, Nequi: 0, Transferencia: 0 });
+    const st = await stats(b);
+    // Ventas/anulado/devoluciones stay separate; recibido by method minus what the return
+    // refunded by that method is 0 for every method (before the fix: Nequi -5.000, Transferencia +5.000).
+    expect(st).toMatchObject({ ventas: 50_000, anulado: 50_000, devoluciones: 50_000, recibido: 50_000, recibidoApartados: 100_000 });
+    expect([st.recibidoEfectivo - 5_000, st.recibidoNequi - 45_000, st.recibidoTransferencia - 0]).toEqual([0, 0, 0]);
+    const caja = (await get(b, "/v1/cash/today")).body;
+    expect(caja.expected).toMatchObject({ efectivo: 10_000, nequi: 0 });
+  });
+
   it("business wipe removes apartados too", async () => {
     const b = await newBiz("fashion");
     const { productId, s } = await shirt(b);
