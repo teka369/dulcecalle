@@ -8,6 +8,16 @@ describe("sales list helpers", () => {
     expect(bogotaKey(Date.parse("2026-10-13T05:00:00Z"))).toBe("2026-10-13");
   });
 
+  it("BUG-61-2: an offline pending row (no occurredOn) falls on the BUSINESS day, not Bogotá's", () => {
+    // 2026-12-14T03:45Z = Sun 13 dic 22:45 in Bogotá, Mon 14 dic 17:45 in Kiritimati (UTC+14).
+    const at = Date.parse("2026-12-14T03:45:00Z");
+    expect(saleDayKey({ createdAt: at })).toBe("2026-12-13");
+    expect(saleDayKey({ createdAt: at }, "Pacific/Kiritimati")).toBe("2026-12-14");
+    expect(saleDayKey({ occurredOn: "2026-12-14", createdAt: at }, "America/Bogota")).toBe("2026-12-14");
+    const g = groupByDay([{ id: 1, createdAt: at }, { id: 2, occurredOn: "2026-12-14" }], "Pacific/Kiritimati");
+    expect(g.map((x) => [x.key, x.rows.map((r) => r.id)])).toEqual([["2026-12-14", [1, 2]]]);
+  });
+
   it("formats headings and time in es-CO / Bogotá", () => {
     expect(dayHeading("2026-10-13", "2026-10-13").toLowerCase()).toMatch(/^hoy · mar 13 oct/);
     expect(dayHeading("2026-10-12", "2026-10-13").toLowerCase()).toMatch(/^lun 12 oct/);
