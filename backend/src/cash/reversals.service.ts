@@ -535,13 +535,14 @@ export class ReversalsService {
         WHERE id = ${s.productId}::uuid AND business_id = ${ctx.businessId}::uuid
       `;
       // B4: a variant line gives the units back to the same variant.
-      if (s.variantId) await moveVariantStock(tx, ctx.businessId, s.variantId, s.qty);
+      // An archived variant is reactivated (or its active twin gets the units).
+      const variantId = s.variantId ? await moveVariantStock(tx, ctx.businessId, s.variantId, s.qty, undefined, { reactivate: true }) : null;
       await tx.stockMove.create({
         data: {
           id: randomUUID(),
           businessId: ctx.businessId,
           productId: s.productId,
-          variantId: s.variantId ?? null,
+          variantId,
           delta: s.qty,
           reason: "anulacion",
           unitCost: s.unitCost,

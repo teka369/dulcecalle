@@ -719,6 +719,8 @@ model ProductVariant {
   sku        String?
   stock      Int       @default(0)
   requestId  String?   @map("request_id") @db.Uuid
+  /// B4 — sha256 of the create payload bound to request_id (same key + other body → 422).
+  payloadHash String?  @map("payload_hash")
   archivedAt DateTime? @map("archived_at") @db.Timestamptz(3)
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt  DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)

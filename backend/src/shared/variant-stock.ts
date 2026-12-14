@@ -76,8 +76,14 @@ export async function resolveVariant(
 }
 
 /**
- * Moves one variant's stock by delta. A negative delta needs enough stock
- * (INSUFFICIENT_STOCK otherwise). The caller moves products.stock by the same delta.
+ * Moves one ACTIVE variant's stock by delta and returns the variant that moved.
+ * A negative delta needs enough stock (INSUFFICIENT_STOCK otherwise). An archived
+ * variant never moves (NOT_FOUND), except with `reactivate` on a restock
+ * (returns and voids, delta > 0): the archived variant is reactivated
+ * (archived_at = NULL) in this same transaction so the units are sellable again;
+ * if an active variant with the same size+color was created meanwhile, the units
+ * go to that one instead (its id is returned). The caller moves products.stock by
+ * the same delta and writes the returned id on the stock_move / return line.
  */
 export async function moveVariantStock(
   tx: Tx,
@@ -85,23 +91,58 @@ export async function moveVariantStock(
   variantId: string,
   delta: number,
   lineName?: string,
-): Promise<void> {
-  if (delta === 0) return;
+  opts: { reactivate?: boolean } = {},
+): Promise<string> {
+  let target = variantId;
+  if (opts.reactivate && delta > 0) {
+    // Row lock: serializes with archive() (SELECT … FOR UPDATE there too).
+    const rows = await tx.$queryRaw<Array<{ id: string; product_id: string; size: string | null; color: string | null; archived_at: Date | null }>>`
+      SELECT id::text, product_id::text, size, color, archived_at
+      FROM product_variants
+      WHERE id = ${variantId}::uuid AND business_id = ${businessId}::uuid
+      FOR UPDATE
+    `;
+    const row = rows[0];
+    if (!row) throw new AppError(ERROR_CODES.NOT_FOUND, MESSAGES.notFound);
+    if (row.archived_at) {
+      const twin = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id::text FROM product_variants
+        WHERE business_id = ${businessId}::uuid
+          AND product_id = ${row.product_id}::uuid
+          AND archived_at IS NULL
+          AND lower(coalesce(size, '')) = lower(coalesce(${row.size}::text, ''))
+          AND lower(coalesce(color, '')) = lower(coalesce(${row.color}::text, ''))
+        LIMIT 1
+      `;
+      if (twin[0]) {
+        target = twin[0].id;
+      } else {
+        await tx.$executeRaw`
+          UPDATE product_variants SET archived_at = NULL, updated_at = NOW()
+          WHERE id = ${variantId}::uuid AND business_id = ${businessId}::uuid
+        `;
+      }
+    }
+  }
+  if (delta === 0) return target;
   const n = await tx.$executeRaw`
     UPDATE product_variants
     SET stock = stock + ${delta}, updated_at = NOW()
-    WHERE id = ${variantId}::uuid
+    WHERE id = ${target}::uuid
       AND business_id = ${businessId}::uuid
+      AND archived_at IS NULL
       AND stock + ${delta} >= 0
   `;
   if (Number(n) !== 1) {
+    const left = await tx.productVariant.findFirst({ where: { id: target, businessId }, select: { stock: true, archivedAt: true } });
+    if (!left || left.archivedAt) throw new AppError(ERROR_CODES.NOT_FOUND, MESSAGES.variantArchived);
     if (!lineName) throw new AppError(ERROR_CODES.INSUFFICIENT_STOCK, MESSAGES.insufficientStock);
-    const left = await tx.productVariant.findFirst({ where: { id: variantId, businessId }, select: { stock: true } });
     throw new AppError(
       ERROR_CODES.INSUFFICIENT_STOCK,
-      `${lineName} ya no tiene stock suficiente. Quedó ${left?.stock ?? 0}.`,
+      `${lineName} ya no tiene stock suficiente. Quedó ${left.stock}.`,
     );
   }
+  return target;
 }
 
 /**
@@ -110,7 +151,8 @@ export async function moveVariantStock(
  * So a sale must always be correctable: the request names the target variant
  * per line (chosenTarget). Without it, refuse with 409 LEGACY_LINE_HAS_VARIANTS
  * and the UI asks for the size/color. The chosen variant must belong to that
- * product and business and be active (NOT_FOUND otherwise). The chosen target is
+ * product and business (NOT_FOUND otherwise); an archived one is allowed and is
+ * reactivated by moveVariantStock({ reactivate: true }) in the same transaction. The chosen target is
  * written into variantId, so the caller restocks the variant and the product
  * together and the stock_move carries the variantId. Lines sold WITH a variant
  * keep their own variant (a target on them is ignored).
@@ -128,7 +170,7 @@ export async function resolveLegacyVariantTargets<
       throw new AppError(ERROR_CODES.LEGACY_LINE_HAS_VARIANTS, MESSAGES.legacyLineHasVariants);
     }
     const v = await tx.productVariant.findFirst({
-      where: { id: l.chosenTarget, productId: l.productId, businessId, archivedAt: null },
+      where: { id: l.chosenTarget, productId: l.productId, businessId },
       select: { id: true },
     });
     if (!v) throw new AppError(ERROR_CODES.NOT_FOUND, MESSAGES.notFound);

@@ -149,7 +149,7 @@ No PATCH stock. PATCH name/price/lowStockAt/sellable/kind only.
 | POST | `/v1/products/:id/variants/distribute` | requestId | `{ variants: [{ size?, color?, stock }] }`; first variants of a product with stock: Σ stock must equal `products.stock` (409 `STOCK_DISTRIBUTION_MISMATCH`); atomic, no cash, adjust moves with `variantId` |
 | POST | `/v1/products/:id/variants` | requestId | `{ size?, color?, sku?, stock?, unitCost? }`; opening stock = «inicial» move with `variantId`, no cash |
 | PATCH | `/v1/products/:id/variants/:variantId` | | size/color/sku only; stock only through moves |
-| POST | `/v1/products/:id/variants/:variantId/archive` | | owner; only at stock 0 |
+| POST | `/v1/products/:id/variants/:variantId/archive` | | owner; only at stock 0 (409 `VARIANT_HAS_STOCK`); row lock vs concurrent surtir. A return/void to an archived variant reactivates it (#59) |
 
 Product JSON carries `variants: [{ id, productId, size, color, sku, stock, archivedAt }]` (active only; `[]` without variants).
 `SaleLineDto.variantId?`, `SurtirDto.variantId?`, `ShrinkDto.variantId?`; sale/return lines and stock moves echo `variantId` only when set.

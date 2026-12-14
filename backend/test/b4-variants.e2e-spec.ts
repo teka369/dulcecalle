@@ -136,7 +136,7 @@ describe("B4 product variants", () => {
     // Renaming keeps stock; archiving needs 0 units.
     const ren = await api().patch(`/v1/products/${productId}/variants/${s}`).set(auth(b)).send({ sku: "CAM-S" });
     expect(ren.body).toMatchObject({ sku: "CAM-S", stock: 2 });
-    expectErr(await post(b, `/v1/products/${productId}/variants/${s}/archive`, {}), 400, "VALIDATION");
+    expectErr(await post(b, `/v1/products/${productId}/variants/${s}/archive`, {}), 409, "VARIANT_HAS_STOCK");
   });
 
   it("fashion: fast sale per variant decrements the variant atomically and idempotently", async () => {
@@ -363,7 +363,7 @@ describe("B4 product variants", () => {
       expect(mv.map((m) => [m.delta, m.variantId])).toEqual([[2, x.s]]);
     });
 
-    it("a variant of another product, another business or archived is rejected; nothing changes", async () => {
+    it("a variant of another product or another business is rejected; nothing changes (archived: see b4-archived-variants)", async () => {
       const b = await newBiz("fashion");
       const x = await legacySale(b);
       const other = await shirt(b);
@@ -376,12 +376,6 @@ describe("B4 product variants", () => {
         expectErr(await post(b, `/v1/sales/${x.saleId}/returns`, { lines: [{ saleLineId: x.lineId, qty: 1, variantId: bad }] }), 404, "NOT_FOUND");
         expectErr(await post(b, `/v1/sales/${x.saleId}/void`, { reasonCode: "duplicado", lines: [{ saleLineId: x.lineId, variantId: bad }] }), 404, "NOT_FOUND");
       }
-      const z = await post(b, `/v1/products/${x.productId}/variants`, { size: "XL", stock: 0 });
-      expect(z.status).toBe(201);
-      const arc = await post(b, `/v1/products/${x.productId}/variants/${z.body.id}/archive`, {});
-      expect(arc.status).toBeLessThan(300);
-      expectErr(await post(b, `/v1/sales/${x.saleId}/returns`, { lines: [{ saleLineId: x.lineId, qty: 1, variantId: z.body.id }] }), 404, "NOT_FOUND");
-      expectErr(await post(b, `/v1/sales/${x.saleId}/void`, { reasonCode: "duplicado", lines: [{ saleLineId: x.lineId, variantId: z.body.id }] }), 404, "NOT_FOUND");
       expect((await assertSum(x.productId)).product).toBe(before.product);
       expect(await prisma.saleReturn.count({ where: { saleId: x.saleId } })).toBe(0);
     });

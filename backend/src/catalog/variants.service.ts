@@ -8,7 +8,7 @@ import { weightedAvgCost } from "../shared/inventory";
 import { occurredOnDate } from "../shared/clock";
 import { assertDayEditable, lockAndAssertDayEditable } from "../shared/day-guard";
 import { variantJson } from "../shared/variant-stock";
-import { IDEMPOTENCY_MISMATCH_MESSAGE } from "../shared/payload-hash";
+import { assertSamePayload, IDEMPOTENCY_MISMATCH_MESSAGE, payloadHash } from "../shared/payload-hash";
 import type { BusinessContext } from "../identity/auth.types";
 import type { CreateVariantDto, DistributeVariantsDto, PatchVariantDto } from "./variants.dto";
 
@@ -27,6 +27,12 @@ export class VariantsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async create(ctx: BusinessContext, productId: string, dto: CreateVariantDto, requestId: string) {
+    const size = clean(dto.size);
+    const color = clean(dto.color);
+    const sku = clean(dto.sku);
+    const qty = dto.stock ?? 0;
+    // Same key + other body → 422 IDEMPOTENCY_MISMATCH (never another variant silently).
+    const hash = payloadHash({ productId, size, color, sku, stock: qty, unitCost: dto.unitCost ?? null });
     const existing = await this.prisma.productVariant.findUnique({
       where: { businessId_requestId: { businessId: ctx.businessId, requestId } },
     });
@@ -34,13 +40,10 @@ export class VariantsService {
       if (existing.productId !== productId) {
         throw new AppError(ERROR_CODES.IDEMPOTENCY_MISMATCH, IDEMPOTENCY_MISMATCH_MESSAGE);
       }
+      assertSamePayload(existing.payloadHash, hash);
       return variantJson(existing);
     }
-    const size = clean(dto.size);
-    const color = clean(dto.color);
     if (!size && !color) throw new AppError(ERROR_CODES.VALIDATION, MESSAGES.variantNeedsAxis);
-    const sku = clean(dto.sku);
-    const qty = dto.stock ?? 0;
     const occurredOn = occurredOnDate(ctx.timezone, new Date());
     if (qty > 0) await assertDayEditable(this.prisma, ctx.businessId, occurredOn);
 
@@ -68,7 +71,7 @@ export class VariantsService {
         }
         const id = randomUUID();
         const created = await tx.productVariant.create({
-          data: { id, businessId: ctx.businessId, productId, size, color, sku, stock: qty, requestId },
+          data: { id, businessId: ctx.businessId, productId, size, color, sku, stock: qty, requestId, payloadHash: hash },
         });
         if (qty > 0) {
           await tx.product.update({
@@ -102,7 +105,11 @@ export class VariantsService {
         const again = await this.prisma.productVariant.findUnique({
           where: { businessId_requestId: { businessId: ctx.businessId, requestId } },
         });
-        if (again) return variantJson(again);
+        if (again) {
+          if (again.productId !== productId) throw new AppError(ERROR_CODES.IDEMPOTENCY_MISMATCH, IDEMPOTENCY_MISMATCH_MESSAGE);
+          assertSamePayload(again.payloadHash, hash);
+          return variantJson(again);
+        }
         throw new AppError(ERROR_CODES.VARIANT_DUPLICATE, MESSAGES.variantDuplicate);
       }
       throw e;
@@ -248,19 +255,26 @@ export class VariantsService {
     }
   }
 
-  /** Archive only at stock 0, so Σ variants never loses units. History keeps the row. */
+  /**
+   * Archive only at stock 0 (409 VARIANT_HAS_STOCK), so Σ variants never loses
+   * units. In a transaction with a row lock (FOR UPDATE): a concurrent surtir
+   * either commits first (then this sees stock > 0 → 409) or waits and then finds
+   * the variant archived (NOT_FOUND, nothing moves). Allowed even if sold lines
+   * could still be returned: a return or void reactivates the variant. History keeps the row.
+   */
   async archive(ctx: BusinessContext, productId: string, variantId: string) {
-    const v = await this.prisma.productVariant.findFirst({
-      where: { id: variantId, productId, businessId: ctx.businessId },
-    });
-    if (!v) throw new AppError(ERROR_CODES.NOT_FOUND, MESSAGES.notFound);
-    if (v.archivedAt) return variantJson(v);
-    if (v.stock !== 0) {
-      throw new AppError(ERROR_CODES.VALIDATION, "Deja esta talla en 0 (baja o venta) antes de quitarla.");
-    }
-    const updated = await this.prisma.productVariant.update({
-      where: { id: v.id },
-      data: { archivedAt: new Date() },
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<Array<{ id: string; stock: number; archived_at: Date | null }>>`
+        SELECT id::text, stock, archived_at
+        FROM product_variants
+        WHERE id = ${variantId}::uuid AND product_id = ${productId}::uuid AND business_id = ${ctx.businessId}::uuid
+        FOR UPDATE
+      `;
+      const v = rows[0];
+      if (!v) throw new AppError(ERROR_CODES.NOT_FOUND, MESSAGES.notFound);
+      if (v.archived_at) return tx.productVariant.findUniqueOrThrow({ where: { id: v.id } });
+      if (Number(v.stock) !== 0) throw new AppError(ERROR_CODES.VARIANT_HAS_STOCK, MESSAGES.variantHasStock);
+      return tx.productVariant.update({ where: { id: v.id }, data: { archivedAt: new Date() } });
     });
     return variantJson(updated);
   }
