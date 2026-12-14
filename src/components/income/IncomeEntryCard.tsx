@@ -1,7 +1,7 @@
 "use client";
 
 import { Badge } from "@/components/ui/Badge";
-import { DayChip, DayStripe } from "@/components/ui/DayMark";
+import { DayStripe } from "@/components/ui/DayMark";
 import type { RemoteIncomeEntry } from "@/data/http/income-mappers";
 import { INCOME_COPY, METHOD_SHORT } from "@/domain/income";
 import { formatCop } from "@/domain/money";
@@ -19,7 +19,6 @@ export function IncomeEntryCard({ entry, onOpen }: { entry: RemoteIncomeEntry; o
     >
       <DayStripe businessDate={entry.businessDate} />
       <span className="flex items-center gap-2 text-sm text-ink-muted">
-        <DayChip businessDate={entry.businessDate} />
         <span className="tabular-nums">
           {day} · {entry.number ?? "—"}
         </span>

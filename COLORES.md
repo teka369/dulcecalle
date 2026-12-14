@@ -1,6 +1,6 @@
 # Colores del día (B6)
 
-Cada día de negocio tiene un color fijo. Sirve para reconocer de un vistazo, en listas de ventas, apartados y movimientos, de qué día es cada cosa. **El color nunca va solo**: siempre acompaña la inicial del día (chip «Lu», «Ma»…) y el encabezado de grupo («Lun 14 dic»).
+Cada día de negocio tiene un color fijo. Sirve para reconocer de un vistazo, en listas de ventas, apartados y movimientos, de qué día es cada cosa. **El color nunca va solo**: siempre acompaña la inicial del día (chip «Lu», «Ma»…) y el encabezado de grupo («Lun 14 dic»). Decisión de Jefecito tras la QA de #61: el chip va **solo en el encabezado de grupo** (ventas, apartados e Ingresos), no en cada fila; cada fila lleva la franja de 4 px. Los detalles (apartado, asiento) conservan su chip.
 
 ## Regla
 

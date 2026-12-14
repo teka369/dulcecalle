@@ -51,7 +51,10 @@ test.describe("390px", () => {
       expect(new Set(colors).size).toBe(3);
       const heads = page.getByTestId("day-group-head");
       await expect(heads).toHaveCount(3);
-      await expect(heads.first()).toContainText(/^Hoy · (Lun|Mar|Mié|Jue|Vie|Sáb|Dom) \d{1,2} (ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)/);
+      await expect(heads.first()).toContainText(/^(Lu|Ma|Mi|Ju|Vi|Sá|Do)Hoy · (Lun|Mar|Mié|Jue|Vie|Sáb|Dom) \d{1,2} (ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)/);
+      // the 2-letter chip sits in the group header only (decision after #61 QA), never on the rows
+      await expect(heads.first().getByTestId("day-chip")).toHaveCount(1);
+      await expect(page.getByTestId("day-chip")).toHaveCount(3);
       await expect(heads.nth(1)).not.toContainText("Hoy");
       // the ⓘ sits in the header of the list (once)
       await expect(page.getByTestId("day-legend-button")).toHaveCount(1);
@@ -136,7 +139,10 @@ test.describe("390px", () => {
     await expect(heads.first().getByTestId("day-legend-button")).toBeVisible();
     await expect(card.getByTestId("day-stripe")).toHaveCSS("background-color", rgb("#3F73C8"));
     await expect(card.getByTestId("day-stripe")).toHaveCSS("width", "4px");
-    await expect(card.getByTestId("day-chip")).toHaveText("Vi");
+    // Decision (#61 QA): the 2-letter chip lives only in the group header, never on each row.
+    await expect(card.getByTestId("day-chip")).toHaveCount(0);
+    await expect(heads.first().getByTestId("day-chip")).toHaveText("Vi");
+    await expect(heads.nth(1).getByTestId("day-chip")).toHaveText("Ju");
     await expect(card).toContainText("Creado Vie 11 dic");
     await expect(page.getByTestId("day-legend-button")).toBeVisible();
     await noOverflow(page);

@@ -2,7 +2,7 @@
 
 import type { RemoteLayaway } from "@/data/http/mappers";
 import { Badge } from "@/components/ui/Badge";
-import { DayChip, DayStripe } from "@/components/ui/DayMark";
+import { DayStripe } from "@/components/ui/DayMark";
 import { dayGroupLabel } from "@/domain/day-color/day-color";
 import { DERIVED_LABEL, derivedState, progressPct } from "@/domain/layaway";
 import { formatCop } from "@/domain/money";
@@ -29,7 +29,6 @@ export function LayawayCard({ layaway, onOpen }: { layaway: RemoteLayaway; onOpe
       <DayStripe businessDate={layaway.createdBusinessDate} />
       <span className="flex items-center justify-between gap-2">
         <span className="flex items-center gap-2">
-          <DayChip businessDate={layaway.createdBusinessDate} />
           <span className="text-xs tabular-nums text-ink-muted">{layaway.number}</span>
           <span className="text-xs text-ink-muted">Creado {dayGroupLabel(layaway.createdBusinessDate)}</span>
         </span>

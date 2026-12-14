@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useBusinessToday } from "@/components/shell/use-business-today";
 import { DAY_PALETTE, dayColorIndex, dayGroupLabel } from "@/domain/day-color/day-color";
+import { DayChip } from "./DayMark";
 
 /** Legend order: Lun … Dom (DISENO §8.2). */
 const WEEK = [1, 2, 3, 4, 5, 6, 0].map((w) => DAY_PALETTE.find((c) => c.weekday === w)!);
@@ -102,7 +103,7 @@ export function DayGroupHead({ businessDate, today, legend = false }: { business
   return (
     <div className="flex items-center justify-between gap-2" data-testid="day-group-head" data-day-color={i}>
       <h2 className="flex items-center gap-2 text-sm font-semibold text-ink-muted">
-        <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: `var(--day-${i})` }} />
+        <DayChip businessDate={businessDate} />
         {businessDate === today ? "Hoy · " : ""}
         {dayGroupLabel(businessDate)}
       </h2>
