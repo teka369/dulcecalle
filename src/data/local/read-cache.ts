@@ -52,6 +52,7 @@ export function productToLocal(
     createdAt: row.createdAt,
     updatedAt: cachedAt,
     images: row.images.map((img) => ({ ...img })),
+    ...(row.variants?.length ? { variants: row.variants.map((v) => ({ ...v })) } : {}),
   };
 }
 
@@ -69,6 +70,7 @@ export function productToRemote(row: LocalProduct): RemoteProduct {
     archivedAt: row.archivedAt,
     createdAt: row.createdAt,
     images: row.images.map((img) => ({ ...img })),
+    ...(row.variants?.length ? { variants: row.variants.map((v) => ({ ...v })) } : {}),
   };
 }
 

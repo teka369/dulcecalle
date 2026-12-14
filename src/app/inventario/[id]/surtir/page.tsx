@@ -17,6 +17,7 @@ import { SkeletonHero, SkeletonRows } from "@/components/ui/Skeleton";
 import { ActionBar, ACTION_BAR_SPACE } from "@/components/ui/ActionBar";
 import { ActionToast } from "@/components/ui/ActionToast";
 import { QtyStepper } from "@/components/inventory/QtyStepper";
+import { VariantPicker } from "@/components/fashion/VariantPicker";
 import { stockAfter, units } from "@/components/inventory/inventory";
 import { PAY_METHOD_OPTIONS } from "@/components/customers/clientes";
 import { useRouter } from "next/navigation";
@@ -43,7 +44,11 @@ export default function SurtirPage() {
   const [supplierId, setSupplierId] = useState("");
   const [supplierCreate, setSupplierCreate] = useState("");
   const [qtyRaw, setQtyRaw] = useState("");
+  // B4 — the size/color restocked (only for products with variants).
+  const [variantId, setVariantId] = useState<string | null>(null);
   usePrefill("cantidad", setQtyRaw);
+  // B4 — «+» in the sizes × colors table opens Surtir with that variant chosen.
+  usePrefill("variante", setVariantId, "text");
   const rejected = useRejectedCorrection();
   const [unitCostRaw, setUnitCostRaw] = useState("");
   const [totalCostRaw, setTotalCostRaw] = useState("");
@@ -141,6 +146,10 @@ export default function SurtirPage() {
     if (amountInputInvalid()) return; // a rejected amount is on screen: never send
     if (!product || busy) return;
     setError(null);
+    if ((product.variants?.length ?? 0) > 0 && !variantId) {
+      setError("Elige la talla y el color que vas a surtir.");
+      return;
+    }
     const r = validateSurtirForm({
       qtyRaw,
       unitCostRaw,
@@ -166,6 +175,7 @@ export default function SurtirPage() {
         supplierNameCreate: supplierCreate,
         note,
         requestId: requestIdRef.current,
+        ...(variantId ? { variantId } : {}),
       });
       setToast(
         r.totalCost > 0
@@ -236,6 +246,9 @@ export default function SurtirPage() {
 
       <Sheet>
         {error ? <StateBlock kind="error" title={error} /> : null}
+        {product.variants?.length ? (
+          <VariantPicker variants={product.variants} value={variantId} onChange={setVariantId} />
+        ) : null}
         <QtyStepper label="Cantidad" value={qtyRaw} onChange={onQtyChange} />
 
         <AmountField

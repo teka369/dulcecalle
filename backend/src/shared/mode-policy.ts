@@ -9,11 +9,13 @@
 import { AppError, ERROR_CODES, MESSAGES } from "./errors";
 
 export type BusinessMode = "candy" | "fashion" | "ledger";
-export type ModeFeature = "credit" | "inventory";
+export type ModeFeature = "credit" | "inventory" | "variants";
 
 export function modeAllows(mode: BusinessMode | null | undefined, feature: ModeFeature): boolean {
   const m = mode ?? "candy";
   if (feature === "credit") return m === "candy";
+  // B4: creating/editing sizes and colors is a fashion feature.
+  if (feature === "variants") return m === "fashion";
   return m !== "ledger";
 }
 
@@ -21,6 +23,9 @@ export function assertModeAllows(mode: BusinessMode | null | undefined, feature:
   if (modeAllows(mode, feature)) return;
   if (feature === "credit") {
     throw new AppError(ERROR_CODES.CREDIT_NOT_AVAILABLE_FOR_MODE, MESSAGES.creditNotAvailableForMode);
+  }
+  if (feature === "variants") {
+    throw new AppError(ERROR_CODES.VARIANTS_NOT_AVAILABLE_FOR_MODE, MESSAGES.variantsNotAvailableForMode);
   }
   throw new AppError(ERROR_CODES.INVENTORY_NOT_AVAILABLE_FOR_MODE, MESSAGES.inventoryNotAvailableForMode);
 }

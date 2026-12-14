@@ -44,6 +44,12 @@ Error envelope:
 | 503 | `MAIL_NOT_CONFIGURED` | no SMTP configured (`MAIL_HOST` + `MAIL_FROM`): signup and resend are unavailable, nothing is stored, no send is simulated |
 | 400 | `CREDIT_NOT_AVAILABLE_FOR_MODE` | B3: the active business is `fashion` or `ledger`: fiado/parcial sales, `applyCredit`, abonos (`POST customers/:id/payments`), `credit/apply`, `credit/refund`, payment `review`, `balance-check` and `initial-debts` |
 | 400 | `INVENTORY_NOT_AVAILABLE_FOR_MODE` | B3: the active business is `ledger`: product create/patch/archive/surtir/shrink/moves, product images, preparations, supplier create/patch and `suppliers/:id/surtidas` (product/supplier reads stay available) |
+| 400 | `VARIANTS_NOT_AVAILABLE_FOR_MODE` | B4: creating/editing/archiving sizes and colors (`products/:id/variants*`) outside `fashion` |
+| 400 | `VARIANT_REQUIRED` | B4: sale line, surtir or shrink without `variantId` on a product that has active variants |
+| 409 | `VARIANT_DUPLICATE` | B4: an active variant with the same size+color (case-insensitive) already exists |
+| 409 | `VARIANTS_NEED_ZERO_STOCK` | B4: first variant on a product that still has stock without variants |
+| 409 | `STOCK_DISTRIBUTION_MISMATCH` | B4: the rows of `variants/distribute` do not add up to the product's current stock |
+| 409 | `LEGACY_LINE_HAS_VARIANTS` | B4: return/void of a sale line made before its product had variants, sent without the target `variantId`; the client asks for the size/color and resends |
 | 500 | `INTERNAL` | |
 
 Duplicate request_id is **not** 409: it is 200 with the first result.
@@ -137,6 +143,18 @@ No PATCH stock. PATCH name/price/lowStockAt/sellable/kind only.
   `backend/migration/combo-kind.ts list` (read-only candidates) and
   `apply --ids=… --confirm` (only `standard`+`sellable=false` rows; refuses prod-looking envs).
 
+### Variants (B4, fashion) — see `VARIANTES.md`
+| Method | Path | Idempotent | Notes |
+|--------|------|------------|-------|
+| POST | `/v1/products/:id/variants/distribute` | requestId | `{ variants: [{ size?, color?, stock }] }`; first variants of a product with stock: Σ stock must equal `products.stock` (409 `STOCK_DISTRIBUTION_MISMATCH`); atomic, no cash, adjust moves with `variantId` |
+| POST | `/v1/products/:id/variants` | requestId | `{ size?, color?, sku?, stock?, unitCost? }`; opening stock = «inicial» move with `variantId`, no cash |
+| PATCH | `/v1/products/:id/variants/:variantId` | | size/color/sku only; stock only through moves |
+| POST | `/v1/products/:id/variants/:variantId/archive` | | owner; only at stock 0 (409 `VARIANT_HAS_STOCK`); row lock vs concurrent surtir. A return/void to an archived variant reactivates it (#59) |
+
+Product JSON carries `variants: [{ id, productId, size, color, sku, stock, archivedAt }]` (active only; `[]` without variants).
+`SaleLineDto.variantId?`, `SurtirDto.variantId?`, `ShrinkDto.variantId?`; sale/return lines and stock moves echo `variantId` only when set.
+Sale payload hash includes `variantId` per line **only when present**, so pre-B4 hashes are unchanged.
+
 ### Customers
 POST name, phone?. `Idempotency-Key` required (M6.0). Debt starts at 0. `code` (`DC-NNNN`) is assigned by the server, including archived, never reused. Client must not invent a code. Same requestId → same customer. Initial debt is a **separate** POST.
 `GET /v1/customers/:id/ledger` → customer + initials + sales (with lines/returns) + payments.
@@ -217,7 +235,8 @@ No `adjust` endpoint. No client `createdAt` in the past (Dexie tests only).
 ## 6. Returns
 
 `POST /v1/sales/:id/returns`  
-Dto: `{ lines: [{ saleLineId, qty }], requestId, note?, remainder?: "refund" | "credit" }`  
+Dto: `{ lines: [{ saleLineId, qty, variantId? }], requestId, note?, remainder?: "refund" | "credit" }`  
+**B4 legacy lines:** if the sale line has no variant and its product has active variants now, `variantId` (per line) is required: it must be an active variant of that product and business (404 otherwise); without it 409 `LEGACY_LINE_HAS_VARIANTS`. The variant and the product go up together and the stock_move and the return line carry that `variantId`. Ignored for lines sold with a variant and for products without variants. Money unchanged.  
 Server: remaining qty, snapshots from the **sale line** (not current catalog), `splitReturnSettlement` from DOMAIN. C04 (decision 6): the value lowers the customer's debt up to `customer.debt` — **this** sale's open balance first, then the other open debts FIFO; the rest is a cash refund on the original sale method (`remainder: refund`) or saldo a favor (`remainder: credit`). With a customer and a rest > 0, `remainder` is required online (422 `REMAINDER_CHOICE_REQUIRED`); an `X-Offline-Replay` sync without it becomes saldo a favor + `needsReview`. Walk-in sales always refund. Response adds `toCredit`, `remainderMode`, `needsReview`, `allocations[]`. stock_move `devolucion` does **not** reweight avg_cost. cash_move if refund>0. Original sale untouched. Hits **today’s** `occurred_on`, not the sale’s day.
 
 A voided sale (C07) accepts no more returns: 409 `ALREADY_REVERSED`.
@@ -230,7 +249,7 @@ All **owner only** (staff 403), **online only**, Idempotency-Key required (C02 h
 
 | Method and path | Body | Answer |
 |---|---|---|
-| `POST /v1/sales/:id/void` | `{ reasonCode, reasonText?, confirmOld?, requestId?, source? }` | 201 Reversal + `effects`, `warnings[]` |
+| `POST /v1/sales/:id/void` | `{ reasonCode, reasonText?, confirmOld?, requestId?, source?, lines?: [{ saleLineId, variantId }] }` — B4: `lines` gives the target variant of each affected line sold before its product had variants (same rules as returns; dryRun included). `lines` enters the payload hash only when present. | 201 Reversal + `effects`, `warnings[]` |
 | `POST /v1/customers/:id/payments/:paymentId/reverse` | same | same |
 | `POST /v1/customers/:id/payments/:paymentId/correct` | + `replacement { customerId, amount, method, note?, target?, overflow?, requestId }` (requestId ≠ the reversal key) | + `replacementPayment` (`replaces_payment_id` = original) |
 | `GET /v1/reversals?from&to&limit&cursor` | | paged list (`X-Has-More` / `X-Next-Cursor`) |

@@ -34,6 +34,13 @@ import { reversalsByTarget, type ReversalRef } from "../shared/reversal-lookup";
 import { afterCursor, NEWEST_FIRST, paged, pageProbe, type PageQuery } from "../shared/http/paging";
 import { imageJson } from "./media.service";
 import { isPayMethod } from "../shared/pay-methods";
+import { fashionLowStockThreshold } from "../shared/fashion-config";
+import { moveVariantStock, productsWithVariants, resolveVariant, variantJson, type VariantRow } from "../shared/variant-stock";
+
+const VARIANTS_INCLUDE = {
+  where: { archivedAt: null },
+  orderBy: [{ createdAt: "asc" as const }, { id: "asc" as const }],
+};
 
 function productJson(p: {
   id: string;
@@ -62,6 +69,7 @@ function productJson(p: {
     altText: string | null;
     createdAt: Date;
   }>;
+  variants?: VariantRow[];
 }) {
   return {
     id: p.id,
@@ -76,6 +84,8 @@ function productJson(p: {
     archivedAt: p.archivedAt,
     createdAt: p.createdAt,
     images: (p.images ?? []).map(imageJson),
+    // B4 — active sizes/colors; [] for products without variants.
+    variants: (p.variants ?? []).filter((v) => v.archivedAt == null).map(variantJson),
   };
 }
 
@@ -113,7 +123,7 @@ export class CatalogService {
   ) {
     const existing = await this.prisma.product.findUnique({
       where: { businessId_requestId: { businessId: ctx.businessId, requestId } },
-      include: { images: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] } },
+      include: { images: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] }, variants: VARIANTS_INCLUDE },
     });
     if (existing) return productJson(existing);
 
@@ -133,6 +143,14 @@ export class CatalogService {
     const id = randomUUID();
     const now = new Date();
     const occurredOn = occurredOnDate(ctx.timezone, now);
+    // B4 — fashion's default per-variant low-stock threshold (2, configurable); candy keeps 5.
+    const lowStockAt =
+      dto.lowStockAt ??
+      (ctx.mode === "fashion"
+        ? fashionLowStockThreshold(
+            (await this.prisma.business.findUnique({ where: { id: ctx.businessId }, select: { modesConfig: true } }))?.modesConfig,
+          )
+        : 5);
 
     try {
       const created = await this.prisma.$transaction(async (tx) => {
@@ -145,7 +163,7 @@ export class CatalogService {
             price,
             avgCost,
             stock,
-            lowStockAt: dto.lowStockAt ?? 5,
+            lowStockAt,
             sellable,
             kind,
             requestId,
@@ -178,7 +196,7 @@ export class CatalogService {
           where: {
             businessId_requestId: { businessId: ctx.businessId, requestId },
           },
-          include: { images: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] } },
+          include: { images: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] }, variants: VARIANTS_INCLUDE },
         });
         if (again) return productJson(again);
       }
@@ -190,7 +208,7 @@ export class CatalogService {
     const rows = await this.prisma.product.findMany({
       where: { businessId: ctx.businessId, archivedAt: null },
       orderBy: { name: "asc" },
-      include: { images: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] } },
+      include: { images: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] }, variants: VARIANTS_INCLUDE },
     });
     return rows.map(productJson);
   }
@@ -198,7 +216,7 @@ export class CatalogService {
   async getProduct(ctx: BusinessContext, id: string) {
     const p = await this.prisma.product.findFirst({
       where: { id, businessId: ctx.businessId },
-      include: { images: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] } },
+      include: { images: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] }, variants: VARIANTS_INCLUDE },
     });
     if (!p) throw new AppError(ERROR_CODES.NOT_FOUND, MESSAGES.notFound);
     return productJson(p);
@@ -256,7 +274,7 @@ export class CatalogService {
         ...(dto.sellable != null ? { sellable: dto.sellable } : {}),
         ...(nextKind === "combo" ? { sellable: false } : {}),
       },
-      include: { images: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] } },
+      include: { images: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] }, variants: VARIANTS_INCLUDE },
     });
     return productJson(updated);
   }
@@ -269,7 +287,7 @@ export class CatalogService {
     const updated = await this.prisma.product.update({
       where: { id },
       data: { archivedAt: new Date() },
-      include: { images: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] } },
+      include: { images: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] }, variants: VARIANTS_INCLUDE },
     });
     return productJson(updated);
   }
@@ -352,6 +370,10 @@ export class CatalogService {
           where: { id: dto.targetId, businessId: ctx.businessId, archivedAt: null },
         });
         if (!target) throw new AppError(ERROR_CODES.NOT_FOUND, MESSAGES.notFound);
+        // B4 — preparations are a candy (combo) flow; products with sizes/colors stay out.
+        if ((await productsWithVariants(tx, ctx.businessId, [source.id, target.id])).size > 0) {
+          throw new AppError(ERROR_CODES.VALIDATION, "No se prepara con productos que tienen tallas o colores.");
+        }
         if (source.stock <= 0) {
           throw new AppError(
             ERROR_CODES.INSUFFICIENT_STOCK,
@@ -928,6 +950,9 @@ export class CatalogService {
           where: { id: productId, businessId: ctx.businessId, archivedAt: null },
         });
         if (!product) throw new AppError(ERROR_CODES.NOT_FOUND, MESSAGES.notFound);
+        // B4 — a product with sizes/colors is restocked per variant.
+        const variant = await resolveVariant(tx, ctx.businessId, productId, dto.variantId);
+        if (variant) await moveVariantStock(tx, ctx.businessId, variant.id, dto.qty);
 
         const nextAvg = nextAvgCostAfterSurtir({
           sellable: product.sellable,
@@ -949,6 +974,7 @@ export class CatalogService {
             id,
             businessId: ctx.businessId,
             productId,
+            variantId: variant?.id ?? null,
             delta: dto.qty,
             reason: "surtir",
             unitCost,
@@ -1028,6 +1054,8 @@ export class CatalogService {
           where: { id: productId, businessId: ctx.businessId, archivedAt: null },
         });
         if (!product) throw new AppError(ERROR_CODES.NOT_FOUND, MESSAGES.notFound);
+        const variant = await resolveVariant(tx, ctx.businessId, productId, dto.variantId);
+        if (variant) await moveVariantStock(tx, ctx.businessId, variant.id, -dto.qty);
 
         const decremented = await tx.$executeRaw`
           UPDATE products
@@ -1050,6 +1078,7 @@ export class CatalogService {
             id: randomUUID(),
             businessId: ctx.businessId,
             productId,
+            variantId: variant?.id ?? null,
             delta: -dto.qty,
             reason: dto.reason,
             unitCost: product.avgCost,
@@ -1078,6 +1107,7 @@ export class CatalogService {
   private stockMoveJson(m: {
     id: string;
     productId: string;
+    variantId?: string | null;
     delta: number;
     reason: string;
     unitCost: bigint;
@@ -1089,6 +1119,7 @@ export class CatalogService {
     return {
       id: m.id,
       productId: m.productId,
+      ...(m.variantId ? { variantId: m.variantId } : {}),
       delta: m.delta,
       reason: m.reason,
       unitCost: copToJson(m.unitCost),

@@ -184,6 +184,7 @@ model Business {
   debtAllocations      DebtAllocation[]
   importIdMap          ImportIdMap[]
   productImages        ProductImage[]
+  productVariants      ProductVariant[]
   preparations         Preparation[]
   reversals            Reversal[]
   sequences            BusinessSequence[]
@@ -237,6 +238,7 @@ model Product {
   stockMoves   StockMove[]
   returnLines  SaleReturnLine[]
   images       ProductImage[]
+  variants     ProductVariant[]
   preparedFrom Preparation[]    @relation("PreparationSource")
   preparedInto Preparation[]    @relation("PreparationTarget")
 
@@ -359,10 +361,13 @@ model SaleLine {
   unitCost      BigInt @map("unit_cost")
   lineTotal     BigInt @map("line_total")
   legacyDexieId Int?   @map("legacy_dexie_id")
+  /// B4: the variant sold (null = product without variants).
+  variantId     String? @map("variant_id") @db.Uuid
 
   business    Business         @relation(fields: [businessId], references: [id])
   sale        Sale             @relation(fields: [saleId], references: [id])
   product     Product          @relation(fields: [productId], references: [id])
+  variant     ProductVariant?  @relation(fields: [variantId], references: [id], onDelete: Restrict)
   returnLines SaleReturnLine[]
 
   @@unique([businessId, legacyDexieId])
@@ -408,11 +413,14 @@ model SaleReturnLine {
   unitPrice     BigInt @map("unit_price")
   unitCost      BigInt @map("unit_cost")
   legacyDexieId Int?   @map("legacy_dexie_id")
+  /// B4: the variant returned (copied from the sale line).
+  variantId     String? @map("variant_id") @db.Uuid
 
-  business Business   @relation(fields: [businessId], references: [id])
-  ret      SaleReturn @relation(fields: [returnId], references: [id])
-  saleLine SaleLine   @relation(fields: [saleLineId], references: [id])
-  product  Product    @relation(fields: [productId], references: [id])
+  business Business        @relation(fields: [businessId], references: [id])
+  ret      SaleReturn      @relation(fields: [returnId], references: [id])
+  saleLine SaleLine        @relation(fields: [saleLineId], references: [id])
+  product  Product         @relation(fields: [productId], references: [id])
+  variant  ProductVariant? @relation(fields: [variantId], references: [id], onDelete: Restrict)
 
   @@unique([businessId, legacyDexieId])
   @@map("sale_return_lines")
@@ -433,10 +441,13 @@ model StockMove {
   occurredOn    DateTime        @map("occurred_on") @db.Date
   createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   legacyDexieId Int?            @map("legacy_dexie_id")
+  /// B4: the variant whose stock moved (null = product without variants).
+  variantId     String?         @map("variant_id") @db.Uuid
 
-  business Business  @relation(fields: [businessId], references: [id])
-  product  Product   @relation(fields: [productId], references: [id])
-  supplier Supplier? @relation(fields: [supplierId], references: [id])
+  business Business        @relation(fields: [businessId], references: [id])
+  product  Product         @relation(fields: [productId], references: [id])
+  supplier Supplier?       @relation(fields: [supplierId], references: [id])
+  variant  ProductVariant? @relation(fields: [variantId], references: [id], onDelete: Restrict)
 
   @@unique([businessId, requestId])
   @@unique([businessId, legacyDexieId])
@@ -695,6 +706,34 @@ model ImportIdMap {
 
   @@id([businessId, tableName, dexieId])
   @@map("import_id_map")
+}
+
+/// B4 — a size/color of a product with its own stock. When a product has
+/// active variants, products.stock = Σ variant stock (kept in the same tx).
+model ProductVariant {
+  id         String    @id @db.Uuid
+  businessId String    @map("business_id") @db.Uuid
+  productId  String    @map("product_id") @db.Uuid
+  size       String?
+  color      String?
+  sku        String?
+  stock      Int       @default(0)
+  requestId  String?   @map("request_id") @db.Uuid
+  /// B4 — sha256 of the create payload bound to request_id (same key + other body → 422).
+  payloadHash String?  @map("payload_hash")
+  archivedAt DateTime? @map("archived_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  business    Business         @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  product     Product          @relation(fields: [productId], references: [id], onDelete: Restrict)
+  saleLines   SaleLine[]
+  returnLines SaleReturnLine[]
+  stockMoves  StockMove[]
+
+  @@unique([businessId, requestId])
+  @@index([businessId, productId])
+  @@map("product_variants")
 }
 
 model ProductImage {

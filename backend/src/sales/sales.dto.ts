@@ -26,6 +26,11 @@ export class SaleLineDto {
   @IsUUID()
   productId!: string;
 
+  /** B4: required when the product has sizes/colors; omitted otherwise. */
+  @IsOptional()
+  @IsUUID()
+  variantId?: string;
+
   @IsInt()
   @Min(1)
   qty!: number;
@@ -127,6 +132,11 @@ export class ReturnLineDto {
   @IsInt()
   @Min(1)
   qty!: number;
+
+  /** B4 — legacy line of a product that now has variants: the size/color the units go back to. */
+  @IsOptional()
+  @IsUUID()
+  variantId?: string;
 }
 
 export class CreateReturnDto {

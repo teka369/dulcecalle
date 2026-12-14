@@ -142,8 +142,4 @@ export const COMING_SOON = {
     title: "Ingresos",
     detail: "Aquí vas a registrar los ingresos del negocio sin productos ni caja. Llega en un próximo bloque; por ahora no hay nada que mostrar.",
   },
-  variantes: {
-    title: "Tallas y colores",
-    detail: "Las variantes de cada prenda (talla y color, con su propio stock) llegan en un próximo bloque. Por ahora cada producto se maneja sin variantes.",
-  },
 } as const;

@@ -18,9 +18,17 @@ import { HeroSearch } from "@/components/ui/HeroSearch";
 import { Sheet } from "@/components/ui/Sheet";
 import { StateBlock } from "@/components/ui/StateBlock";
 import { ActionBar, ACTION_BAR_SPACE } from "@/components/ui/ActionBar";
+import { useBusinessMode } from "@/components/brand/use-business-mode";
+import { FashionQuickSale } from "@/components/fashion/FashionQuickSale";
 import { RejectedSaleBanner, withRejectedParam } from "@/components/sale/RejectedSaleBanner";
 
+/** B4: fashion sells per size/color in its own fast flow; candy keeps the current screen. */
 export default function NuevaVentaPage() {
+  const mode = useBusinessMode();
+  return mode === "fashion" ? <FashionQuickSale /> : <CandyNuevaVenta />;
+}
+
+function CandyNuevaVenta() {
   const router = useRouter();
   const { items, setQty, setUnitPrice, totalQty } = useCart();
   const [products, setProducts] = useState<RemoteProduct[]>([]);

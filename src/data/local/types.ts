@@ -163,6 +163,8 @@ export type LocalProduct = {
   updatedAt: number;
   /** Mirror of the server gallery (position order). Managed by sync. */
   images: LocalProductImage[];
+  /** B4 — CACHE / OPTIMISTIC mirror of the server variants (fashion). */
+  variants?: Array<{ id: string; productId: string; size: string | null; color: string | null; sku: string | null; stock: number }>;
 };
 
 /** Preparation record: combo → finished units. Immutable history. */

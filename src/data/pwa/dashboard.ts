@@ -6,6 +6,7 @@ import {
 } from "@/domain/dashboard/snapshot";
 import { addCop } from "@/domain/money";
 import { bogotaHour } from "@/domain/dashboard/week";
+import { lowStockRows, lowStockRule } from "@/domain/dashboard/low-stock";
 import { isNetworkError } from "../errors";
 import { getPwaApi } from "./api";
 import type { HttpRepository } from "../http/repository";
@@ -124,15 +125,14 @@ export async function loadDashboardResult(api: HttpRepository = getPwaApi()): Pr
     .map((c) => ({ id: c.id, name: c.name, debt: c.debt }))
     .sort((a, b) => b.debt - a.debt);
   const debtTotal = debtors.reduce((s, c) => addCop(s, c.debt), 0);
-  const lowStock = products
-    .filter((p) => p.stock <= p.lowStockAt)
-    .map((p) => ({
-      id: p.id,
-      name: p.name,
-      stock: p.stock,
-      lowStockAt: p.lowStockAt,
-    }))
-    .sort((a, b) => a.stock - b.stock);
+  // BUG-59-2: fashion lists by the configured threshold per variant (default 2); candy as before.
+  let rule = lowStockRule(branding?.mode, branding?.lowStockThreshold);
+  if (rule.kind === "fashion" && cachedBranding) {
+    // The cache may predate a threshold change: refresh (falls back to the cache offline).
+    const fresh = await refreshActiveBranding(api).catch(() => null);
+    if (fresh) rule = lowStockRule(fresh.mode, fresh.lowStockThreshold);
+  }
+  const lowStock = lowStockRows(products, rule);
 
   const customersById = new Map(customers.map((c) => [c.id, c]));
   const activity: DashboardSnapshot["activity"] = [];

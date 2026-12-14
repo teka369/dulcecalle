@@ -3,6 +3,7 @@ import {
   IsBoolean,
   IsDefined,
   IsEnum,
+  IsArray,
   IsIn,
   IsInt,
   IsObject,
@@ -28,8 +29,24 @@ export const REVERSAL_REASONS = [
 ] as const;
 export type ReversalReasonCode = (typeof REVERSAL_REASONS)[number];
 
+/** B4 — void of a sale: target size/color for a line sold before its product had variants. */
+export class VoidVariantTargetDto {
+  @IsUUID()
+  saleLineId!: string;
+
+  @IsUUID()
+  variantId!: string;
+}
+
 /** POST sales/:id/void and POST customers/:id/payments/:paymentId/reverse. */
 export class ReverseDto {
+  /** B4 — per affected legacy line (void of a sale only). */
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => VoidVariantTargetDto)
+  lines?: VoidVariantTargetDto[];
+
   @IsEnum(REVERSAL_REASONS)
   reasonCode!: ReversalReasonCode;
 

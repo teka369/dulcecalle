@@ -59,6 +59,27 @@ export type RemoteProductImage = {
   createdAt: number;
 };
 
+/** B4 — a size/color of a product with its own stock (fashion). */
+export type RemoteVariant = {
+  id: string;
+  productId: string;
+  size: string | null;
+  color: string | null;
+  sku: string | null;
+  stock: number;
+};
+
+export function mapVariant(raw: Record<string, unknown>): RemoteVariant {
+  return {
+    id: asUuid(raw.id, "variant.id"),
+    productId: asUuid(raw.productId, "variant.productId"),
+    size: raw.size == null ? null : String(raw.size),
+    color: raw.color == null ? null : String(raw.color),
+    sku: raw.sku == null ? null : String(raw.sku),
+    stock: Number(raw.stock ?? 0),
+  };
+}
+
 export type RemoteProduct = {
   id: string;
   name: string;
@@ -74,6 +95,8 @@ export type RemoteProduct = {
   archivedAt: string | null;
   createdAt: number;
   images: RemoteProductImage[];
+  /** B4 — active sizes/colors. Absent = product without variants (candy, legacy). */
+  variants?: RemoteVariant[];
 };
 
 function asPositiveIntOrNull(value: unknown): number | null {
@@ -117,6 +140,9 @@ export function mapProduct(raw: Record<string, unknown>): RemoteProduct {
     images: Array.isArray(raw.images)
       ? (raw.images as Record<string, unknown>[]).map(mapProductImage)
       : [],
+    ...(Array.isArray(raw.variants) && raw.variants.length > 0
+      ? { variants: (raw.variants as Record<string, unknown>[]).map(mapVariant) }
+      : {}),
   };
 }
 
@@ -177,6 +203,8 @@ export function mapCustomer(raw: Record<string, unknown>): RemoteCustomer {
 export type RemoteSaleLine = {
   id: string;
   productId: string;
+  /** B4 — the size/color sold. Absent = sold without variants. */
+  variantId?: string;
   productName: string;
   qty: number;
   unitPrice: number;
@@ -286,6 +314,8 @@ export function mapSale(raw: Record<string, unknown>): RemoteSale {
       return {
         id: asUuid(l.id, "line.id"),
         productId: asUuid(l.productId, "line.productId"),
+        // B4 — the size/color sold (absent = sold without variants).
+        ...(typeof l.variantId === "string" && l.variantId ? { variantId: l.variantId } : {}),
         productName: String(l.productName ?? ""),
         qty: Number(l.qty),
         unitPrice: asCopJson(l.unitPrice, "unitPrice"),

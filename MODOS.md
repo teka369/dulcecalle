@@ -21,7 +21,8 @@ Cada negocio tiene un modo que se elige en el registro y no cambia después. El 
 - `fashion`: «Clientes» y «Ventas» (el historial) están en Más. Inicio no muestra «Por cobrar» ni «Fiados pendientes». La ficha del cliente no ofrece abonos, deudas anteriores ni saldo a favor.
 - `ledger`: sin caja ni inventario en la navegación, en Inicio, en Más ni en Estadísticas. Si se entra por URL a una pantalla de caja o inventario, se ve un aviso «Este negocio no …» en lugar del formulario.
 - `/apartados` solo existe en `fashion` y `/ingresos` solo en `ledger`; en otro modo se ve el mismo aviso honesto «Este negocio no …» (solo en la app; los guards del servidor llegan con sus bloques).
-- Pantallas de bloques futuros (**Apartados**, **Ingresos** y las **variantes** de talla/color en el inventario de ropa) se muestran solo como un estado vacío honesto que dice qué viene. Sin datos de ejemplo.
+- Pantallas de bloques futuros (**Apartados** e **Ingresos**) se muestran solo como un estado vacío honesto que dice qué viene. Sin datos de ejemplo.
+- B4: las **variantes** de talla/color ya existen en `fashion` (inventario visual y venta rápida). Ver `VARIANTES.md`.
 
 ## Transferencia (Bancolombia)
 

@@ -104,6 +104,7 @@ function fakePrisma(seedImages: Row[] = [{ businessId: BIZ, productId: "p1", pub
     product: table("product"),
     productImage: table("productImage"),
     preparation: table("preparation"),
+    productVariant: table("productVariant"),
     setting: table("setting"),
     importIdMap: table("importIdMap"),
   };
@@ -175,6 +176,7 @@ describe("BusinessDataService.resetData", () => {
       "productImage.findMany",
       "productImage.deleteMany",
       "preparation.deleteMany",
+      "productVariant.deleteMany",
       "product.deleteMany",
     ]);
   });

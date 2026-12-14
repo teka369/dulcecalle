@@ -18,7 +18,7 @@ import type {
 } from "../local/types";
 import type { SaleDetailResult } from "./offline-sales";
 
-export type ReturnLineInput = { saleLineId: string; qty: number };
+export type ReturnLineInput = { saleLineId: string; qty: number; /** B4 — target size/color of a legacy line. */ variantId?: string };
 
 /** C04 — what to do with value left after the customer's debts. */
 export type ReturnRemainder = "refund" | "credit";
@@ -56,7 +56,8 @@ function readPayload(op: OutboxItem): ReturnPayload | null {
     const saleLineId = (line as { saleLineId?: unknown }).saleLineId;
     const qty = (line as { qty?: unknown }).qty;
     if (typeof saleLineId !== "string" || typeof qty !== "number") continue;
-    parsed.push({ saleLineId, qty });
+    const variantId = (line as { variantId?: unknown }).variantId;
+    parsed.push({ saleLineId, qty, ...(typeof variantId === "string" && variantId ? { variantId } : {}) });
   }
   const remainder = (raw as { remainder?: unknown }).remainder;
   return {

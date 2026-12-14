@@ -17,6 +17,8 @@ import {
   mapToday,
   mapCashMove,
   mapStockMove,
+  mapVariant,
+  type RemoteVariant,
   mapExpense,
   mapSupplier,
   mapReturn,
@@ -63,7 +65,8 @@ export type PatchProductInput = {
 };
 
 export type CreateSaleInput = {
-  lines: Array<{ id?: string; productId: string; qty: number; unitPrice?: number }>;
+  /** B4: variantId only for products with sizes/colors (omitted otherwise, same hash as before). */
+  lines: Array<{ id?: string; productId: string; variantId?: string; qty: number; unitPrice?: number }>;
   paymentKind: "paid" | "partial" | "credit";
   customerId?: string;
   amountReceived: number;
@@ -87,6 +90,8 @@ export type ReversalBody = {
   reasonText?: string;
   confirmOld?: boolean;
   source?: "undo" | "manual";
+  /** B4 — void of a sale: target size/color per line sold before its product had variants. */
+  lines?: Array<{ saleLineId: string; variantId: string }>;
 };
 
 /** C07 — 201 reversal (or 200 dryRun preview). Amounts are COP numbers. */
@@ -816,6 +821,7 @@ export class HttpRepository {
         method: "Efectivo" | "Nequi" | "Transferencia";
         supplierId?: string | null;
         note?: string;
+        variantId?: string;
       },
       requestId: string,
     ): Promise<RemoteStockMove> => {
@@ -830,6 +836,7 @@ export class HttpRepository {
             "method",
             "supplierId",
             "note",
+            "variantId",
           ]),
           idempotencyKey: requestId,
         },
@@ -844,6 +851,7 @@ export class HttpRepository {
         qty: number;
         reason: "me_lo_comi" | "regalar" | "perdido";
         note?: string;
+        variantId?: string;
       },
       requestId: string,
     ): Promise<RemoteStockMove> => {
@@ -855,11 +863,48 @@ export class HttpRepository {
             "qty",
             "reason",
             "note",
+            "variantId",
           ]),
           idempotencyKey: requestId,
         },
       );
       return mapStockMove(row);
+    },
+
+    /** B4 — sizes/colors (fashion). Online only: they change the catalog shape. */
+    createVariant: async (
+      productId: string,
+      input: { size?: string; color?: string; sku?: string; stock?: number },
+      requestId: string,
+    ): Promise<RemoteVariant> => {
+      const row = await this.http.request<Record<string, unknown>>("POST", `/products/${productId}/variants`, {
+        body: dtoBody(input as Record<string, unknown>, ["size", "color", "sku", "stock"]),
+        idempotencyKey: requestId,
+      });
+      return mapVariant(row);
+    },
+
+    /** B4 — first variants of a product with stock: spread its units (sum must equal the stock). */
+    distributeVariants: async (
+      productId: string,
+      variants: Array<{ size?: string; color?: string; stock: number }>,
+      requestId: string,
+    ): Promise<RemoteVariant[]> => {
+      const res = await this.http.request<{ variants: Record<string, unknown>[] }>(
+        "POST",
+        `/products/${productId}/variants/distribute`,
+        { body: { variants }, idempotencyKey: requestId },
+      );
+      return res.variants.map(mapVariant);
+    },
+
+    archiveVariant: async (productId: string, variantId: string): Promise<RemoteVariant> => {
+      const row = await this.http.request<Record<string, unknown>>(
+        "POST",
+        `/products/${productId}/variants/${variantId}/archive`,
+        { body: {} },
+      );
+      return mapVariant(row);
     },
 
     moves: async (productId: string): Promise<RemoteStockMove[]> => {
@@ -953,7 +998,7 @@ export class HttpRepository {
     createReturn: async (
       saleId: string,
       input: {
-        lines: Array<{ saleLineId: string; qty: number }>;
+        lines: Array<{ saleLineId: string; qty: number; variantId?: string }>;
         note?: string;
         /** C04 — what to do with value left after debts (T33: always explicit). */
         remainder?: "refund" | "credit";

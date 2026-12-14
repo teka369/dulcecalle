@@ -3,6 +3,7 @@ import { Injectable } from "@nestjs/common";
 import { randomUUID } from "crypto";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
+import { resolveLegacyVariantTargets, productsWithVariants, resolveVariant, moveVariantStock, variantLabel } from "../shared/variant-stock";
 import { AppError, ERROR_CODES, MESSAGES } from "../shared/errors";
 import { addCop, asCop, copToJson, mulCop } from "../shared/money";
 import { occurredOnDate, dateKey } from "../shared/clock";
@@ -48,6 +49,7 @@ function saleJson(s: {
   lines?: Array<{
     id: string;
     productId: string;
+    variantId?: string | null;
     productName: string;
     qty: number;
     unitPrice: bigint;
@@ -72,6 +74,7 @@ function saleJson(s: {
     lines: s.lines?.map((l) => ({
       id: l.id,
       productId: l.productId,
+      ...(l.variantId ? { variantId: l.variantId } : {}),
       productName: l.productName,
       qty: l.qty,
       unitPrice: copToJson(l.unitPrice),
@@ -99,6 +102,7 @@ function returnJson(r: {
     id: string;
     saleLineId: string;
     productId: string;
+    variantId?: string | null;
     qty: number;
     unitPrice: bigint;
     unitCost: bigint;
@@ -117,6 +121,7 @@ function returnJson(r: {
       id: l.id,
       saleLineId: l.saleLineId,
       productId: l.productId,
+      ...(l.variantId ? { variantId: l.variantId } : {}),
       qty: l.qty,
       unitPrice: copToJson(l.unitPrice),
       unitCost: copToJson(l.unitCost),
@@ -131,7 +136,7 @@ function saleStoredPayloadMatches(
     amountReceived: bigint;
     method: string | null;
     note: string | null;
-    lines?: Array<{ productId: string; qty: number; unitPrice: bigint }>;
+    lines?: Array<{ productId: string; qty: number; unitPrice: bigint; variantId?: string | null }>;
   },
   dto: CreateSaleDto,
 ): boolean {
@@ -143,6 +148,7 @@ function saleStoredPayloadMatches(
   for (const line of incoming) {
     const idx = unused.findIndex((s) => {
       if (s.productId !== line.productId || s.qty !== line.qty) return false;
+      if ((s.variantId ?? null) !== (line.variantId ?? null)) return false;
       // create() hashes `unitPrice ?? null`; omitted price means the catalog
       // value that was stored on the line.
       if (line.unitPrice == null) return true;
@@ -168,7 +174,10 @@ export class SalesService {
   async create(ctx: BusinessContext, dto: CreateSaleDto, requestId: string) {
     // C02 / DC-13 — the key is bound to the sale payload (lines in order).
     const hash = payloadHash({
-      lines: (dto.lines ?? []).map((l) => [l.productId, l.qty, l.unitPrice ?? null]),
+      // B4: variantId only when present, so pre-B4 hashes stay byte-identical.
+      lines: (dto.lines ?? []).map((l) =>
+        l.variantId ? [l.productId, l.qty, l.unitPrice ?? null, l.variantId] : [l.productId, l.qty, l.unitPrice ?? null],
+      ),
       paymentKind: dto.paymentKind,
       customerId: dto.customerId ?? null,
       amountReceived: String(dto.amountReceived),
@@ -266,11 +275,14 @@ export class SalesService {
           },
         });
         const byId = new Map(products.map((p) => [p.id, p]));
+        // B4 — products with active variants must be sold per variant.
+        const withVariants = await productsWithVariants(tx, ctx.businessId, products.map((p) => p.id));
 
         let saleTotal = 0n;
         const prepared: Array<{
           id?: string;
           productId: string;
+          variantId: string | null;
           productName: string;
           qty: number;
           unitPrice: bigint;
@@ -299,14 +311,20 @@ export class SalesService {
               `El producto "${product.name}" es un insumo y no se puede vender.`,
             );
           }
+          const variant = await resolveVariant(tx, ctx.businessId, product.id, line.variantId, {
+            hasVariants: withVariants.has(product.id),
+          });
           const unitPrice = resolveUnitPrice(product.price, line.unitPrice);
           const unitCost = asCop(product.avgCost);
           const lineTotal = mulCop(unitPrice, line.qty);
           saleTotal = addCop(saleTotal, lineTotal);
+          const label = variant ? variantLabel(variant) : "";
           prepared.push({
             id: line.id,
             productId: product.id,
-            productName: product.name,
+            variantId: variant?.id ?? null,
+            // B4: the frozen line name carries size/color so history and receipts show it.
+            productName: label ? `${product.name} (${label})` : product.name,
             qty: line.qty,
             unitPrice,
             unitCost,
@@ -370,6 +388,7 @@ export class SalesService {
               businessId: ctx.businessId,
               saleId,
               productId: line.productId,
+              variantId: line.variantId,
               productName: line.productName,
               qty: line.qty,
               unitPrice: line.unitPrice,
@@ -393,12 +412,17 @@ export class SalesService {
               MESSAGES.insufficientStock,
             );
           }
+          if (line.variantId) {
+            // Same delta on the variant, same tx: products.stock stays sum of variants.
+            await moveVariantStock(tx, ctx.businessId, line.variantId, -line.qty, line.productName);
+          }
 
           await tx.stockMove.create({
             data: {
               id: randomUUID(),
               businessId: ctx.businessId,
               productId: line.productId,
+              variantId: line.variantId,
               delta: -line.qty,
               reason: "sale",
               unitCost: line.unitCost,
@@ -714,6 +738,9 @@ export class SalesService {
         const prepared: Array<{
           saleLineId: string;
           productId: string;
+          variantId: string | null;
+          /** B4 — target chosen for a legacy line (request variantId). */
+          chosenTarget: string | null;
           qty: number;
           unitPrice: bigint;
           unitCost: bigint;
@@ -736,6 +763,8 @@ export class SalesService {
           prepared.push({
             saleLineId: line.id,
             productId: line.productId,
+            variantId: line.variantId,
+            chosenTarget: row.variantId ?? null,
             qty: row.qty,
             unitPrice: line.unitPrice,
             unitCost: line.unitCost,
@@ -746,6 +775,7 @@ export class SalesService {
         if (prepared.length === 0) {
           throw new AppError(ERROR_CODES.VALIDATION, MESSAGES.returnEmpty);
         }
+        await resolveLegacyVariantTargets(tx, ctx.businessId, prepared);
 
         let customerDebt = 0n;
         let customerBefore: { id: string; code: string; name: string; debt: bigint; creditBalance: bigint } | null = null;
@@ -845,6 +875,11 @@ export class SalesService {
         }
 
         for (const row of prepared) {
+          // B4 — units go back to the line's variant; an archived one is reactivated
+          // (or its active twin gets them). Same tx as the stock move.
+          if (row.variantId) {
+            row.variantId = await moveVariantStock(tx, ctx.businessId, row.variantId, row.qty, undefined, { reactivate: true });
+          }
           await tx.saleReturnLine.create({
             data: {
               id: randomUUID(),
@@ -852,6 +887,7 @@ export class SalesService {
               returnId,
               saleLineId: row.saleLineId,
               productId: row.productId,
+              variantId: row.variantId,
               qty: row.qty,
               unitPrice: row.unitPrice,
               unitCost: row.unitCost,
@@ -871,6 +907,7 @@ export class SalesService {
               id: randomUUID(),
               businessId: ctx.businessId,
               productId: row.productId,
+              variantId: row.variantId,
               delta: row.qty,
               reason: "devolucion",
               unitCost: row.unitCost,

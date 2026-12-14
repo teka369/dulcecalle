@@ -28,8 +28,15 @@ import { ListErrorState } from "@/components/ui/ListErrorState";
 import { SkeletonHero, SkeletonRows } from "@/components/ui/Skeleton";
 import { ActionBar, ACTION_BAR_SPACE } from "@/components/ui/ActionBar";
 import { ActionToast } from "@/components/ui/ActionToast";
+import { VariantPicker } from "@/components/fashion/VariantPicker";
 import { QtyStepper } from "./QtyStepper";
 import { stockAfter, units } from "./inventory";
+
+/** B4 — units the write-off can take: the chosen variant's, else the product total. */
+function availableFor(product: RemoteProduct, variantId: string | null): number {
+  const v = variantId ? product.variants?.find((x) => x.id === variantId) : undefined;
+  return v ? v.stock : product.stock;
+}
 
 export function ShrinkForm({
   title,
@@ -51,6 +58,8 @@ export function ShrinkForm({
   const id = useEntityId();
   const [product, setProduct] = useState<RemoteProduct | null>(null);
   const [qtyRaw, setQtyRaw] = useState("");
+  // B4 — the size/color written off (only for products with variants).
+  const [variantId, setVariantId] = useState<string | null>(null);
   usePrefill("cantidad", setQtyRaw);
   const rejected = useRejectedCorrection();
   const [note, setNote] = useState("");
@@ -84,16 +93,17 @@ export function ShrinkForm({
 
   const valid = useMemo(() => {
     if (!product) return false;
-    const q = validateShrinkQty(qtyRaw, product.stock);
+    if ((product.variants?.length ?? 0) > 0 && !variantId) return false;
+    const q = validateShrinkQty(qtyRaw, availableFor(product, variantId));
     if ("error" in q) return false;
     if (requireMotivo && validateMotivo(note) != null) return false;
     return true;
-  }, [product, qtyRaw, note, requireMotivo]);
+  }, [product, qtyRaw, note, requireMotivo, variantId]);
 
   async function confirm() {
     if (!product || busy) return;
     setError(null);
-    const q = validateShrinkQty(qtyRaw, product.stock);
+    const q = validateShrinkQty(qtyRaw, availableFor(product, variantId));
     if ("error" in q) {
       setError(q.error);
       return;
@@ -115,6 +125,7 @@ export function ShrinkForm({
         note: showNote ? note : undefined,
         motivoRaw: requireMotivo ? note : undefined,
         requestId: requestIdRef.current,
+        ...(variantId ? { variantId } : {}),
       });
       setToast(toastText);
       rejected.afterSave(() => {
@@ -179,7 +190,10 @@ export function ShrinkForm({
       </HeroBlock>
 
       <Sheet>
-        <QtyStepper label="Cantidad" value={qtyRaw} onChange={setQtyRaw} max={product.stock} />
+        {product.variants?.length ? (
+          <VariantPicker variants={product.variants} value={variantId} onChange={setVariantId} disableEmpty />
+        ) : null}
+        <QtyStepper label="Cantidad" value={qtyRaw} onChange={setQtyRaw} max={availableFor(product, variantId)} />
 
         {(showNote || requireMotivo) && (
           <div>
