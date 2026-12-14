@@ -28,6 +28,7 @@ import { copString, isoInZone } from "../shared/canonical";
 import { emitAllocationReceipt, emitReceipt, receiptRefs } from "../receipts/receipt-emit";
 import { asPayMethod, isPayMethod, type PayMethod } from "../shared/pay-methods";
 import { assertModeAllows } from "../shared/mode-policy";
+import { assertReservationsFit } from "../shared/layaway-reserve";
 
 function saleJson(s: {
   id: string;
@@ -433,6 +434,9 @@ export class SalesService {
             },
           });
         }
+
+        // B5 — units held by active apartados are not for sale (computed reservation).
+        await assertReservationsFit(tx, ctx.businessId, prepared);
 
         if (amountReceived > 0n && method) {
           const opens = await tx.cashSession.findMany({

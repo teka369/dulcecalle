@@ -154,6 +154,11 @@ export class BusinessDataService {
       });
       // C04 — allocations reference sales, initial debts and customers: first.
       await wipe(tx, "debtAllocations", (where) => tx.debtAllocation.deleteMany({ where }));
+      // B5 — apartados reference sales, customers, products and variants: first.
+      await wipe(tx, "layawayEvents", (where) => tx.layawayEvent.deleteMany({ where }));
+      await wipe(tx, "layawayPayments", (where) => tx.layawayPayment.deleteMany({ where }));
+      await wipe(tx, "layawayLines", (where) => tx.layawayLine.deleteMany({ where }));
+      await wipe(tx, "layaways", (where) => tx.layaway.deleteMany({ where }));
       // C07 — reversals are never deleted except by this business wipe.
       await wipe(tx, "reversals", (where) => tx.reversal.deleteMany({ where }));
       await wipe(tx, "saleReturnLines", (where) => tx.saleReturnLine.deleteMany({ where }));

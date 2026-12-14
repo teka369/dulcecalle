@@ -10,6 +10,8 @@ export type FashionVariant = {
   color: string | null;
   sku?: string | null;
   stock: number;
+  /** B5 — units held by active apartados. */
+  reserved?: number;
 };
 
 export type FashionProduct = {
@@ -18,6 +20,8 @@ export type FashionProduct = {
   price: number;
   stock: number;
   variants?: FashionVariant[];
+  /** B5 — units held by active apartados. */
+  reserved?: number;
 };
 
 export const DEFAULT_LOW_STOCK_THRESHOLD = 2;

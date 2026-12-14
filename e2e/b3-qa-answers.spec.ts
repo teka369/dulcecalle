@@ -47,7 +47,8 @@ for (const mode of ["candy", "fashion", "ledger"] as const) {
     await page.goto("/mas");
     if (mode !== "candy") await expect(page.getByRole("navigation", { name: "Navegación principal" })).toHaveAttribute("data-mode", mode, { timeout: 15_000 });
     await page.goto("/apartados");
-    if (mode === "fashion") await expect(page.locator('[data-testid="coming-soon"][data-kind="apartados"]')).toBeVisible({ timeout: 15_000 });
+    // B5: fashion now has the real panel (empty here: the fake API has no apartados).
+    if (mode === "fashion") await expect(page.getByTestId("layaways-empty")).toBeVisible({ timeout: 15_000 });
     else await expect(page.getByTestId("mode-unavailable")).toHaveAttribute("data-feature", "apartados", { timeout: 15_000 });
     await page.goto("/ingresos");
     if (mode === "ledger") await expect(page.locator('[data-testid="coming-soon"][data-kind="ingresos"]')).toBeVisible({ timeout: 15_000 });

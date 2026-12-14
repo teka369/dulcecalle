@@ -91,6 +91,8 @@ type Prepared = {
   debtDelta: bigint;
   creditDelta: bigint;
   cash: { amount: bigint; method: Method } | null;
+  /** B5 (Jefecito Q1): layaway sale void refunds split by the original payments' methods. */
+  cashParts?: Array<{ amount: bigint; method: Method }>;
   stock: Array<{ productId: string; variantId?: string | null; chosenTarget?: string | null; qty: number; unitCost: bigint }>;
   before: Snapshot;
   after: Snapshot;
@@ -509,14 +511,15 @@ export class ReversalsService {
   }
 
   private async applyEffects(tx: Tx, ctx: BusinessContext, reversalId: string, number: string, p: Prepared, now: Date) {
-    if (p.cash) {
+    const outs = p.cashParts && p.cashParts.length > 0 ? p.cashParts : p.cash ? [p.cash] : [];
+    for (const out of outs) {
       await tx.cashMove.create({
         data: {
           id: randomUUID(),
           businessId: ctx.businessId,
-          amount: p.cash.amount,
+          amount: out.amount,
           direction: "out",
-          method: p.cash.method,
+          method: out.method,
           kind: "reverso",
           // G4 / I-R10 — always today's open caja, never «sin asignar».
           sessionId: p.todaySessionId,
@@ -584,7 +587,15 @@ export class ReversalsService {
   private async dayAndCaja(
     tx: Tx,
     ctx: BusinessContext,
-    args: { originalOccurredOn: Date; cash: { amount: bigint; method: Method } | null; confirmOld: boolean; forUpdate: boolean; requestedAt: Date },
+    args: {
+      originalOccurredOn: Date;
+      cash: { amount: bigint; method: Method } | null;
+      /** Split refund (layaway sale): expected cash per method after each part. */
+      cashParts?: Array<{ amount: bigint; method: Method }>;
+      confirmOld: boolean;
+      forUpdate: boolean;
+      requestedAt: Date;
+    },
   ) {
     const today = occurredOnDate(ctx.timezone, args.requestedAt);
     const blockers: Blocker[] = [];
@@ -609,9 +620,10 @@ export class ReversalsService {
     if (openToday) {
       const session = await tx.cashSession.findUniqueOrThrow({ where: { id: openToday } });
       const exp = await this.cash.expectedForSession(session, tx as unknown as PrismaService);
-      const out = args.cash?.amount ?? 0n;
-      const efAfter = args.cash?.method === "Efectivo" ? exp.efectivo - out : exp.efectivo;
-      const nqAfter = args.cash?.method === "Nequi" ? exp.nequi - out : exp.nequi;
+      const parts = args.cashParts ?? (args.cash ? [args.cash] : []);
+      const outOf = (m: Method) => parts.filter((c) => c.method === m).reduce((a, c) => a + c.amount, 0n);
+      const efAfter = exp.efectivo - outOf("Efectivo");
+      const nqAfter = exp.nequi - outOf("Nequi");
       cashBefore = { sessionId: openToday, expectedEfectivo: n(exp.efectivo), expectedNequi: n(exp.nequi) };
       cashAfter = { sessionId: openToday, expectedEfectivo: n(efAfter), expectedNequi: n(nqAfter) };
       // Decision 10 — allowed with a warning; the cierre difference shows it.
@@ -759,10 +771,50 @@ export class ReversalsService {
       throw e;
     }
     const method: Method | null = isPayMethod(sale.method) ? sale.method : null;
-    const cash = plan.cashOut > 0n ? { amount: plan.cashOut, method: method ?? "Efectivo" } : null;
+    let cash = plan.cashOut > 0n ? { amount: plan.cashOut, method: method ?? "Efectivo" } : null;
+    // B5 (Jefecito Q1) — a delivered apartado's sale: each method gets back exactly
+    // the net it brought in (abonos − refunds by method). If earlier returns already
+    // refunded part (with the sale's method), only what is left goes out, taken from
+    // the sale's method first and then the others, never more than each method's net.
+    let cashParts: Array<{ amount: bigint; method: Method }> | undefined;
+    const layaway = cash
+      ? await tx.layaway.findFirst({ where: { businessId: ctx.businessId, saleId }, select: { id: true } })
+      : null;
+    if (cash && layaway) {
+      const pays = await tx.layawayPayment.findMany({ where: { businessId: ctx.businessId, layawayId: layaway.id } });
+      const order: Method[] = ["Efectivo", "Nequi", "Transferencia"];
+      const net = new Map<Method, bigint>();
+      for (const p of pays) {
+        if (!p.method || !isPayMethod(p.method)) continue;
+        const m = asPayMethod(p.method);
+        net.set(m, (net.get(m) ?? 0n) + (p.kind === "refund" ? -p.amount : p.amount));
+      }
+      for (const r of sale.returns) {
+        if (r.refundAmount <= 0n || !r.method || !isPayMethod(r.method)) continue;
+        const m = asPayMethod(r.method);
+        net.set(m, (net.get(m) ?? 0n) - r.refundAmount);
+      }
+      const total = order.reduce((a, m) => a + ((net.get(m) ?? 0n) > 0n ? net.get(m)! : 0n), 0n);
+      if (total === plan.cashOut) {
+        cashParts = order.filter((m) => (net.get(m) ?? 0n) > 0n).map((m) => ({ method: m, amount: net.get(m)! }));
+      } else if (total > plan.cashOut) {
+        let left = plan.cashOut;
+        cashParts = [];
+        const pref = [cash.method, ...order.filter((m) => m !== cash!.method)];
+        for (const m of pref) {
+          const avail = net.get(m) ?? 0n;
+          if (left <= 0n || avail <= 0n) continue;
+          const take = avail < left ? avail : left;
+          cashParts.push({ method: m, amount: take });
+          left -= take;
+        }
+      }
+      if (cashParts && cashParts.length > 0) cash = { amount: plan.cashOut, method: cashParts[0]!.method };
+    }
     const day = await this.dayAndCaja(tx, ctx, {
       originalOccurredOn: sale.occurredOn,
       cash,
+      cashParts,
       confirmOld: dto.confirmOld === true,
       forUpdate,
       requestedAt,
@@ -799,6 +851,7 @@ export class ReversalsService {
       debtDelta: plan.debtDelta,
       creditDelta: plan.creditDelta,
       cash,
+      ...(cashParts ? { cashParts } : {}),
       stock: stockItems,
       before,
       after,
@@ -811,7 +864,11 @@ export class ReversalsService {
           method: sale.method,
           occurredOn: dateKey(sale.occurredOn),
         },
-        cashMoves: cash ? [{ direction: "out", kind: "reverso", method: cash.method, amount: n(cash.amount), sessionId: day.todaySessionId }] : [],
+        cashMoves: cashParts
+          ? cashParts.map((c) => ({ direction: "out" as const, kind: "reverso" as const, method: c.method, amount: n(c.amount), sessionId: day.todaySessionId }))
+          : cash
+            ? [{ direction: "out", kind: "reverso", method: cash.method, amount: n(cash.amount), sessionId: day.todaySessionId }]
+            : [],
         stockMoves: stockItems.map((s) => ({ productId: s.productId, delta: s.qty, unitCost: n(s.unitCost), reason: "anulacion" as const })),
         allocations: this.allocJson(plan.lines),
         debtBefore: before.debt,

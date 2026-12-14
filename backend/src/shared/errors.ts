@@ -53,7 +53,18 @@ export const ERROR_CODES = {
   STOCK_DISTRIBUTION_MISMATCH: "STOCK_DISTRIBUTION_MISMATCH",
   LEGACY_LINE_HAS_VARIANTS: "LEGACY_LINE_HAS_VARIANTS",
   VARIANT_HAS_STOCK: "VARIANT_HAS_STOCK",
+  /** B5 — the change would leave less stock than the active apartados hold. */
+  STOCK_RESERVED: "STOCK_RESERVED",
   INVENTORY_NOT_AVAILABLE_FOR_MODE: "INVENTORY_NOT_AVAILABLE_FOR_MODE",
+  APARTADOS_NOT_AVAILABLE_FOR_MODE: "APARTADOS_NOT_AVAILABLE_FOR_MODE",
+  /** B5 — the apartado is delivered or cancelled (or not yet ready for that action). */
+  LAYAWAY_NOT_OPEN: "LAYAWAY_NOT_OPEN",
+  /** B5 — Entregar needs balance 0. */
+  LAYAWAY_BALANCE_DUE: "LAYAWAY_BALANCE_DUE",
+  /** B5 — deposit > total, abono > saldo, refund > paid. */
+  LAYAWAY_AMOUNT_INVALID: "LAYAWAY_AMOUNT_INVALID",
+  /** B5 — apartados are online only (no offline replay). */
+  LAYAWAY_ONLINE_ONLY: "LAYAWAY_ONLINE_ONLY",
   INTERNAL: "INTERNAL",
 } as const;
 
@@ -111,7 +122,13 @@ export const HTTP_FOR_CODE: Record<ErrorCode, number> = {
   STOCK_DISTRIBUTION_MISMATCH: 409,
   LEGACY_LINE_HAS_VARIANTS: 409,
   VARIANT_HAS_STOCK: 409,
+  STOCK_RESERVED: 409,
   INVENTORY_NOT_AVAILABLE_FOR_MODE: 400,
+  APARTADOS_NOT_AVAILABLE_FOR_MODE: 400,
+  LAYAWAY_NOT_OPEN: 409,
+  LAYAWAY_BALANCE_DUE: 409,
+  LAYAWAY_AMOUNT_INVALID: 400,
+  LAYAWAY_ONLINE_ONLY: 409,
   INTERNAL: 500,
 };
 
@@ -168,6 +185,10 @@ export const MESSAGES = {
   variantHasStock: "Deja esta talla en 0 (baja o venta) antes de quitarla.",
   variantArchived: "Esa talla o color ya no está activa. Actualiza y vuelve a intentar.",
   inventoryNotAvailableForMode: "Este tipo de negocio no maneja inventario.",
+  apartadosNotAvailableForMode: "Los apartados son para tiendas de ropa y calzado.",
+  layawayOnlineOnly: "Los apartados necesitan conexión.",
+  layawayDelivered: "Este apartado ya fue entregado.",
+  layawayCancelled: "Este apartado está cancelado.",
   unauthorized: "Inicia sesión.",
   forbidden: "No tienes permiso.",
   notFound: "No encontramos eso.",

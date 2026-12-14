@@ -35,6 +35,7 @@ import { afterCursor, NEWEST_FIRST, paged, pageProbe, type PageQuery } from "../
 import { imageJson } from "./media.service";
 import { isPayMethod } from "../shared/pay-methods";
 import { fashionLowStockThreshold } from "../shared/fashion-config";
+import { assertStockCoversReservations, reservedConflict, reservedStock, reservedUnits, reserveKey, type Reserved } from "../shared/layaway-reserve";
 import { moveVariantStock, productsWithVariants, resolveVariant, variantJson, type VariantRow } from "../shared/variant-stock";
 
 const VARIANTS_INCLUDE = {
@@ -86,6 +87,15 @@ function productJson(p: {
     images: (p.images ?? []).map(imageJson),
     // B4 — active sizes/colors; [] for products without variants.
     variants: (p.variants ?? []).filter((v) => v.archivedAt == null).map(variantJson),
+  };
+}
+
+/** B5 — units held by active apartados (computed). Available = stock − reserved. */
+function withReserved(p: ReturnType<typeof productJson>, r: Reserved) {
+  return {
+    ...p,
+    reserved: r.byProduct.get(p.id) ?? 0,
+    variants: p.variants.map((v) => ({ ...v, reserved: r.byKey.get(reserveKey(p.id, v.id)) ?? 0 })),
   };
 }
 
@@ -210,7 +220,8 @@ export class CatalogService {
       orderBy: { name: "asc" },
       include: { images: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] }, variants: VARIANTS_INCLUDE },
     });
-    return rows.map(productJson);
+    const reserved = await reservedStock(this.prisma, ctx.businessId);
+    return rows.map((p) => withReserved(productJson(p), reserved));
   }
 
   async getProduct(ctx: BusinessContext, id: string) {
@@ -219,7 +230,7 @@ export class CatalogService {
       include: { images: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] }, variants: VARIANTS_INCLUDE },
     });
     if (!p) throw new AppError(ERROR_CODES.NOT_FOUND, MESSAGES.notFound);
-    return productJson(p);
+    return withReserved(productJson(p), await reservedStock(this.prisma, ctx.businessId, [p.id]));
   }
 
   async listProductMoves(ctx: BusinessContext, productId: string, page: PageQuery = {}) {
@@ -284,10 +295,16 @@ export class CatalogService {
       where: { id, businessId: ctx.businessId },
     });
     if (!p) throw new AppError(ERROR_CODES.NOT_FOUND, MESSAGES.notFound);
-    const updated = await this.prisma.product.update({
-      where: { id },
-      data: { archivedAt: new Date() },
-      include: { images: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] }, variants: VARIANTS_INCLUDE },
+    const updated = await this.prisma.$transaction(async (tx) => {
+      // B5 (decision 7): same lock as apartados/sales, so a reservation cannot slip in meanwhile.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${ctx.businessId}))`;
+      const held = await reservedUnits(tx, ctx.businessId, id);
+      if (held > 0 && !p.archivedAt) throw reservedConflict(p.name, held, "Entrega o cancela esos apartados antes de archivar el producto.");
+      return tx.product.update({
+        where: { id },
+        data: { archivedAt: new Date() },
+        include: { images: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] }, variants: VARIANTS_INCLUDE },
+      });
     });
     return productJson(updated);
   }
@@ -1072,6 +1089,8 @@ export class CatalogService {
             MESSAGES.insufficientStock,
           );
         }
+        // B5 (decision 7): a shrink/ajuste can never leave available (stock − apartadas) < 0.
+        await assertStockCoversReservations(tx, ctx.businessId, productId, variant?.id ?? null, product.name);
 
         return tx.stockMove.create({
           data: {

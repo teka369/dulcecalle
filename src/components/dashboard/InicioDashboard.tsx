@@ -279,6 +279,18 @@ export function InicioDashboard({
               tone: snap.lowStockCount > 0 ? "danger" : "neutral",
             },
             { href: "/inventario", icon: "package", value: String(snap.productCount), label: "Productos" },
+            ...(mode === "fashion" && snap.layaways
+              ? [
+                  {
+                    href: "/apartados",
+                    icon: "clock" as const,
+                    value: formatCop(snap.layaways.pending),
+                    label: "Apartados activos",
+                    detail: `${snap.layaways.count} ${snap.layaways.count === 1 ? "apartado" : "apartados"}`,
+                    tone: snap.layaways.count > 0 ? ("accent" as const) : ("neutral" as const),
+                  },
+                ]
+              : []),
             ...(show.fiado
               ? [
                   {

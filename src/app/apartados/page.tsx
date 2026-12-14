@@ -1,8 +1,8 @@
 "use client";
 
-import { ComingSoon } from "@/components/shell/ComingSoon";
+import { LayawaysPanel } from "@/components/layaways/LayawaysPanel";
 
-/** B3: placeholder for a later block. Honest empty state, no data. */
+/** B5 — apartados (fashion only; other modes get the mode notice from the shell). */
 export default function ApartadosPage() {
-  return <ComingSoon kind="apartados" />;
+  return <LayawaysPanel />;
 }

@@ -27,7 +27,8 @@ test("fashion: Inicio / Vender / Inventario / Apartados / Más; clientes in Más
   await expect(page.getByRole("region", { name: "Fiados pendientes" })).toHaveCount(0);
   await expect(page.getByText("Por cobrar")).toHaveCount(0);
   await nav(page).getByRole("link", { name: "Apartados" }).click();
-  await expect(page.getByTestId("coming-soon")).toContainText("próximo bloque");
+  // B5: the real panel; with no apartados it is the honest empty state.
+  await expect(page.getByTestId("layaways-empty")).toContainText("Aún no hay apartados", { timeout: 15_000 });
   await page.goto("/mas");
   await expect(page.getByRole("link", { name: "Clientes", exact: true })).toBeVisible({ timeout: 15_000 });
   await page.goto("/inventario");

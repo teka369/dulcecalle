@@ -74,6 +74,10 @@ enum CashMoveKind {
   reembolso_saldo
   /// C07 — compensating move of a reversal (refType "reversal").
   reverso
+  /// B5 — abono (or initial deposit) of an apartado: dinero recibido, not a sale.
+  apartado
+  /// B5 — money returned when an apartado is cancelled.
+  apartado_reembolso
 }
 
 /// C04 — what reduced (or released) an obligation. `reversal` is reserved for C07.
@@ -132,6 +136,32 @@ enum SequenceKind {
   adjustment
   return
   imputation
+  /// B5 — apartados (SG-AP-000001).
+  layaway
+}
+
+/// B5 — persisted states of an apartado. «Pendiente de pago» / «Pagado
+/// pendiente de entrega» are derived from the balance, never stored.
+enum LayawayStatus {
+  activo
+  listo
+  entregado
+  cancelado
+}
+
+/// B5 — money of an apartado. Payments are never deleted; a cancel adds a refund row.
+enum LayawayPaymentKind {
+  deposit
+  payment
+  refund
+}
+
+enum LayawayEventKind {
+  creado
+  abono
+  listo
+  entregado
+  cancelado
 }
 
 model User {
@@ -192,6 +222,10 @@ model Business {
   receiptAcks          ReceiptAcknowledgement[]
   receiptLinks         ReceiptLink[]
   registrationRequests RegistrationRequest[]
+  layaways             Layaway[]
+  layawayLines         LayawayLine[]
+  layawayPayments      LayawayPayment[]
+  layawayEvents        LayawayEvent[]
 
   @@map("businesses")
 }
@@ -239,6 +273,7 @@ model Product {
   returnLines  SaleReturnLine[]
   images       ProductImage[]
   variants     ProductVariant[]
+  layawayLines LayawayLine[]
   preparedFrom Preparation[]    @relation("PreparationSource")
   preparedInto Preparation[]    @relation("PreparationTarget")
 
@@ -272,6 +307,7 @@ model Customer {
   payments    CustomerPayment[]
   initials    InitialDebt[]
   allocations DebtAllocation[]
+  layaways    Layaway[]
 
   @@unique([businessId, code])
   @@unique([businessId, requestId])
@@ -341,6 +377,8 @@ model Sale {
   lines       SaleLine[]
   returns     SaleReturn[]
   allocations DebtAllocation[]
+  /// B5 — set when this sale is the delivery of an apartado (its money came in as abonos).
+  layaway     Layaway?
 
   @@unique([businessId, requestId])
   @@unique([businessId, legacyDexieId])
@@ -721,6 +759,8 @@ model ProductVariant {
   requestId  String?   @map("request_id") @db.Uuid
   /// B4 — sha256 of the create payload bound to request_id (same key + other body → 422).
   payloadHash String?  @map("payload_hash")
+  /// OBS-59-3 — client Idempotency-Key of the distribution that created this variant.
+  distributeKey String? @map("distribute_key") @db.Uuid
   archivedAt DateTime? @map("archived_at") @db.Timestamptz(3)
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt  DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -730,6 +770,7 @@ model ProductVariant {
   saleLines   SaleLine[]
   returnLines SaleReturnLine[]
   stockMoves  StockMove[]
+  layawayLines LayawayLine[]
 
   @@unique([businessId, requestId])
   @@index([businessId, productId])
@@ -1039,4 +1080,105 @@ model EmailOutbox {
 
   @@index([sentAt, attempts])
   @@map("email_outbox")
+}
+
+/// B5 — apartado (fashion only). Units stay in stock and are RESERVED (computed
+/// from active lines) until Entregar, which creates the sale atomically.
+model Layaway {
+  id                  String        @id @db.Uuid
+  businessId          String        @map("business_id") @db.Uuid
+  number              Int
+  docPrefix           String        @map("doc_prefix")
+  customerId          String?       @map("customer_id") @db.Uuid
+  customerName        String        @map("customer_name")
+  phone               String?
+  status              LayawayStatus @default(activo)
+  /// FIXED business day of creation: defines the day color forever (B6 palette).
+  createdBusinessDate DateTime      @map("created_business_date") @db.Date
+  dueDate             DateTime?     @map("due_date") @db.Date
+  total               BigInt
+  note                String?
+  requestId           String        @map("request_id") @db.Uuid
+  payloadHash         String        @map("payload_hash")
+  saleId              String?       @unique @map("sale_id") @db.Uuid
+  deliverRequestId    String?       @map("deliver_request_id") @db.Uuid
+  cancelRequestId     String?       @map("cancel_request_id") @db.Uuid
+  retainedAmount      BigInt?       @map("retained_amount")
+  retainReason        String?       @map("retain_reason")
+  readyAt             DateTime?     @map("ready_at") @db.Timestamptz(3)
+  deliveredAt         DateTime?     @map("delivered_at") @db.Timestamptz(3)
+  canceledAt          DateTime?     @map("canceled_at") @db.Timestamptz(3)
+  createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  business Business         @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  customer Customer?        @relation(fields: [customerId], references: [id])
+  sale     Sale?            @relation(fields: [saleId], references: [id])
+  lines    LayawayLine[]
+  payments LayawayPayment[]
+  events   LayawayEvent[]
+
+  @@unique([businessId, requestId])
+  @@unique([businessId, number])
+  @@index([businessId, status])
+  @@map("layaways")
+}
+
+model LayawayLine {
+  id          String  @id @db.Uuid
+  businessId  String  @map("business_id") @db.Uuid
+  layawayId   String  @map("layaway_id") @db.Uuid
+  productId   String  @map("product_id") @db.Uuid
+  variantId   String? @map("variant_id") @db.Uuid
+  productName String  @map("product_name")
+  qty         Int
+  unitPrice   BigInt  @map("unit_price")
+  lineTotal   BigInt  @map("line_total")
+
+  business Business        @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  layaway  Layaway         @relation(fields: [layawayId], references: [id], onDelete: Restrict)
+  product  Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
+  variant  ProductVariant? @relation(fields: [variantId], references: [id], onDelete: Restrict)
+
+  @@index([layawayId])
+  @@index([businessId, productId])
+  @@map("layaway_lines")
+}
+
+/// B5 — deposit / abono / refund. Deposit and abonos are dinero recibido on their day.
+model LayawayPayment {
+  id           String             @id @db.Uuid
+  businessId   String             @map("business_id") @db.Uuid
+  layawayId    String             @map("layaway_id") @db.Uuid
+  kind         LayawayPaymentKind
+  amount       BigInt
+  method       PayMethod?
+  businessDate DateTime           @map("business_date") @db.Date
+  requestId    String             @map("request_id") @db.Uuid
+  cashMoveId   String?            @map("cash_move_id") @db.Uuid
+  paidAt       DateTime           @default(now()) @map("paid_at") @db.Timestamptz(3)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  layaway  Layaway  @relation(fields: [layawayId], references: [id], onDelete: Restrict)
+
+  @@unique([businessId, requestId])
+  @@index([layawayId])
+  @@index([businessId, businessDate])
+  @@map("layaway_payments")
+}
+
+model LayawayEvent {
+  id         String           @id @db.Uuid
+  businessId String           @map("business_id") @db.Uuid
+  layawayId  String           @map("layaway_id") @db.Uuid
+  kind       LayawayEventKind
+  amount     BigInt?
+  note       String?
+  at         DateTime         @default(now()) @db.Timestamptz(3)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  layaway  Layaway  @relation(fields: [layawayId], references: [id], onDelete: Restrict)
+
+  @@index([layawayId])
+  @@map("layaway_events")
 }
