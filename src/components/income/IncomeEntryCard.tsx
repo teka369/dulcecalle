@@ -35,6 +35,11 @@ export function IncomeEntryCard({ entry, onOpen }: { entry: RemoteIncomeEntry; o
         {entry.category} · <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs">{METHOD_SHORT[entry.method] ?? entry.method}</span>
       </span>
       {entry.description ? <span className="line-clamp-2 text-sm text-ink-muted">{entry.description}</span> : null}
+      {entry.reversalOf || entry.reversedBy ? (
+        <span className="text-xs text-ink-muted" data-testid="income-link">
+          {entry.reversalOf ? "Reverso de " + (entry.reversalOf.number ?? "asiento") : "Reversado por " + (entry.reversedBy?.number ?? "asiento")}
+        </span>
+      ) : null}
     </button>
   );
 }

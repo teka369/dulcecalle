@@ -158,10 +158,10 @@ describe("B7 libreta de ingresos", () => {
     const r = await post(b, "/v1/income-entries", entry({ category: "  Arreglos   ropa ", description: "  Pedido 22 " }));
     expect(r.status).toBe(201);
     expect(r.body).toMatchObject({ category: "Arreglos ropa", description: "Pedido 22", businessDate: today(), status: "vigente" });
-    expect(r.body.number).toMatch(/^[A-Z]{2,}-IN-000001$/);
+    expect(r.body.number).toMatch(/^(DC|SG)-IN-0001$/);
     const past = await post(b, "/v1/income-entries", entry({ businessDate: "2026-01-15" }));
     expect(past.body.businessDate).toBe("2026-01-15");
-    expect(past.body.number).toMatch(/-IN-000002$/);
+    expect(past.body.number).toMatch(/^(DC|SG)-IN-0002$/);
   });
 
   it("idempotent: same key + same payload → same entry; same key + other payload → 422 IDEMPOTENCY_MISMATCH", async () => {
@@ -181,7 +181,7 @@ describe("B7 libreta de ingresos", () => {
     expectErr(off, 409, "INCOME_ONLINE_ONLY");
   });
 
-  it("reversal: negative twin on the same business day, never twice, never of a reversal; correction = reversal + new entry; nothing edited or deleted", async () => {
+  it("reversal: negative twin booked on the day it is made (past days never change), never twice, never of a reversal; correction = reversal + new entry; nothing edited or deleted", async () => {
     const b = await newBiz("ledger");
     const iva = (await post(b, "/v1/tax-rates", { name: "IVA", rateBp: 1900, mode: "included" })).body.id;
     const orig = await post(b, "/v1/income-entries", entry({ amount: 119_000, taxRateIds: [iva], businessDate: "2026-12-01", category: "Ventas" }));
@@ -190,7 +190,7 @@ describe("B7 libreta de ingresos", () => {
     const key = randomUUID();
     const rev = await post(b, `/v1/income-entries/${orig.body.id}/reverse`, { reason: "Valor equivocado" }, key);
     expect(rev.status).toBe(201);
-    expect(rev.body.reversal).toMatchObject({ grossCOP: -119_000, taxCOP: -19_000, netCOP: -100_000, businessDate: "2026-12-01", status: "reverso", reversalOfId: orig.body.id, reason: "Valor equivocado" });
+    expect(rev.body.reversal).toMatchObject({ grossCOP: -119_000, taxCOP: -19_000, netCOP: -100_000, businessDate: today(), status: "reverso", reversalOfId: orig.body.id, reason: "Valor equivocado" });
     expect(rev.body.reversal.taxes[0].taxCOP).toBe(-19_000);
     expect(rev.body.reversed.status).toBe("reversado");
     expect(rev.body.reversed.reversedBy.id).toBe(rev.body.reversal.id);
@@ -205,7 +205,7 @@ describe("B7 libreta de ingresos", () => {
     const second = await post(b, "/v1/income-entries", entry({ amount: 20_000, businessDate: "2026-12-02" }));
     const fix = await post(b, `/v1/income-entries/${second.body.id}/reverse`, { reason: "Era Nequi", replacement: entry({ amount: 25_000, method: "Nequi" }) });
     expect(fix.status).toBe(201);
-    expect(fix.body.replacement).toMatchObject({ grossCOP: 25_000, method: "Nequi", businessDate: "2026-12-02", correctsId: second.body.id, status: "vigente" });
+    expect(fix.body.replacement).toMatchObject({ grossCOP: 25_000, method: "Nequi", businessDate: today(), correctsId: second.body.id, status: "vigente" });
     expect(fix.body.reversed.correctedBy.id).toBe(fix.body.replacement.id);
     // concurrent reversals of the same entry → exactly one
     const third = await post(b, "/v1/income-entries", entry({ amount: 5_000 }));
@@ -213,10 +213,14 @@ describe("B7 libreta de ingresos", () => {
     expect(rs.filter((r) => r.status === 201)).toHaveLength(1);
     expect(rs.filter((r) => r.status === 409)).toHaveLength(2);
 
-    // totals: the pairs add 0; «asientos» counts only valid entries
-    const list = await get(b, "/v1/income-entries?from=2026-12-01&to=2026-12-02");
-    expect(list.body.totals).toEqual({ grossCOP: 25_000, taxCOP: 0, netCOP: 25_000, count: 1 });
-    expect(list.body.entries).toHaveLength(5);
+    // past days never change: 1–2 dic keep both originals (their reversals live on today)
+    const past = await get(b, "/v1/income-entries?from=2026-12-01&to=2026-12-02");
+    expect(past.body.totals).toEqual({ grossCOP: 139_000, taxCOP: 19_000, netCOP: 120_000, count: 2 });
+    expect(past.body.entries).toHaveLength(2);
+    // over the whole range the pairs add 0; «asientos» counts recorded entries, never reversals
+    const list = await get(b, "/v1/income-entries?from=2026-12-01&to=" + today());
+    expect(list.body.totals).toEqual({ grossCOP: 25_000, taxCOP: 0, netCOP: 25_000, count: 4 });
+    expect(list.body.entries).toHaveLength(7);
     // no edit/delete routes
     expect((await api().patch(`/v1/income-entries/${orig.body.id}`).set(auth(b)).send({ amount: 1 })).status).toBe(404);
     expect((await api().delete(`/v1/income-entries/${orig.body.id}`).set(auth(b))).status).toBe(404);
@@ -274,27 +278,34 @@ describe("B7 libreta de ingresos", () => {
     await post(b, `/v1/income-entries/${bad.body.id}/reverse`, {});
     await post(b, "/v1/income-entries", entry({ amount: 10_000, businessDate: "2026-10-20", category: "Servicios" }));
     const s = (await get(b, "/v1/income/stats?from=2026-11-01&to=2026-11-30")).body;
-    expect(s.totals).toEqual({ grossCOP: 159_000, taxCOP: 19_000, netCOP: 140_000, count: 2 });
+    // The reversed 999.000 stays on 6 nov (past days never change); its reversal is on today.
+    expect(s.totals).toEqual({ grossCOP: 1_158_000, taxCOP: 19_000, netCOP: 1_139_000, count: 3 });
     expect(s.previous).toMatchObject({ from: "2026-10-02", to: "2026-10-31", totals: { grossCOP: 10_000, netCOP: 10_000, count: 1 } });
     expect(s.byDay).toHaveLength(30);
     expect(s.byDay.find((d: { date: string }) => d.date === "2026-11-05").netCOP).toBe(100_000);
-    expect(s.byDay.find((d: { date: string }) => d.date === "2026-11-06").netCOP).toBe(40_000);
-    expect(s.byCategory.map((c: { category: string; netCOP: number }) => [c.category, c.netCOP])).toEqual([["Servicios", 100_000], ["Arreglos", 40_000]]);
+    expect(s.byDay.find((d: { date: string }) => d.date === "2026-11-06").netCOP).toBe(1_039_000);
+    expect(s.byCategory.map((c: { category: string; netCOP: number }) => [c.category, c.netCOP])).toEqual([["Arreglos", 1_039_000], ["Servicios", 100_000]]);
     expect(s.byMethod).toEqual([
       { method: "Efectivo", grossCOP: 119_000, taxCOP: 19_000, netCOP: 100_000 },
       { method: "Nequi", grossCOP: 40_000, taxCOP: 0, netCOP: 40_000 },
-      { method: "Transferencia", grossCOP: 0, taxCOP: 0, netCOP: 0 },
+      { method: "Transferencia", grossCOP: 999_000, taxCOP: 0, netCOP: 999_000 },
     ]);
     expect(s.byTax).toEqual([{ taxRateId: iva, name: "IVA", rateBp: 1900, mode: "included", taxCOP: 19_000 }]);
     expect(s.byMonth.map((m: { month: string; netCOP: number }) => [m.month, m.netCOP])).toEqual([
-      ["2026-06", 0], ["2026-07", 0], ["2026-08", 0], ["2026-09", 0], ["2026-10", 10_000], ["2026-11", 140_000],
+      ["2026-06", 0], ["2026-07", 0], ["2026-08", 0], ["2026-09", 0], ["2026-10", 10_000], ["2026-11", 1_139_000],
     ]);
     expect(s.monthCumulative.month).toBe("2026-11");
     expect(s.monthCumulative.current[4]).toBe(100_000);
-    expect(s.monthCumulative.current[29]).toBe(140_000);
+    expect(s.monthCumulative.current[29]).toBe(1_139_000);
     expect(s.monthCumulative.previous[30]).toBe(10_000);
     expect(s.hasTaxRates).toBe(true);
     expect((await get(b, "/v1/income/stats?from=2026-11-30&to=2026-11-01")).status).toBe(400);
+    // ...and the reversal shows on its own date (today): −999.000, not an asiento.
+    const t = (await get(b, "/v1/income/stats?from=" + today() + "&to=" + today())).body;
+    expect(t.totals).toEqual({ grossCOP: -999_000, taxCOP: 0, netCOP: -999_000, count: 0 });
+    const rev = (await get(b, "/v1/income-entries?from=" + today() + "&to=" + today())).body.entries[0];
+    expect(rev).toMatchObject({ status: "reverso", reversalOf: { id: bad.body.id } });
+    expect((await get(b, "/v1/income-entries/" + bad.body.id)).body.reversedBy.id).toBe(rev.id);
     // the libreta is not ventas, caja or fiado
     expect(await prisma.sale.count({ where: { businessId: b.biz } })).toBe(0);
     expect(await prisma.cashMove.count({ where: { businessId: b.biz } })).toBe(0);

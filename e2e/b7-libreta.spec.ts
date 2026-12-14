@@ -12,7 +12,7 @@ const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota" }).f
 const IVA = { id: id(900), name: "IVA", rateBp: 1900, mode: "included", active: true };
 
 const entry = (n: number, over: Record<string, unknown> = {}) => ({
-  id: id(n), number: `IN-${String(n).padStart(4, "0")}`, businessDate: today, category: "Servicios", description: null, method: "Nequi",
+  id: id(n), number: `DC-IN-${String(n).padStart(4, "0")}`, businessDate: today, category: "Servicios", description: null, method: "Nequi",
   grossCOP: 119_000, taxCOP: 19_000, netCOP: 100_000, status: "vigente", reversalOfId: null, reversalOf: null, reversedBy: null,
   correctsId: null, corrects: null, correctedBy: null, reason: null,
   taxes: [{ taxRateId: IVA.id, name: "IVA", rateBp: 1900, mode: "included", taxCOP: 19_000 }], createdAt: new Date().toISOString(), ...over,
@@ -45,8 +45,8 @@ test.describe("390px", () => {
   test("Ingresos: entries, reversal pair nets to 0 in the totals, no overflow", async ({ context, page }) => {
     await ledgerApi(context, [
       entry(1),
-      entry(2, { category: "Arreglos", method: "Efectivo", grossCOP: 50_000, taxCOP: 0, netCOP: 50_000, taxes: [], status: "reversado", reversedBy: { id: id(3), number: "IN-0003" } }),
-      entry(3, { category: "Arreglos", method: "Efectivo", grossCOP: -50_000, taxCOP: 0, netCOP: -50_000, taxes: [], status: "reverso", reversalOfId: id(2), reversalOf: { id: id(2), number: "IN-0002" } }),
+      entry(2, { category: "Arreglos", method: "Efectivo", grossCOP: 50_000, taxCOP: 0, netCOP: 50_000, taxes: [], status: "reversado", reversedBy: { id: id(3), number: "DC-IN-0003" } }),
+      entry(3, { category: "Arreglos", method: "Efectivo", grossCOP: -50_000, taxCOP: 0, netCOP: -50_000, taxes: [], status: "reverso", reversalOfId: id(2), reversalOf: { id: id(2), number: "DC-IN-0002" } }),
     ]);
     await warmUp(page);
     await page.goto("/ingresos");
@@ -55,6 +55,10 @@ test.describe("390px", () => {
     await expect(totals).toContainText("$ 119.000");
     await expect(totals).toContainText("$ 100.000");
     await expect(page.getByTestId("income-card").nth(1)).toContainText("Reversado");
+    // both entries of the pair show the link to each other
+    await expect(page.getByTestId("income-card").nth(1).getByTestId("income-link")).toHaveText("Reversado por DC-IN-0003");
+    await expect(page.getByTestId("income-card").nth(2).getByTestId("income-link")).toHaveText("Reverso de DC-IN-0002");
+    await expect(page.getByTestId("income-card").first().getByTestId("income-link")).toHaveCount(0);
     await noOverflow(page);
   });
 

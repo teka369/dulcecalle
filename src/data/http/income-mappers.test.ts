@@ -4,7 +4,7 @@ import { mapIncomeEntry, mapIncomeList, mapIncomeStats, mapTaxRate } from "./inc
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const raw = (over: Record<string, unknown> = {}) => ({
-  id: id(1), number: "IN-0001", businessDate: "2026-12-13", category: "Servicios", description: null, method: "Nequi",
+  id: id(1), number: "DC-IN-0001", businessDate: "2026-12-13", category: "Servicios", description: null, method: "Nequi",
   grossCOP: 119000, taxCOP: 19000, netCOP: 100000, status: "vigente", reversalOfId: null, reversalOf: null, reversedBy: null,
   correctsId: null, corrects: null, correctedBy: null, reason: null,
   taxes: [{ taxRateId: id(9), name: "IVA", rateBp: 1900, mode: "included", taxCOP: 19000 }], createdAt: "2026-12-13T15:00:00.000Z", ...over,
@@ -12,9 +12,9 @@ const raw = (over: Record<string, unknown> = {}) => ({
 
 describe("B7 income mappers", () => {
   it("maps an entry with its tax snapshot and reversal refs", () => {
-    const e = mapIncomeEntry(raw({ status: "reversado", reversedBy: { id: id(2), number: "IN-0002" } }));
-    expect(e).toMatchObject({ number: "IN-0001", method: "Nequi", grossCOP: 119000, taxCOP: 19000, netCOP: 100000, status: "reversado" });
-    expect(e.reversedBy).toEqual({ id: id(2), number: "IN-0002" });
+    const e = mapIncomeEntry(raw({ status: "reversado", reversedBy: { id: id(2), number: "DC-IN-0002" } }));
+    expect(e).toMatchObject({ number: "DC-IN-0001", method: "Nequi", grossCOP: 119000, taxCOP: 19000, netCOP: 100000, status: "reversado" });
+    expect(e.reversedBy).toEqual({ id: id(2), number: "DC-IN-0002" });
     expect(e.taxes[0]).toMatchObject({ name: "IVA", rateBp: 1900, mode: "included", taxCOP: 19000 });
   });
   it("rejects unknown status, method or tax mode (contract errors, never guessed)", () => {

@@ -13,8 +13,9 @@ Solo para negocios en modo **ledger** («Registro de ingresos»). Dulces y ropa 
 
 - Un asiento guarda **bruto, impuesto y neto** en pesos enteros y una **foto** de cada impuesto aplicado (nombre, tarifa, modo, valor). Cambiar o desactivar una tarifa no cambia asientos viejos.
 - **Incluido**: el monto escrito es el total; neto = redondeo half-up de monto × 10000 / (10000 + suma de tarifas incluidas). **Adicional**: el monto escrito es el neto; el impuesto se suma encima. Se redondea **una vez por asiento** y el total se reparte entre impuestos por mayor residuo. La misma matemática vive en `src/domain/income/tax-math.ts` y `backend/src/shared/tax-math.ts` (copias idénticas, test de sincronía con fixture compartido).
-- Los asientos **no se editan ni se borran**: «Reversar» crea un asiento espejo en negativo (mismo día de negocio, así el par suma 0 en cualquier filtro). «Corregir» = reverso + asiento nuevo, en una sola operación. Solo el dueño reversa o corrige.
-- Numeración `<prefijo>IN-0001` por negocio.
+- Los asientos **no se editan ni se borran**: «Reversar» crea un asiento espejo en negativo **con la fecha del día en que se reversa** (los días pasados nunca cambian), con `reversalOfId` al original; los dos asientos muestran el vínculo («Reverso de DC-IN-0002» / «Reversado por DC-IN-0003»). En los reportes por período cada uno cuenta en su propia fecha: el original sigue en su día y el reverso resta en el día del reverso. «Corregir» = reverso + asiento nuevo, en una sola operación; el nuevo también queda hoy por defecto (se puede elegir otra fecha, como en cualquier asiento). Solo el dueño reversa o corrige; el personal registra.
+- Numeración `{docPrefix}-IN-0001` por negocio, igual que los apartados: `DC-IN-0001` en negocios existentes, `SG-IN-0001` en los nuevos.
+- «Asientos» (conteo) = asientos registrados; un reverso no es un asiento.
 - Idempotencia: `Idempotency-Key` (o `requestId`); la misma llave con otros datos → 422 `IDEMPOTENCY_MISMATCH`. Reversar dos veces → 409 `INCOME_ALREADY_REVERSED`.
 - La libreta es **solo en línea**: sin conexión se muestra el aviso y no se encola nada (una repetición offline recibe 409 `INCOME_ONLINE_ONLY`).
 - Los ingresos de la libreta no son VENTAS, ni CAJA, ni FIADO, ni VALOR INVENTARIO: no tocan esas cifras.
@@ -23,8 +24,13 @@ Solo para negocios en modo **ledger** («Registro de ingresos»). Dulces y ropa 
 
 Separador `;` y BOM UTF-8 (abre bien en Excel en español), columnas en español, celdas protegidas contra fórmulas (`=`, `+`, `-`, `@` llevan un apóstrofo delante).
 
-## Preguntas abiertas (elección mínima tomada)
+## Decisiones de Jefecito
 
-- CSV con `;` en lugar de `,`.
+- CSV con `;` y BOM.
+- El dueño reversa y corrige; el personal registra.
+- Solo en línea.
+- Reparto de impuestos por mayor residuo.
+- Las tarifas no se editan (se desactiva y se crea otra).
 - «Semana» = últimos 7 días; Mes y Año = lo que va corrido.
-- Tarifa y modo de un impuesto no se editan: se desactiva y se crea otro.
+- El reverso va en la fecha del día en que se hace (no en la del original).
+- Número `{docPrefix}-IN-0001`.

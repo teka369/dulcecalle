@@ -117,7 +117,8 @@ function whereOf(businessId: string, f: IncomeFilterQuery): Prisma.IncomeEntryWh
 }
 
 /** «Asientos»: neither a reversal nor reversed (the pair adds 0 and is not an income). */
-const VALID: Prisma.IncomeEntryWhereInput = { reversalOfId: null, reversedBy: { is: null } };
+/** «Asientos» = entries as recorded (a reversed entry still counts on its own day); reversals are not asientos. */
+const VALID: Prisma.IncomeEntryWhereInput = { reversalOfId: null };
 
 /** CSV cell: ';' separated (Excel es-CO), quoted when needed, formula-safe text. */
 function cell(v: string | number | null | undefined, text = true): string {
@@ -335,9 +336,11 @@ export class IncomeService {
           netCOP: Number(original.netCOP),
           taxes: original.taxes.map((t) => ({ id: t.taxRateId, name: t.name, rateBp: t.rateBp, mode: t.mode as TaxMode, taxCOP: Number(t.taxCOP) })),
         });
-        // The reversal keeps the original business day: the pair always adds 0 in any date filter.
+        // Jefecito (B7 change 2): the reversal is booked on the business day it is made, so
+        // past days never change; it carries reversalOfId and both entries link to each other.
+        const today = this.today(ctx);
         const revId = await this.insert(tx, ctx, {
-          businessDate: dateKey(original.businessDate),
+          businessDate: today,
           category: original.category,
           description: original.description,
           method: original.method as PayMethod,
@@ -349,7 +352,8 @@ export class IncomeService {
           now,
         });
         if (replacement) {
-          const businessDate = this.resolveDate(ctx, replacement.businessDate, dateKey(original.businessDate));
+          // The replacement defaults to today too (an explicit past date is still allowed, like any entry).
+          const businessDate = this.resolveDate(ctx, replacement.businessDate, today);
           const amounts = await this.amountsFor(tx, ctx, replacement);
           await this.insert(tx, ctx, {
             businessDate,
@@ -456,8 +460,8 @@ export class IncomeService {
 
   /**
    * Totals of a period (default: this month in the business TZ) and the series for
-   * the 6 charts of DISENO §9.3. Reversals subtract (the pair adds 0); «asientos»
-   * does not count reversal pairs.
+   * the 6 charts of DISENO §9.3. A reversal subtracts on ITS OWN business day (the day
+   * it was made); «asientos» counts recorded entries, not reversals.
    */
   async stats(ctx: BusinessContext, q: { from?: string; to?: string }) {
     const today = this.today(ctx);
@@ -495,7 +499,7 @@ export class IncomeService {
       grossCOP: list.reduce((s, r) => s + r.gross, 0),
       taxCOP: list.reduce((s, r) => s + r.tax, 0),
       netCOP: list.reduce((s, r) => s + r.net, 0),
-      count: list.filter((r) => !r.reversalOfId && !r.reversedBy).length,
+      count: list.filter((r) => !r.reversalOfId).length,
     });
     const period = inRange(from, to);
 

@@ -27,7 +27,8 @@ export function IncomeEntryForm({ today, rates, categories, correcting = null, o
   const [amount, setAmount] = useState(correcting ? String(correcting.taxes.some((t) => t.mode === "added") ? correcting.netCOP : correcting.grossCOP) : "");
   const [category, setCategory] = useState(correcting?.category ?? "");
   const [method, setMethod] = useState<IncomeMethod>(correcting?.method ?? "Efectivo");
-  const [date, setDate] = useState(correcting?.businessDate ?? today);
+  // B7 change 2: a correction is booked today by default (past days never change).
+  const [date, setDate] = useState(today);
   const [description, setDescription] = useState(correcting?.description ?? "");
   const [reason, setReason] = useState("");
   const [taxIds, setTaxIds] = useState<string[]>(() =>

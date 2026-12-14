@@ -56,6 +56,7 @@ export async function nextNumber(tx: Prisma.TransactionClient, businessId: strin
 export function formatNumber(kind: SequenceKind, n: number | null | undefined, prefix?: string | null): string | null {
   if (n == null) return null;
   // B5 — apartados use 4 digits like customer codes (DC-AP-0001 / SG-AP-0001).
-  const width = kind === "layaway" ? 4 : 6;
+  // B7 — libreta entries too (DC-IN-0001 / SG-IN-0001), same pattern as apartados.
+  const width = kind === "layaway" || kind === "income" ? 4 : 6;
   return `${prefix || LEGACY_DOC_PREFIX}-${KIND_MARK[kind]}${String(n).padStart(width, "0")}`;
 }
