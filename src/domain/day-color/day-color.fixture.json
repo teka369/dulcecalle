@@ -1,0 +1,225 @@
+{
+  "note": "Shared B6 fixture: front (vitest) and backend (jest) must produce exactly these outputs. Regenerate only on purpose.",
+  "dates": [
+    {
+      "date": "1600-02-29",
+      "index": 5,
+      "short": "Ma",
+      "chip": "Ma 29",
+      "group": "Mar 29 feb",
+      "hex": "#1E8E8E"
+    },
+    {
+      "date": "1899-12-31",
+      "index": 3,
+      "short": "Do",
+      "chip": "Do 31",
+      "group": "Dom 31 dic",
+      "hex": "#C2467C"
+    },
+    {
+      "date": "1900-01-01",
+      "index": 4,
+      "short": "Lu",
+      "chip": "Lu 1",
+      "group": "Lun 1 ene",
+      "hex": "#9E7D1F"
+    },
+    {
+      "date": "1969-12-25",
+      "index": 0,
+      "short": "Ju",
+      "chip": "Ju 25",
+      "group": "Jue 25 dic",
+      "hex": "#B4572A"
+    },
+    {
+      "date": "1969-12-31",
+      "index": 6,
+      "short": "Mi",
+      "chip": "Mi 31",
+      "group": "Mié 31 dic",
+      "hex": "#7A5BC4"
+    },
+    {
+      "date": "1970-01-01",
+      "index": 0,
+      "short": "Ju",
+      "chip": "Ju 1",
+      "group": "Jue 1 ene",
+      "hex": "#B4572A"
+    },
+    {
+      "date": "1970-01-02",
+      "index": 1,
+      "short": "Vi",
+      "chip": "Vi 2",
+      "group": "Vie 2 ene",
+      "hex": "#3F73C8"
+    },
+    {
+      "date": "1999-12-31",
+      "index": 1,
+      "short": "Vi",
+      "chip": "Vi 31",
+      "group": "Vie 31 dic",
+      "hex": "#3F73C8"
+    },
+    {
+      "date": "2000-02-29",
+      "index": 5,
+      "short": "Ma",
+      "chip": "Ma 29",
+      "group": "Mar 29 feb",
+      "hex": "#1E8E8E"
+    },
+    {
+      "date": "2024-02-29",
+      "index": 0,
+      "short": "Ju",
+      "chip": "Ju 29",
+      "group": "Jue 29 feb",
+      "hex": "#B4572A"
+    },
+    {
+      "date": "2026-01-01",
+      "index": 0,
+      "short": "Ju",
+      "chip": "Ju 1",
+      "group": "Jue 1 ene",
+      "hex": "#B4572A"
+    },
+    {
+      "date": "2026-12-08",
+      "index": 5,
+      "short": "Ma",
+      "chip": "Ma 8",
+      "group": "Mar 8 dic",
+      "hex": "#1E8E8E"
+    },
+    {
+      "date": "2026-12-09",
+      "index": 6,
+      "short": "Mi",
+      "chip": "Mi 9",
+      "group": "Mié 9 dic",
+      "hex": "#7A5BC4"
+    },
+    {
+      "date": "2026-12-10",
+      "index": 0,
+      "short": "Ju",
+      "chip": "Ju 10",
+      "group": "Jue 10 dic",
+      "hex": "#B4572A"
+    },
+    {
+      "date": "2026-12-11",
+      "index": 1,
+      "short": "Vi",
+      "chip": "Vi 11",
+      "group": "Vie 11 dic",
+      "hex": "#3F73C8"
+    },
+    {
+      "date": "2026-12-12",
+      "index": 2,
+      "short": "Sá",
+      "chip": "Sá 12",
+      "group": "Sáb 12 dic",
+      "hex": "#3D8B4F"
+    },
+    {
+      "date": "2026-12-13",
+      "index": 3,
+      "short": "Do",
+      "chip": "Do 13",
+      "group": "Dom 13 dic",
+      "hex": "#C2467C"
+    },
+    {
+      "date": "2026-12-14",
+      "index": 4,
+      "short": "Lu",
+      "chip": "Lu 14",
+      "group": "Lun 14 dic",
+      "hex": "#9E7D1F"
+    },
+    {
+      "date": "2027-01-01",
+      "index": 1,
+      "short": "Vi",
+      "chip": "Vi 1",
+      "group": "Vie 1 ene",
+      "hex": "#3F73C8"
+    },
+    {
+      "date": "2038-01-19",
+      "index": 5,
+      "short": "Ma",
+      "chip": "Ma 19",
+      "group": "Mar 19 ene",
+      "hex": "#1E8E8E"
+    },
+    {
+      "date": "2099-12-31",
+      "index": 0,
+      "short": "Ju",
+      "chip": "Ju 31",
+      "group": "Jue 31 dic",
+      "hex": "#B4572A"
+    }
+  ],
+  "instants": [
+    {
+      "at": "2026-12-14T04:59:59Z",
+      "timeZone": "America/Bogota",
+      "key": "2026-12-13"
+    },
+    {
+      "at": "2026-12-14T05:00:00Z",
+      "timeZone": "America/Bogota",
+      "key": "2026-12-14"
+    },
+    {
+      "at": "2026-12-13T14:59:59Z",
+      "timeZone": "Asia/Tokyo",
+      "key": "2026-12-13"
+    },
+    {
+      "at": "2026-12-13T15:00:00Z",
+      "timeZone": "Asia/Tokyo",
+      "key": "2026-12-14"
+    },
+    {
+      "at": "2026-12-14T07:59:59Z",
+      "timeZone": "America/Los_Angeles",
+      "key": "2026-12-13"
+    },
+    {
+      "at": "2026-12-14T08:00:00Z",
+      "timeZone": "America/Los_Angeles",
+      "key": "2026-12-14"
+    },
+    {
+      "at": "1970-01-01T04:59:59Z",
+      "timeZone": "America/Bogota",
+      "key": "1969-12-31"
+    },
+    {
+      "at": "1970-01-01T05:00:00Z",
+      "timeZone": "America/Bogota",
+      "key": "1970-01-01"
+    },
+    {
+      "at": "2026-12-13T09:59:59Z",
+      "timeZone": "Pacific/Kiritimati",
+      "key": "2026-12-13"
+    },
+    {
+      "at": "2026-12-13T10:00:00Z",
+      "timeZone": "Pacific/Kiritimati",
+      "key": "2026-12-14"
+    }
+  ]
+}

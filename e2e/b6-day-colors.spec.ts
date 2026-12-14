@@ -55,6 +55,7 @@ test.describe("390px", () => {
       await expect(heads.nth(1)).not.toContainText("Hoy");
       // the ⓘ sits in the header of the list (once)
       await expect(page.getByTestId("day-legend-button")).toHaveCount(1);
+      await expect(heads.first().getByTestId("day-legend-button")).toBeVisible();
       await noOverflow(page);
     });
   }
@@ -117,13 +118,22 @@ test.describe("390px", () => {
       retainReason: null, note: null, saleId: null, createdAt: new Date().toISOString(),
       lines: [], payments: [], events: [],
     };
+    const lay2 = { ...lay, id: id(501), number: "SG-AP-0002", customerName: "Ana Ruiz", createdBusinessDate: "2026-12-10", colorIndex: 0 };
     await context.route(/\/v1\/layaways(\/.*)?(\?.*)?$/, (r) =>
-      r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(new URL(r.request().url()).pathname.endsWith("/layaways") ? [lay] : lay) }),
+      r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(new URL(r.request().url()).pathname.endsWith("/layaways") ? [lay, lay2] : lay) }),
     );
     await warmUp(page);
     await page.goto("/apartados");
-    const card = page.getByTestId("layaway-card");
-    await expect(card).toHaveCount(1, { timeout: 15_000 });
+    await expect(page.getByTestId("layaway-card")).toHaveCount(2, { timeout: 15_000 });
+    const card = page.getByTestId("layaway-card").first();
+    await expect(page.getByTestId("layaway-card").nth(1).getByTestId("day-stripe")).toHaveCSS("background-color", rgb("#B4572A"));
+    // one group header per creation day; the ⓘ only in the first one
+    const heads = page.getByTestId("day-group-head");
+    await expect(heads).toHaveCount(2);
+    await expect(heads.first()).toContainText("Vie 11 dic");
+    await expect(heads.nth(1)).toContainText("Jue 10 dic");
+    await expect(page.getByTestId("day-legend-button")).toHaveCount(1);
+    await expect(heads.first().getByTestId("day-legend-button")).toBeVisible();
     await expect(card.getByTestId("day-stripe")).toHaveCSS("background-color", rgb("#3F73C8"));
     await expect(card.getByTestId("day-stripe")).toHaveCSS("width", "4px");
     await expect(card.getByTestId("day-chip")).toHaveText("Vi");

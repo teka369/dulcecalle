@@ -30,6 +30,7 @@ Contraste ≥ 3:1 contra los seis fondos (claro y oscuro) — verificado en `day
 
 - Front: `src/domain/day-color/day-color.ts`.
 - Back: `backend/src/shared/day-color.ts` — **copia byte a byte** (el backend se despliega desde `backend/` y no puede importar fuera). Un test en cada suite (vitest y jest) falla si las dos copias difieren.
+- Sincronía (falla el CI si divergen): `backend/src/shared/day-color.unit-spec.ts` corre en el job «Full backend suite» (`npm test`) y exige que las dos copias tengan el mismo sha256 y que ambas den exactamente las salidas del fixture compartido `src/domain/day-color/day-color.fixture.json` (fechas fijas, antes de 1970 y bordes de zona horaria). Vitest verifica lo mismo en el front.
 - Exporta `dayColorIndex`, `dayColor`, `businessDateKey`, `daysSinceEpoch`, `dayChipLabel`, `dayGroupLabel`, `DAY_PALETTE`.
 
 ## Qué fecha usa cada cosa
@@ -39,10 +40,10 @@ Contraste ≥ 3:1 contra los seis fondos (claro y oscuro) — verificado en `day
 
 ## UI
 
-- Franja izquierda de 4 px en filas de venta y tarjetas de apartado (también en modo Candy, solo visual).
+- Franja izquierda de 4 px **solo** en filas de venta (también en modo Candy, solo visual), tarjetas de apartado e ingresos de la libreta (B7). Nada más lleva franja.
 - Chip de 2 letras (Lu Ma Mi Ju Vi Sá Do) con punto de 8 px; texto en `--ink` sobre `--surface-2`.
 - Encabezados de grupo «Lun 14 dic» (con «Hoy · » el día actual del negocio).
-- Leyenda «Colores del día»: Más → «Colores del día», y botón ⓘ en la lista de ventas (primer encabezado) y en la de apartados. 7 filas Lun–Dom, hoy marcado «Hoy» según la zona del negocio.
+- Leyenda «Colores del día»: Más → «Colores del día», y botón ⓘ en el primer encabezado de grupo de cada lista con franja (ventas y apartados; los apartados se agrupan por día de creación). 7 filas Lun–Dom, hoy marcado «Hoy» según la zona del negocio.
 - Las gráficas NO usan la paleta diaria.
 - `DayStripe`, `DayChip` y `Row dayDate` quedan listos para las filas de movimientos de B7.
 

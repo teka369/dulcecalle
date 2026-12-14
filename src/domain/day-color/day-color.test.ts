@@ -12,6 +12,7 @@ import {
   daysSinceEpoch,
   dayShort,
 } from "./day-color";
+import fixture from "./day-color.fixture.json";
 
 const WEEKDAY = ["Do", "Lu", "Ma", "Mi", "Ju", "Vi", "Sá"];
 const key = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -117,5 +118,12 @@ describe("B6 day color util", () => {
     const front = readFileSync(join(__dirname, "day-color.ts"), "utf8");
     const back = readFileSync(join(__dirname, "../../../backend/src/shared/day-color.ts"), "utf8");
     expect(back).toBe(front);
+  });
+
+  it("matches the shared front/back fixture (same outputs on fixed dates and TZ edges)", () => {
+    for (const d of fixture.dates) {
+      expect({ date: d.date, index: dayColorIndex(d.date), short: dayShort(d.date), chip: dayChipLabel(d.date), group: dayGroupLabel(d.date), hex: dayColor(d.date).hex }).toEqual(d);
+    }
+    for (const t of fixture.instants) expect(businessDateKey(new Date(t.at), t.timeZone)).toBe(t.key);
   });
 });
