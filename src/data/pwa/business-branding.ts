@@ -6,11 +6,20 @@
 
 import type { BusinessBrandingInput } from "@/domain/branding/branding";
 import type { AuthStorage } from "@/data/http/session";
+import { fashionConfig } from "@/domain/inventory/fashion";
 
 export const BRANDING_STORAGE_KEY = "dulcecalle.branding";
 export const BRANDING_CHANGED_EVENT = "dulcecalle:branding-changed";
 
-export type CachedBranding = BusinessBrandingInput & { businessId: string };
+export type CachedBranding = BusinessBrandingInput & {
+  businessId: string;
+  /** BUG-59-2 — modesConfig.fashion.lowStockThreshold (fashion only; null = default 2). */
+  lowStockThreshold?: number | null;
+};
+
+function num(v: unknown): number | null {
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
 
 function browserStorage(): AuthStorage | null {
   try {
@@ -35,7 +44,7 @@ export function readCachedBranding(
     if (!raw) return null;
     const p = JSON.parse(raw) as Record<string, unknown>;
     if (p.businessId !== businessId) return null;
-    return { businessId, name: str(p.name), displayName: str(p.displayName), logoUrl: str(p.logoUrl), mode: str(p.mode) };
+    return { businessId, name: str(p.name), displayName: str(p.displayName), logoUrl: str(p.logoUrl), mode: str(p.mode), ...(num(p.lowStockThreshold) != null ? { lowStockThreshold: num(p.lowStockThreshold) } : {}) };
   } catch {
     return null;
   }
@@ -55,6 +64,7 @@ export function writeCachedBranding(
         displayName: value.displayName ?? null,
         logoUrl: value.logoUrl ?? null,
         mode: value.mode ?? null,
+        lowStockThreshold: value.lowStockThreshold ?? null,
       }),
     );
   } catch {
@@ -112,7 +122,7 @@ export function clearCachedBranding(storage: AuthStorage | null = browserStorage
 /** Minimal API surface (HttpRepository.business.get) so tests can fake it. */
 export type BrandingSource = {
   session: { businessId: string | null; authenticated: boolean };
-  business: { get: () => Promise<BusinessBrandingInput & { id: string }> };
+  business: { get: () => Promise<BusinessBrandingInput & { id: string; modesConfig?: Record<string, unknown> | null }> };
 };
 
 /**
@@ -134,6 +144,7 @@ export async function refreshActiveBranding(
       displayName: b.displayName ?? null,
       logoUrl: b.logoUrl ?? null,
       mode: b.mode ?? null,
+      lowStockThreshold: b.mode === "fashion" ? fashionConfig(b.modesConfig ?? null).lowStockThreshold : null,
     };
     writeCachedBranding(value, storage);
     return value;

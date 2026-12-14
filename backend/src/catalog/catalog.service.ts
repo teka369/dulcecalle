@@ -34,6 +34,7 @@ import { reversalsByTarget, type ReversalRef } from "../shared/reversal-lookup";
 import { afterCursor, NEWEST_FIRST, paged, pageProbe, type PageQuery } from "../shared/http/paging";
 import { imageJson } from "./media.service";
 import { isPayMethod } from "../shared/pay-methods";
+import { fashionLowStockThreshold } from "../shared/fashion-config";
 import { moveVariantStock, productsWithVariants, resolveVariant, variantJson, type VariantRow } from "../shared/variant-stock";
 
 const VARIANTS_INCLUDE = {
@@ -142,6 +143,14 @@ export class CatalogService {
     const id = randomUUID();
     const now = new Date();
     const occurredOn = occurredOnDate(ctx.timezone, now);
+    // B4 — fashion's default per-variant low-stock threshold (2, configurable); candy keeps 5.
+    const lowStockAt =
+      dto.lowStockAt ??
+      (ctx.mode === "fashion"
+        ? fashionLowStockThreshold(
+            (await this.prisma.business.findUnique({ where: { id: ctx.businessId }, select: { modesConfig: true } }))?.modesConfig,
+          )
+        : 5);
 
     try {
       const created = await this.prisma.$transaction(async (tx) => {
@@ -154,7 +163,7 @@ export class CatalogService {
             price,
             avgCost,
             stock,
-            lowStockAt: dto.lowStockAt ?? 5,
+            lowStockAt,
             sellable,
             kind,
             requestId,
