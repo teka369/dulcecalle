@@ -49,4 +49,4 @@ Contraste ≥ 3:1 contra los seis fondos (claro y oscuro) — verificado en `day
 
 ## API / migración
 
-Sin migración ni campos nuevos: el front calcula el color desde la fecha. El apartado sigue devolviendo `createdBusinessDate` y `colorIndex` (calculado en el servidor con la misma utilidad).
+B6 no agrega tablas ni campos para el color: el front lo calcula desde la fecha. Ojo: el PR #61 **sí trajo una migración**, `20261213180000_b5_layaway_cancel_hash` (columna nullable `layaways.cancel_payload_hash`, aditiva), pero es del arreglo BUG-60-2 (idempotencia de cancelar apartado), no del color. El apartado sigue devolviendo `createdBusinessDate` y `colorIndex` (calculado en el servidor con la misma utilidad).
