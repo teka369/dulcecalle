@@ -47,7 +47,10 @@ export function dayHeading(key: string, todayKey: string): string {
   return key === todayKey ? `Hoy · ${label}` : label;
 }
 
-/** Groups in the given order (list is already newest-first). */
+/**
+ * Groups by business day, newest DAY first (businessDate desc, OBS-61-3), whatever the
+ * creation order; rows keep their order inside a group. Rows without a date go last.
+ */
 export function groupByDay<T extends DayGroupable>(rows: ReadonlyArray<T>, timeZone?: string): Array<{ key: string; rows: T[] }> {
   const out: Array<{ key: string; rows: T[] }> = [];
   const idx = new Map<string, number>();
@@ -61,6 +64,8 @@ export function groupByDay<T extends DayGroupable>(rows: ReadonlyArray<T>, timeZ
     }
     out[i].rows.push(r);
   }
+  const isDay = (k: string) => /^\d{4}-\d{2}-\d{2}$/.test(k);
+  out.sort((a, b) => (isDay(a.key) === isDay(b.key) ? (a.key < b.key ? 1 : a.key > b.key ? -1 : 0) : isDay(a.key) ? -1 : 1));
   return out;
 }
 

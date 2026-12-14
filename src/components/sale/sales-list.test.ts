@@ -24,6 +24,23 @@ describe("sales list helpers", () => {
     expect(saleTime(Date.parse("2026-10-13T15:42:00Z"))).toMatch(/10:42/);
   });
 
+  it("groups ordered by businessDate desc, not by creation order (OBS-61-3)", () => {
+    // newest-created first, but occurredOn out of creation order
+    const g = groupByDay([
+      { id: 1, occurredOn: "2026-12-14" },
+      { id: 2, occurredOn: "2026-12-08" },
+      { id: 3, occurredOn: "2026-12-12" },
+      { id: 4, occurredOn: "2026-12-08" },
+      { id: 5, occurredOn: null, createdAt: null },
+    ]);
+    expect(g.map((x) => [x.key, x.rows.map((r) => r.id)])).toEqual([
+      ["2026-12-14", [1]],
+      ["2026-12-12", [3]],
+      ["2026-12-08", [2, 4]],
+      ["", [5]],
+    ]);
+  });
+
   it("groups by day keeping order", () => {
     const g = groupByDay([
       { id: 1, occurredOn: "2026-10-13" },

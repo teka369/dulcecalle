@@ -31,4 +31,25 @@ test.describe("390px", () => {
     await expect(page.getByText("Reembolso $ 45.000 Nequi + $ 5.000 Efectivo")).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText("Reembolso $ 50.000 de Nequi")).toHaveCount(0);
   });
+
+  test("OBS-61-3: /ventas groups go by businessDate desc, not by creation order", async ({ context, page }) => {
+    await installFakeApi(context, { mode: "candy" });
+    const key = (offset: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota" }).format(new Date(Date.now() + offset * 86_400_000));
+    const row = (n: number, occurredOn: string) => ({
+      id: id(700 + n), customerId: null, paymentKind: "paid", method: "Efectivo", saleTotal: 1000 * n, amountReceived: 1000 * n, credit: 0, note: null,
+      occurredOn, createdAt: new Date(Date.now() - n * 60_000).toISOString(), lines: [],
+    });
+    // newest created first, but the business days are out of creation order
+    const rows = [row(1, key(0)), row(2, key(-6)), row(3, key(-2))];
+    await context.route(/\/v1\/sales(\?.*)?$/, (r) => (r.request().method() === "GET" ? r.fulfill(json(rows)) : r.fallback()));
+    await warmUp(page);
+    await page.goto("/ventas");
+    const heads = page.getByTestId("day-group-head");
+    await expect(heads).toHaveCount(3, { timeout: 15_000 });
+    const sections = await page.locator("section[aria-label]").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? ""));
+    const dated = sections.filter((l) => /\d/.test(l));
+    expect(dated[0]).toMatch(/^Hoy/);
+    const day = (k: string) => Number(k.slice(8, 10));
+    expect(dated.slice(1).map((l) => Number(l.match(/ (\d{1,2}) /)?.[1]))).toEqual([day(key(-2)), day(key(-6))]);
+  });
 });
