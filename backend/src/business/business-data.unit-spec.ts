@@ -95,6 +95,7 @@ function fakePrisma(seedImages: Row[] = [{ businessId: BIZ, productId: "p1", pub
     incomeEntry: table("incomeEntry"),
     taxRate: table("taxRate"),
     reversal: table("reversal"),
+    saleReturnRefund: table("saleReturnRefund"),
     saleReturnLine: table("saleReturnLine"),
     saleReturn: table("saleReturn"),
     saleLine: table("saleLine"),
@@ -223,6 +224,9 @@ describe("BusinessDataService.resetData", () => {
     const at = (name: string) => calls.indexOf(name + ".deleteMany");
     expect(at("incomeEntryTax")).toBeGreaterThanOrEqual(0);
     expect(at("incomeEntryTax")).toBeLessThan(at("incomeEntry"));
+    // BUG-61-1: refund lines go before their sale returns.
+    expect(at("saleReturnRefund")).toBeGreaterThanOrEqual(0);
+    expect(at("saleReturnRefund")).toBeLessThan(at("saleReturn"));
     expect(at("incomeEntry")).toBeLessThan(at("taxRate"));
   });
 

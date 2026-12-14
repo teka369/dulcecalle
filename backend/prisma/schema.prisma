@@ -231,6 +231,7 @@ model Business {
   taxRates             TaxRate[]
   incomeEntries        IncomeEntry[]
   incomeEntryTaxes     IncomeEntryTax[]
+  saleReturnRefunds    SaleReturnRefund[]
 
   @@map("businesses")
 }
@@ -435,15 +436,36 @@ model SaleReturn {
   /// C04 decision 6 — how the rest (value − debtReduced) was settled; null when there was no rest.
   remainderMode ReturnRemainderMode? @map("remainder_mode")
 
-  business Business         @relation(fields: [businessId], references: [id])
-  sale     Sale             @relation(fields: [saleId], references: [id])
+  business Business           @relation(fields: [businessId], references: [id])
+  sale     Sale               @relation(fields: [saleId], references: [id])
   lines    SaleReturnLine[]
+  /// BUG-61-1: per-method refund breakdown (method keeps the first part for compatibility).
+  refunds  SaleReturnRefund[]
 
   @@unique([businessId, requestId])
   @@unique([businessId, legacyDexieId])
   @@index([businessId, occurredOn])
   @@index([businessId, saleId])
   @@map("sale_returns")
+}
+
+/// BUG-61-1 — one row per refund method of a return (e.g. Nequi 45.000 + Efectivo 5.000).
+/// Absent for legacy returns: then sale_returns.method + refund_amount is the single part.
+model SaleReturnRefund {
+  id           String    @id @db.Uuid
+  businessId   String    @map("business_id") @db.Uuid
+  saleReturnId String    @map("sale_return_id") @db.Uuid
+  method       PayMethod
+  amount       BigInt
+  position     Int
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  business   Business   @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  saleReturn SaleReturn @relation(fields: [saleReturnId], references: [id], onDelete: Restrict)
+
+  @@unique([saleReturnId, method])
+  @@index([businessId])
+  @@map("sale_return_refunds")
 }
 
 model SaleReturnLine {

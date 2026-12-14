@@ -167,6 +167,7 @@ export class BusinessDataService {
       // C07 — reversals are never deleted except by this business wipe.
       await wipe(tx, "reversals", (where) => tx.reversal.deleteMany({ where }));
       await wipe(tx, "saleReturnLines", (where) => tx.saleReturnLine.deleteMany({ where }));
+      await wipe(tx, "saleReturnRefunds", (where) => tx.saleReturnRefund.deleteMany({ where }));
       await wipe(tx, "saleReturns", (where) => tx.saleReturn.deleteMany({ where }));
       await wipe(tx, "saleLines", (where) => tx.saleLine.deleteMany({ where }));
       await wipe(tx, "sales", (where) => tx.sale.deleteMany({ where }));
