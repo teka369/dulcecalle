@@ -54,6 +54,8 @@ export type DashboardSnapshot = {
   productCount: number;
   lowStockCount: number;
   lowStock: Array<{ id: number | string; name: string; stock: number; lowStockAt: number }>;
+  /** B5 — fashion only: active apartados (activo + listo) and what is still owed on them. */
+  layaways?: { count: number; pending: number } | null;
   activity: DashboardActivity[];
   emptyDb: boolean;
   actions: DashboardQuickAction[];

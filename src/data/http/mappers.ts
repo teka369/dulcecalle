@@ -746,6 +746,8 @@ export type RemoteLayaway = {
   events: Array<{ id: string; kind: string; amount: number | null; note: string | null; at: number }>;
   /** Only in the Entregar response. */
   sale?: { id: string; number: string | null } | null;
+  /** B5 (decision 9): the delivered sale was voided; the apartado stays «entregado». */
+  saleVoid?: { reversalId: string; number: string } | null;
 };
 
 const LAYAWAY_STATUSES: readonly RemoteLayawayStatus[] = ["activo", "listo", "entregado", "cancelado"];
@@ -772,6 +774,14 @@ export function mapLayaway(raw: Record<string, unknown>): RemoteLayaway {
     retained: raw.retained == null ? null : asCopJson(raw.retained, "layaway.retained"),
     retainReason: raw.retainReason == null ? null : String(raw.retainReason),
     note: raw.note == null ? null : String(raw.note),
+    ...(raw.saleVoid && typeof raw.saleVoid === "object"
+      ? {
+          saleVoid: {
+            reversalId: String((raw.saleVoid as Record<string, unknown>).reversalId),
+            number: String((raw.saleVoid as Record<string, unknown>).number),
+          },
+        }
+      : {}),
     saleId: raw.saleId == null ? null : String(raw.saleId),
     createdAt: asIsoEpoch(raw.createdAt),
     lines: arr(raw.lines).map((l) => ({

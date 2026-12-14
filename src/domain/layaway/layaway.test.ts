@@ -58,10 +58,10 @@ describe("B5 derived states and filters", () => {
     expect(matchesFilter(L({ status: "cancelado" }), "todos")).toBe(true);
   });
   it("search by name, phone or number", () => {
-    const row = { customerName: "Laura Gómez", phone: "3001234567", number: "SG-AP-000012" };
+    const row = { customerName: "Laura Gómez", phone: "3001234567", number: "SG-AP-0012" };
     expect(matchesQuery(row, "laura")).toBe(true);
     expect(matchesQuery(row, "300123")).toBe(true);
-    expect(matchesQuery(row, "ap-000012")).toBe(true);
+    expect(matchesQuery(row, "ap-0012")).toBe(true);
     expect(matchesQuery(row, "pedro")).toBe(false);
   });
   it("progress bar", () => {

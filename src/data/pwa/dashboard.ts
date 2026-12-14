@@ -133,6 +133,18 @@ export async function loadDashboardResult(api: HttpRepository = getPwaApi()): Pr
     if (fresh) rule = lowStockRule(fresh.mode, fresh.lowStockThreshold);
   }
   const lowStock = lowStockRows(products, rule);
+  // B5 — «Apartados activos» on fashion's Inicio (count + pending balance); online data only.
+  let layaways: { count: number; pending: number } | null = null;
+  if (rule.kind === "fashion") {
+    const [activos, listos] = await Promise.all([
+      subquery(api.layaways.list("activo"), null),
+      subquery(api.layaways.list("listo"), null),
+    ]);
+    if (activos && listos) {
+      const open = [...activos, ...listos];
+      layaways = { count: open.length, pending: open.reduce((s, l) => addCop(s, l.balance), 0) };
+    }
+  }
 
   const customersById = new Map(customers.map((c) => [c.id, c]));
   const activity: DashboardSnapshot["activity"] = [];
@@ -335,6 +347,7 @@ export async function loadDashboardResult(api: HttpRepository = getPwaApi()): Pr
     productCount: products.length,
     lowStockCount: lowStock.length,
     lowStock: lowStock.slice(0, 5),
+    layaways,
     activity: activity.slice(0, 8),
     emptyDb:
       products.length === 0 && customers.length === 0 && sales.length === 0,

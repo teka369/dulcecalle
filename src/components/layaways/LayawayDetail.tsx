@@ -122,6 +122,11 @@ export function LayawayDetail({
           <span className="text-sm tabular-nums text-ink-muted">{l.number}</span>
           <Badge tone={state === "pendiente_pago" ? "warning" : state === "cancelado" ? "danger" : state === "entregado" ? "ok" : "info"}>{DERIVED_LABEL[state]}</Badge>
         </span>
+        {l.saleVoid ? (
+          <span className="text-xs text-danger" data-testid="layaway-sale-void">
+            Venta anulada · {l.saleVoid.number}
+          </span>
+        ) : null}
         <h2 className="text-xl font-semibold">{l.customerName}</h2>
         {l.phone ? (
           <a href={`tel:${l.phone}`} className="text-sm underline">

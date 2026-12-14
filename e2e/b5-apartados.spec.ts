@@ -33,7 +33,7 @@ const SHIRT = {
 type Layaway = Record<string, unknown> & { id: string; status: string; total: number; paid: number; balance: number };
 
 const base = (o: Partial<Layaway> & { id: string }): Layaway => ({
-  number: "SG-AP-000001",
+  number: "SG-AP-0001",
   status: "activo",
   customerId: null,
   customerName: "Laura Gómez",
@@ -78,7 +78,7 @@ async function server(context: BrowserContext, initial: Layaway[]) {
     if (p === "/layaways") {
       const total = 100000;
       const dep = (body.deposit as { amount: number }).amount;
-      const created = base({ id: id(1999), number: "SG-AP-000003", customerName: String(body.customerName), paid: dep, balance: total - dep });
+      const created = base({ id: id(1999), number: "SG-AP-0003", customerName: String(body.customerName), paid: dep, balance: total - dep });
       rows.set(created.id, created);
       return json(201, created);
     }
@@ -116,7 +116,7 @@ test.describe("390px", () => {
 
   test("panel: day chip, derived states, filters; Abonar then Entregar (only at saldo 0)", async ({ context, page }) => {
     await installFakeApi(context, { mode: "fashion" });
-    const paid = base({ id: L2, number: "SG-AP-000002", customerName: "Sofía Ruiz", status: "listo", paid: 100000, balance: 0, createdBusinessDate: "2026-12-11", colorIndex: 1 });
+    const paid = base({ id: L2, number: "SG-AP-0002", customerName: "Sofía Ruiz", status: "listo", paid: 100000, balance: 0, createdBusinessDate: "2026-12-11", colorIndex: 1 });
     const s = await server(context, [base({ id: L1 }), paid]);
     await warmUp(page);
     await page.goto("/apartados");
@@ -220,7 +220,7 @@ test.describe("390px", () => {
     await form.getByLabel("Abono inicial").fill("40000");
     await form.getByRole("radio", { name: "Transferencia" }).click();
     await form.getByRole("button", { name: "Crear apartado" }).click();
-    await expect(page.getByRole("status").filter({ hasText: "Apartado SG-AP-000003 creado" })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Apartado SG-AP-0003 creado" })).toBeVisible();
     const created = s.posts.find((x) => x.path === "/layaways")!;
     expect(created.body).toEqual({
       customerName: "Ana Pérez",
