@@ -28,7 +28,9 @@ Si un producto tiene variantes activas, **`products.stock` = suma del stock de s
 
 El hash de la venta incluye `variantId` por línea **solo cuando viene**, así los hashes de ventas anteriores no cambian. Repetir la misma llave con otra variante → 422 `IDEMPOTENCY_MISMATCH`.
 
-Crear una variante (`POST /products/:id/variants`) guarda el hash del cuerpo (`payload_hash`, migración `20261213153000_b4_variant_payload_hash`): misma llave y mismo cuerpo devuelve la misma variante; misma llave con otro cuerpo (talla, color, SKU, stock o costo) → 422 `IDEMPOTENCY_MISMATCH`, nunca otra variante en silencio. Las variantes creadas antes (o por «Repartir») no tienen hash y se reconocen solo por la llave.
+Crear una variante (`POST /products/:id/variants`) guarda el hash del cuerpo (`payload_hash`, migración `20261213153000_b4_variant_payload_hash`): misma llave y mismo cuerpo devuelve la misma variante; misma llave con otro cuerpo (talla, color, SKU, stock o costo) → 422 `IDEMPOTENCY_MISMATCH`, nunca otra variante en silencio. Las variantes creadas antes no tienen hash y se reconocen solo por la llave.
+
+Repartir stock (`POST /products/:id/variants/distribute`, OBS-59-3) guarda en cada variante creada la llave del cliente (`distribute_key`, migración aditiva `20261213170000_b5_variant_distribute_key`) y el hash del cuerpo (`payload_hash`): misma llave y mismo cuerpo devuelve las mismas variantes; misma llave con otro cuerpo u otro producto → 422 `IDEMPOTENCY_MISMATCH`. Los repartos anteriores (sin llave guardada) se siguen reconociendo por los ids derivados de la llave y el cuerpo.
 
 ## Métricas
 

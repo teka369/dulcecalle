@@ -276,6 +276,52 @@ describe("B4 product variants", () => {
       expect((await assertSum(productId)).product).toBe(6);
     });
 
+    it("OBS-59-3: same key + same body → same variants; same key + other body (or other product) → 422, nothing changes", async () => {
+      const b = await newBiz("fashion");
+      const productId = await stocked(b);
+      const key = randomUUID();
+      const rows = [{ size: "S", stock: 2 }, { size: "M", stock: 4 }];
+      const a = await dist(b, productId, rows, key);
+      expect(a.status).toBe(201);
+      const again = await dist(b, productId, rows, key);
+      expect(again.status).toBe(201);
+      expect(again.body.variants.map((v: { id: string }) => v.id)).toEqual(a.body.variants.map((v: { id: string }) => v.id));
+      const stored = await prisma.productVariant.findMany({ where: { productId } });
+      expect(stored.every((v) => v.distributeKey === key && v.payloadHash != null)).toBe(true);
+      for (const other of [
+        [{ size: "S", stock: 3 }, { size: "M", stock: 3 }],
+        [{ size: "S", stock: 2 }, { size: "L", stock: 4 }],
+        [{ size: "M", stock: 4 }, { size: "S", stock: 2 }],
+        [{ size: "S", stock: 6 }],
+      ]) {
+        expectErr(await dist(b, productId, other, key), 422, "IDEMPOTENCY_MISMATCH");
+      }
+      const otherProduct = await stocked(b, 6);
+      expectErr(await dist(b, otherProduct, rows, key), 422, "IDEMPOTENCY_MISMATCH");
+      expect(await prisma.productVariant.count({ where: { productId: otherProduct } })).toBe(0);
+      expect(await prisma.productVariant.count({ where: { productId } })).toBe(2);
+      expect(await prisma.stockMove.count({ where: { productId, refType: "variant_distribute" } })).toBe(3);
+      expect((await assertSum(productId)).product).toBe(6);
+      // Concurrent retries with the same key and another body: all 422, still one distribution.
+      const par = await Promise.all([1, 2].map(() => dist(b, productId, [{ size: "S", stock: 1 }, { size: "M", stock: 5 }], key)));
+      expect(par.map((r) => [r.status, r.body.error?.code])).toEqual([[422, "IDEMPOTENCY_MISMATCH"], [422, "IDEMPOTENCY_MISMATCH"]]);
+    });
+
+    it("OBS-59-3: a distribution made before the key was stored (no key, no hash) still replays by key + same body", async () => {
+      const b = await newBiz("fashion");
+      const productId = await stocked(b);
+      const key = randomUUID();
+      const rows = [{ size: "S", stock: 2 }, { size: "M", stock: 4 }];
+      const a = await dist(b, productId, rows, key);
+      expect(a.status).toBe(201);
+      await prisma.productVariant.updateMany({ where: { productId }, data: { distributeKey: null, payloadHash: null } });
+      const again = await dist(b, productId, rows, key);
+      expect(again.status).toBe(201);
+      expect(again.body.variants.map((v: { id: string }) => v.id)).toEqual(a.body.variants.map((v: { id: string }) => v.id));
+      expect(await prisma.productVariant.count({ where: { productId } })).toBe(2);
+      expect(await prisma.stockMove.count({ where: { productId, refType: "variant_distribute" } })).toBe(3);
+    });
+
     it("concurrency: parallel retries of one key and parallel different keys end in exactly one distribution", async () => {
       const b = await newBiz("fashion");
       const p1 = await stocked(b, 8);

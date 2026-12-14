@@ -395,7 +395,8 @@ describe("B5 apartados", () => {
     const mv = await prisma.stockMove.findFirstOrThrow({ where: { refType: "reversal", refId: v.body.id } });
     expect([mv.variantId, mv.delta]).toEqual([s, 1]);
     const out = await prisma.cashMove.findMany({ where: { businessId: b.biz, kind: "reverso" } });
-    expect(out.map((m) => [m.direction, m.method, Number(m.amount)])).toEqual([["out", "Nequi", 100_000]]);
+    // Jefecito Q1: split by the original payments' methods, not one outflow with the sale's method.
+    expect(out.map((m) => [m.direction, m.method, Number(m.amount)]).sort()).toEqual([["out", "Efectivo", 40_000], ["out", "Nequi", 60_000]]);
     const after = (await get(b, `/v1/layaways/${l.id}`)).body;
     expect(after.status).toBe("entregado");
     expect(after.saleVoid).toMatchObject({ reversalId: v.body.id, number: v.body.number });
@@ -483,6 +484,40 @@ describe("B5 apartados", () => {
     await post(c, "/v1/products", { name: "Gomitas", price: 1000, stock: 4, avgCost: 500 }); // ≤ 5
     await post(c, "/v1/products", { name: "Chocolates", price: 1000, stock: 9, avgCost: 500 });
     expect((await stats(c)).stockBajo).toBe(1);
+  });
+
+  it("void of a delivered sale with mixed payments (cash + Nequi + transfer): one outflow per method, per-method stats back to 0, drawer not negative", async () => {
+    const b = await newBiz("fashion");
+    const { productId, s, m } = await shirt(b);
+    const l = (await post(b, "/v1/layaways", layawayBody(productId, s, 1, 20_000, "Efectivo"))).body;
+    await post(b, `/v1/layaways/${l.id}/payments`, { amount: 10_000, method: "Efectivo" });
+    await post(b, `/v1/layaways/${l.id}/payments`, { amount: 45_000, method: "Nequi" });
+    await post(b, `/v1/layaways/${l.id}/payments`, { amount: 25_000, method: "Transferencia" });
+    const d = (await post(b, `/v1/layaways/${l.id}/deliver`, {})).body;
+    expect((await prisma.sale.findUniqueOrThrow({ where: { id: d.sale.id } })).method).toBe("Nequi");
+    const dry = await post(b, `/v1/sales/${d.sale.id}/void?dryRun=true`, { reasonCode: "duplicado" });
+    expect(dry.status).toBe(200);
+    expect(dry.body.effects.cashMoves.map((c: { method: string; amount: number }) => [c.method, c.amount])).toEqual([["Efectivo", 30_000], ["Nequi", 45_000], ["Transferencia", 25_000]]);
+    const v = await post(b, `/v1/sales/${d.sale.id}/void`, { reasonCode: "duplicado" });
+    expect(v.status).toBe(201);
+    const out = await prisma.cashMove.findMany({ where: { businessId: b.biz, kind: "reverso", refId: v.body.id } });
+    expect(out.map((x) => [x.direction, x.method, Number(x.amount)]).sort()).toEqual([
+      ["out", "Efectivo", 30_000],
+      ["out", "Nequi", 45_000],
+      ["out", "Transferencia", 25_000],
+    ]);
+    const st = await stats(b);
+    expect(st).toMatchObject({ ventas: 0, recibido: 0, recibidoEfectivo: 0, recibidoNequi: 0, recibidoTransferencia: 0 });
+    const caja = (await get(b, "/v1/cash/today")).body;
+    expect(caja.expected).toMatchObject({ efectivo: 10_000, nequi: 0 });
+    expect(await stockOf(productId, s)).toEqual({ product: 3, variant: 2 });
+
+    // A normal sale is still voided with one outflow (unchanged).
+    const sale = await post(b, "/v1/sales", { lines: [{ productId, variantId: m, qty: 1 }], paymentKind: "paid", amountReceived: 100_000, method: "Nequi" });
+    const v2 = await post(b, `/v1/sales/${sale.body.id}/void`, { reasonCode: "duplicado" });
+    expect(v2.status).toBe(201);
+    const out2 = await prisma.cashMove.findMany({ where: { businessId: b.biz, kind: "reverso", refId: v2.body.id } });
+    expect(out2.map((x) => [x.method, Number(x.amount)])).toEqual([["Nequi", 100_000]]);
   });
 
   it("business wipe removes apartados too", async () => {

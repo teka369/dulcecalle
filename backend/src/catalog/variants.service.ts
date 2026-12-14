@@ -136,7 +136,25 @@ export class VariantsService {
       const h = createHash("sha256").update(`distribute:${requestId}:${i}:${v.size ?? ""}:${v.color ?? ""}`).digest("hex");
       return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
     });
+    // OBS-59-3: the key is bound to the body (product + rows, in order).
+    const hash = payloadHash({
+      productId,
+      variants: rows.map((v) => [v.size, v.color, v.sku, v.stock]),
+    });
     const replay = async (db: Pick<PrismaService, "productVariant">) => {
+      // Rows written since OBS-59-3 carry the client key: found whatever the body was.
+      const keyed = await db.productVariant.findMany({
+        where: { businessId: ctx.businessId, distributeKey: requestId },
+        orderBy: { createdAt: "asc" },
+      });
+      if (keyed.length > 0) {
+        if (keyed.some((v) => v.productId !== productId)) {
+          throw new AppError(ERROR_CODES.IDEMPOTENCY_MISMATCH, IDEMPOTENCY_MISMATCH_MESSAGE);
+        }
+        assertSamePayload(keyed[0]!.payloadHash, hash);
+        return keyed;
+      }
+      // Older distributions (no key stored): matched by the derived ids only, i.e. same body.
       const found = await db.productVariant.findMany({
         where: { businessId: ctx.businessId, productId, requestId: { in: derived } },
         orderBy: { createdAt: "asc" },
@@ -185,7 +203,7 @@ export class VariantsService {
           const id = randomUUID();
           out.push(
             await tx.productVariant.create({
-              data: { id, businessId: ctx.businessId, productId, size: v.size, color: v.color, sku: v.sku, stock: v.stock, requestId: derived[i]! },
+              data: { id, businessId: ctx.businessId, productId, size: v.size, color: v.color, sku: v.sku, stock: v.stock, requestId: derived[i]!, distributeKey: requestId, payloadHash: hash },
             }),
           );
         }
