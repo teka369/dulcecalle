@@ -134,7 +134,7 @@ describe("B5 apartados", () => {
     expect(res.status).toBe(201);
     const today = (await prisma.layaway.findUniqueOrThrow({ where: { id: res.body.id } })).createdBusinessDate.toISOString().slice(0, 10);
     expect(res.body).toMatchObject({
-      number: "SG-AP-000001",
+      number: "SG-AP-0001",
       status: "activo",
       customerName: "Laura Gómez",
       total: 200_000,
@@ -339,6 +339,150 @@ describe("B5 apartados", () => {
     caja = (await get(b, "/v1/cash/today")).body;
     expect(caja.expected).toMatchObject({ efectivo: 52_000, nequi: 50_000 });
     expect(await prisma.customer.count({ where: { businessId: b.biz } })).toBe(0);
+  });
+
+  it("number: per-business sequence with the business docPrefix, 4 digits (SG-AP-0001 new, DC-AP-0001 existing)", async () => {
+    const a = await newBiz("fashion");
+    const x = await shirt(a);
+    const n1 = (await post(a, "/v1/layaways", layawayBody(x.productId, x.s, 1, 1000))).body.number;
+    const n2 = (await post(a, "/v1/layaways", layawayBody(x.productId, x.m, 1, 1000))).body.number;
+    expect([n1, n2]).toEqual(["SG-AP-0001", "SG-AP-0002"]);
+    const old = await newBiz("fashion");
+    await prisma.business.update({ where: { id: old.biz }, data: { docPrefix: "DC" } });
+    const y = await shirt(old);
+    expect((await post(old, "/v1/layaways", layawayBody(y.productId, y.s, 1, 1000))).body.number).toBe("DC-AP-0001");
+  });
+
+  it("Entregar never adds a cash move; per-method stats come from the real payments, not the sale's method", async () => {
+    const b = await newBiz("fashion");
+    const { productId, s } = await shirt(b);
+    const l = (await post(b, "/v1/layaways", layawayBody(productId, s, 1, 35_000, "Efectivo"))).body;
+    await post(b, `/v1/layaways/${l.id}/payments`, { amount: 25_000, method: "Efectivo" });
+    await post(b, `/v1/layaways/${l.id}/payments`, { amount: 40_000, method: "Nequi" });
+    const cajaBefore = (await get(b, "/v1/cash/today")).body.expected;
+    const movesBefore = await prisma.cashMove.findMany({ where: { businessId: b.biz }, orderBy: { createdAt: "asc" } });
+    const d = await post(b, `/v1/layaways/${l.id}/deliver`, {});
+    expect(d.status).toBe(201);
+    const moves = await prisma.cashMove.findMany({ where: { businessId: b.biz }, orderBy: { createdAt: "asc" } });
+    expect(moves.map((m) => m.id)).toEqual(movesBefore.map((m) => m.id));
+    expect(moves.filter((m) => m.kind === "apartado").map((m) => [m.method, Number(m.amount)])).toEqual([["Efectivo", 35_000], ["Efectivo", 25_000], ["Nequi", 40_000]]);
+    expect(moves.some((m) => m.kind === "sale")).toBe(false);
+    expect((await get(b, "/v1/cash/today")).body.expected).toEqual(cajaBefore);
+    const sale = await prisma.sale.findUniqueOrThrow({ where: { id: d.body.sale.id } });
+    expect(sale.method).toBe("Efectivo"); // the method with the most money (model has one method)
+    const st = await stats(b);
+    expect(st).toMatchObject({
+      ventas: 100_000,
+      recibido: 100_000,
+      recibidoApartados: 100_000,
+      recibidoEfectivo: 60_000,
+      recibidoNequi: 40_000,
+      recibidoTransferencia: 0,
+    });
+    expect(st.recibidoEfectivo + st.recibidoNequi + st.recibidoTransferencia).toBe(st.recibido);
+  });
+
+  it("void of a delivered sale: existing reversal plan (stock back to the variant, explicit outflow method); apartado stays Entregado and points at the void", async () => {
+    const b = await newBiz("fashion");
+    const { productId, s } = await shirt(b);
+    const l = (await post(b, "/v1/layaways", layawayBody(productId, s, 1, 60_000, "Nequi"))).body;
+    await post(b, `/v1/layaways/${l.id}/payments`, { amount: 40_000, method: "Efectivo" });
+    const d = (await post(b, `/v1/layaways/${l.id}/deliver`, {})).body;
+    expect(await stockOf(productId, s)).toEqual({ product: 2, variant: 1 });
+    const v = await post(b, `/v1/sales/${d.sale.id}/void`, { reasonCode: "duplicado" });
+    expect(v.status).toBe(201);
+    expect(await stockOf(productId, s)).toEqual({ product: 3, variant: 2 });
+    const mv = await prisma.stockMove.findFirstOrThrow({ where: { refType: "reversal", refId: v.body.id } });
+    expect([mv.variantId, mv.delta]).toEqual([s, 1]);
+    const out = await prisma.cashMove.findMany({ where: { businessId: b.biz, kind: "reverso" } });
+    expect(out.map((m) => [m.direction, m.method, Number(m.amount)])).toEqual([["out", "Nequi", 100_000]]);
+    const after = (await get(b, `/v1/layaways/${l.id}`)).body;
+    expect(after.status).toBe("entregado");
+    expect(after.saleVoid).toMatchObject({ reversalId: v.body.id, number: v.body.number });
+    const listed = (await get(b, "/v1/layaways?status=entregado")).body.find((x: { id: string }) => x.id === l.id);
+    expect(listed.saleVoid.reversalId).toBe(v.body.id);
+    expect((await stats(b)).ventas).toBe(0);
+  });
+
+  it("reservations are enforced: shrink, archive (variant/product) and distribute → 409 STOCK_RESERVED", async () => {
+    const b = await newBiz("fashion");
+    const { productId, s, m } = await shirt(b);
+    const l = (await post(b, "/v1/layaways", layawayBody(productId, s, 1, 10_000))).body;
+    // S: stock 2, 1 apartada → only 1 can leave.
+    expectErr(await post(b, `/v1/products/${productId}/shrink`, { qty: 2, reason: "perdido", variantId: s }), 409, "STOCK_RESERVED");
+    expect(await stockOf(productId, s)).toEqual({ product: 3, variant: 2 });
+    expect((await post(b, `/v1/products/${productId}/shrink`, { qty: 1, reason: "perdido", variantId: s })).status).toBe(201);
+    expectErr(await post(b, `/v1/products/${productId}/shrink`, { qty: 1, reason: "perdido", variantId: s }), 409, "STOCK_RESERVED");
+    // M has no apartados: still free to shrink.
+    expect((await post(b, `/v1/products/${productId}/shrink`, { qty: 1, reason: "perdido", variantId: m })).status).toBe(201);
+    expectErr(await post(b, `/v1/products/${productId}/variants/${s}/archive`, {}), 409, "STOCK_RESERVED");
+    expectErr(await post(b, `/v1/products/${productId}/archive`, {}), 409, "STOCK_RESERVED");
+    expect((await post(b, `/v1/products/${productId}/variants/${m}/archive`, {})).status).toBe(201);
+    await post(b, `/v1/layaways/${l.id}/cancel`, { refundAmount: 10_000, refundMethod: "Efectivo" });
+    expectErr(await post(b, `/v1/products/${productId}/variants/${s}/archive`, {}), 409, "VARIANT_HAS_STOCK");
+    expect((await post(b, `/v1/products/${productId}/archive`, {})).status).toBe(201);
+
+    // Distribute: an apartado made before sizes holds product-level units.
+    const p = await post(b, "/v1/products", { name: "Bolso", price: 80_000, stock: 3, avgCost: 30_000 });
+    const pl = await post(b, "/v1/layaways", { customerName: "Ana", lines: [{ productId: p.body.id, qty: 1 }], deposit: { amount: 5_000, method: "Efectivo" } });
+    expect(pl.status).toBe(201);
+    expectErr(await post(b, `/v1/products/${p.body.id}/variants/distribute`, { variants: [{ size: "U", stock: 3 }] }), 409, "STOCK_RESERVED");
+    expectErr(await post(b, `/v1/products/${p.body.id}/shrink`, { qty: 3, reason: "perdido" }), 409, "STOCK_RESERVED");
+    expect(await prisma.productVariant.count({ where: { productId: p.body.id } })).toBe(0);
+    await post(b, `/v1/layaways/${pl.body.id}/cancel`, { refundAmount: 5_000, refundMethod: "Efectivo" });
+    expect((await post(b, `/v1/products/${p.body.id}/variants/distribute`, { variants: [{ size: "U", stock: 3 }] })).status).toBe(201);
+  });
+
+  it("concurrency: apartar vs shrink and apartar vs archive never leave available < 0", async () => {
+    const b = await newBiz("fashion");
+    for (let i = 0; i < 5; i++) {
+      const p = await post(b, "/v1/products", { name: `Vestido ${i}`, price: 50_000, stock: 0, avgCost: 20_000 });
+      const v = (await post(b, `/v1/products/${p.body.id}/variants`, { size: "S", stock: 2 })).body.id as string;
+      const [lay, shr] = await Promise.all([
+        post(b, "/v1/layaways", layawayBody(p.body.id, v, 2, 5_000)),
+        post(b, `/v1/products/${p.body.id}/shrink`, { qty: 1, reason: "perdido", variantId: v }),
+      ]);
+      const ok = [lay.status, shr.status].filter((x) => x === 201).length;
+      expect(ok).toBe(1);
+      const st = await stockOf(p.body.id, v);
+      const held = (await get(b, `/v1/products/${p.body.id}`)).body.reserved as number;
+      expect(st.variant - held).toBeGreaterThanOrEqual(0);
+      if (lay.status === 201) expectErr(shr, 409, "STOCK_RESERVED");
+    }
+    for (let i = 0; i < 5; i++) {
+      const p = await post(b, "/v1/products", { name: `Top ${i}`, price: 50_000, stock: 0, avgCost: 20_000 });
+      const v = (await post(b, `/v1/products/${p.body.id}/variants`, { size: "S", stock: 0 })).body.id as string;
+      await post(b, `/v1/products/${p.body.id}/surtir`, { qty: 1, unitCost: 20_000, totalCost: 20_000, method: "Efectivo", variantId: v });
+      await post(b, `/v1/products/${p.body.id}/shrink`, { qty: 1, reason: "perdido", variantId: v });
+      // stock 0: an apartado cannot be made and the archive wins or both fail cleanly.
+      const [lay, arc] = await Promise.all([
+        post(b, "/v1/layaways", layawayBody(p.body.id, v, 1, 5_000)),
+        post(b, `/v1/products/${p.body.id}/variants/${v}/archive`, {}),
+      ]);
+      expect(lay.status).not.toBe(201);
+      expect(arc.status).toBe(201);
+    }
+  });
+
+  it("stats stockBajo: fashion per variant with the configured threshold (default 2); candy unchanged", async () => {
+    const b = await newBiz("fashion");
+    await shirt(b); // S2, M1 → low
+    const ok = await post(b, "/v1/products", { name: "Falda", price: 1000, stock: 0, avgCost: 500 });
+    await post(b, `/v1/products/${ok.body.id}/variants`, { size: "L", stock: 5 });
+    const out = await post(b, "/v1/products", { name: "Agotado", price: 1000, stock: 0 });
+    await post(b, `/v1/products/${out.body.id}/variants`, { size: "L", stock: 0 });
+    // lowStockAt of these products (2) is not what decides: a product with lowStockAt 9 and L5 is still ok.
+    const high = await post(b, "/v1/products", { name: "Alto", price: 1000, stock: 0, avgCost: 500, lowStockAt: 9 });
+    await post(b, `/v1/products/${high.body.id}/variants`, { size: "L", stock: 5 });
+    expect((await stats(b)).stockBajo).toBe(2);
+    await api().patch("/v1/business").set(auth(b)).send({ modesConfig: { fashion: { lowStockThreshold: 0 } } });
+    expect((await stats(b)).stockBajo).toBe(1);
+    await api().patch("/v1/business").set(auth(b)).send({ modesConfig: { fashion: { lowStockThreshold: 5 } } });
+    expect((await stats(b)).stockBajo).toBe(4);
+    const c = await newBiz("candy");
+    await post(c, "/v1/products", { name: "Gomitas", price: 1000, stock: 4, avgCost: 500 }); // ≤ 5
+    await post(c, "/v1/products", { name: "Chocolates", price: 1000, stock: 9, avgCost: 500 });
+    expect((await stats(c)).stockBajo).toBe(1);
   });
 
   it("business wipe removes apartados too", async () => {

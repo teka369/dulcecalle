@@ -35,7 +35,7 @@ import { afterCursor, NEWEST_FIRST, paged, pageProbe, type PageQuery } from "../
 import { imageJson } from "./media.service";
 import { isPayMethod } from "../shared/pay-methods";
 import { fashionLowStockThreshold } from "../shared/fashion-config";
-import { reservedStock, reserveKey, type Reserved } from "../shared/layaway-reserve";
+import { assertStockCoversReservations, reservedConflict, reservedStock, reservedUnits, reserveKey, type Reserved } from "../shared/layaway-reserve";
 import { moveVariantStock, productsWithVariants, resolveVariant, variantJson, type VariantRow } from "../shared/variant-stock";
 
 const VARIANTS_INCLUDE = {
@@ -295,10 +295,16 @@ export class CatalogService {
       where: { id, businessId: ctx.businessId },
     });
     if (!p) throw new AppError(ERROR_CODES.NOT_FOUND, MESSAGES.notFound);
-    const updated = await this.prisma.product.update({
-      where: { id },
-      data: { archivedAt: new Date() },
-      include: { images: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] }, variants: VARIANTS_INCLUDE },
+    const updated = await this.prisma.$transaction(async (tx) => {
+      // B5 (decision 7): same lock as apartados/sales, so a reservation cannot slip in meanwhile.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${ctx.businessId}))`;
+      const held = await reservedUnits(tx, ctx.businessId, id);
+      if (held > 0 && !p.archivedAt) throw reservedConflict(p.name, held, "Entrega o cancela esos apartados antes de archivar el producto.");
+      return tx.product.update({
+        where: { id },
+        data: { archivedAt: new Date() },
+        include: { images: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] }, variants: VARIANTS_INCLUDE },
+      });
     });
     return productJson(updated);
   }
@@ -1083,6 +1089,8 @@ export class CatalogService {
             MESSAGES.insufficientStock,
           );
         }
+        // B5 (decision 7): a shrink/ajuste can never leave available (stock − apartadas) < 0.
+        await assertStockCoversReservations(tx, ctx.businessId, productId, variant?.id ?? null, product.name);
 
         return tx.stockMove.create({
           data: {

@@ -8,6 +8,7 @@ import { weightedAvgCost } from "../shared/inventory";
 import { occurredOnDate } from "../shared/clock";
 import { assertDayEditable, lockAndAssertDayEditable } from "../shared/day-guard";
 import { variantJson } from "../shared/variant-stock";
+import { reservedConflict, reservedUnits } from "../shared/layaway-reserve";
 import { assertSamePayload, IDEMPOTENCY_MISMATCH_MESSAGE, payloadHash } from "../shared/payload-hash";
 import type { BusinessContext } from "../identity/auth.types";
 import type { CreateVariantDto, DistributeVariantsDto, PatchVariantDto } from "./variants.dto";
@@ -165,6 +166,12 @@ export class VariantsService {
         if (active > 0) {
           throw new AppError(ERROR_CODES.VALIDATION, "Este producto ya tiene tallas o colores: agrega cada uno por separado.");
         }
+        // B5 (decision 7): apartados of this product made before it had sizes hold
+        // product-level units; spreading them over sizes would strand the reservation.
+        const heldNoSize = await reservedUnits(tx, ctx.businessId, productId, null);
+        if (heldNoSize > 0) {
+          throw reservedConflict(product.name, heldNoSize, "Entrega o cancela esos apartados antes de repartir el stock por tallas.");
+        }
         const sum = rows.reduce((a, v) => a + v.stock, 0);
         if (sum !== product.stock) {
           throw new AppError(
@@ -264,6 +271,8 @@ export class VariantsService {
    */
   async archive(ctx: BusinessContext, productId: string, variantId: string) {
     const updated = await this.prisma.$transaction(async (tx) => {
+      // B5 (decision 7): serialize with apartados/sales (business lock), then lock the row.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${ctx.businessId}))`;
       const rows = await tx.$queryRaw<Array<{ id: string; stock: number; archived_at: Date | null }>>`
         SELECT id::text, stock, archived_at
         FROM product_variants
@@ -273,6 +282,8 @@ export class VariantsService {
       const v = rows[0];
       if (!v) throw new AppError(ERROR_CODES.NOT_FOUND, MESSAGES.notFound);
       if (v.archived_at) return tx.productVariant.findUniqueOrThrow({ where: { id: v.id } });
+      const held = await reservedUnits(tx, ctx.businessId, productId, v.id);
+      if (held > 0) throw reservedConflict("Esta talla", held, "Entrega o cancela esos apartados antes de quitarla.");
       if (Number(v.stock) !== 0) throw new AppError(ERROR_CODES.VARIANT_HAS_STOCK, MESSAGES.variantHasStock);
       return tx.productVariant.update({ where: { id: v.id }, data: { archivedAt: new Date() } });
     });

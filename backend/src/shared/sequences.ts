@@ -21,7 +21,7 @@ const KIND_MARK: Record<SequenceKind, string> = {
   return: "D-",
   // C09-PR3.1 — saldo a favor applied with no parent operation (credit/apply).
   imputation: "I-",
-  // B5 — apartados (SG-AP-000001), own counter.
+  // B5 — apartados (SG-AP-0001), own counter.
   layaway: "AP-",
 };
 
@@ -53,5 +53,7 @@ export async function nextNumber(tx: Prisma.TransactionClient, businessId: strin
  */
 export function formatNumber(kind: SequenceKind, n: number | null | undefined, prefix?: string | null): string | null {
   if (n == null) return null;
-  return `${prefix || LEGACY_DOC_PREFIX}-${KIND_MARK[kind]}${String(n).padStart(6, "0")}`;
+  // B5 — apartados use 4 digits like customer codes (DC-AP-0001 / SG-AP-0001).
+  const width = kind === "layaway" ? 4 : 6;
+  return `${prefix || LEGACY_DOC_PREFIX}-${KIND_MARK[kind]}${String(n).padStart(width, "0")}`;
 }

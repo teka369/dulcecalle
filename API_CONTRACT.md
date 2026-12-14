@@ -54,6 +54,7 @@ Error envelope:
 | 409 | `LAYAWAY_BALANCE_DUE` | B5: Entregar with saldo > 0 |
 | 400 | `LAYAWAY_AMOUNT_INVALID` | B5: deposit > total, abono > saldo, refund > paid |
 | 409 | `LAYAWAY_ONLINE_ONLY` | B5: apartado write sent with `X-Offline-Replay` (online only) |
+| 409 | `STOCK_RESERVED` | B5: shrink/ajuste leaving available (stock − reserved) < 0, archiving a variant/product with units held by active apartados, distributing stock while product-level apartados exist |
 | 409 | `LEGACY_LINE_HAS_VARIANTS` | B4: return/void of a sale line made before its product had variants, sent without the target `variantId`; the client asks for the size/color and resends |
 | 500 | `INTERNAL` | |
 
@@ -150,7 +151,7 @@ No PATCH stock. PATCH name/price/lowStockAt/sellable/kind only.
 
 ### Apartados (B5, fashion) — see `APARTADOS.md`
 
-`GET/POST /v1/layaways`, `GET /v1/layaways/:id`, `POST /v1/layaways/:id/{payments,ready,deliver,cancel}`. Online only, Idempotency-Key on every money write. Products and variants carry `reserved` (units held by active apartados); `POST /v1/sales` rejects selling reserved units (409 `INSUFFICIENT_STOCK`).
+`GET/POST /v1/layaways`, `GET /v1/layaways/:id`, `POST /v1/layaways/:id/{payments,ready,deliver,cancel}`. Online only, Idempotency-Key on every money write. Products and variants carry `reserved` (units held by active apartados); `POST /v1/sales` rejects selling reserved units (409 `INSUFFICIENT_STOCK`). Numbers: `DC-AP-0001` / `SG-AP-0001` (business docPrefix, 4 digits). A delivered apartado whose sale was voided stays `entregado` and carries `saleVoid: { reversalId, number, occurredOn }`.
 
 ### Variants (B4, fashion) — see `VARIANTES.md`
 | Method | Path | Idempotent | Notes |
@@ -325,7 +326,7 @@ Txn: expense + cash_move kind=expense.
 
 `GET /v1/stats?period=hoy|semana|mes`  
 Computed in **business timezone** on `occurred_on`. Formulas = DOMAIN.md §16.  
-Ventas brutas; Devoluciones separate; Ganancia = sale margins − return margins; Por cobrar = Σ debt now (includes initial debts); Gasté = expenses; Invertí = cash_moves compra; Recibido does not subtract refunds. **B3:** `recibidoTransferencia` sits next to `recibidoEfectivo` / `recibidoNequi` (dinero recibido, never caja). **B5:** apartado deposits/abonos count in `recibido` (and per method) on their day, refunds subtract; new `recibidoApartados`. The sale created by Entregar counts in `ventas`/`ganancia` on its day but never again in `recibido`.
+Ventas brutas; Devoluciones separate; Ganancia = sale margins − return margins; Por cobrar = Σ debt now (includes initial debts); Gasté = expenses; Invertí = cash_moves compra; Recibido does not subtract refunds. **B3:** `recibidoTransferencia` sits next to `recibidoEfectivo` / `recibidoNequi` (dinero recibido, never caja). **B5:** apartado deposits/abonos count in `recibido` (and per method) on their day, refunds subtract; new `recibidoApartados`. The sale created by Entregar counts in `ventas`/`ganancia` on its day but never again in `recibido` (no cash move at Entregar; per-method figures come from the apartado payments). `stockBajo` in fashion: products with a variant ≤ `modesConfig.fashion.lowStockThreshold` (default 2) or all out; candy keeps `stock ≤ lowStockAt`.
 
 No extra BI. The PWA stats page reads this endpoint.
 

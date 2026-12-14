@@ -3,6 +3,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { addCop, copToJson, mulCop, subCop } from "../shared/money";
 import { dateKey, occurredOnDate } from "../shared/clock";
 import type { BusinessContext } from "../identity/auth.types";
+import { fashionLowStockThreshold } from "../shared/fashion-config";
 
 type Period = "hoy" | "semana" | "mes";
 
@@ -53,6 +54,7 @@ export class StatsService {
       }),
       this.prisma.product.findMany({
         where: { businessId: ctx.businessId, archivedAt: null },
+        include: { variants: { where: { archivedAt: null }, select: { stock: true } } },
       }),
       this.prisma.customer.findMany({
         where: { businessId: ctx.businessId, archivedAt: null },
@@ -169,6 +171,14 @@ export class StatsService {
     let gaste = 0n;
     for (const e of expenses) gaste = addCop(gaste, e.amount);
 
+    // B5 — fashion counts «stock bajo» per variant with its threshold (default 2),
+    // same rule as Inicio/inventario; candy keeps stock ≤ lowStockAt per product.
+    const fashionThreshold =
+      ctx.mode === "fashion"
+        ? fashionLowStockThreshold(
+            (await this.prisma.business.findUnique({ where: { id: ctx.businessId }, select: { modesConfig: true } }))?.modesConfig,
+          )
+        : null;
     let valorInventario = 0n;
     let stockBajo = 0;
     for (const p of products) {
@@ -176,7 +186,15 @@ export class StatsService {
         valorInventario,
         p.sellable === false ? p.avgCost : mulCop(p.avgCost, p.stock),
       );
-      if (p.stock <= p.lowStockAt) stockBajo += 1;
+      if (fashionThreshold == null) {
+        if (p.stock <= p.lowStockAt) stockBajo += 1;
+        continue;
+      }
+      if (p.sellable === false || p.kind === "combo") continue;
+      const stocks = p.variants.length > 0 ? p.variants.map((v) => v.stock) : [p.stock];
+      const out = stocks.every((s) => s <= 0);
+      const low = stocks.some((s) => s > 0 && s <= fashionThreshold);
+      if (out || low) stockBajo += 1;
     }
 
     const emptyPeriod =

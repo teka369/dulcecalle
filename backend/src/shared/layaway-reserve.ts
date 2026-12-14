@@ -76,3 +76,48 @@ export async function assertReservationsFit(
     }
   }
 }
+
+function heldMessage(name: string, held: number, available: number): string {
+  return `${name}: hay ${held} apartada${held === 1 ? "" : "s"}. Disponible: ${Math.max(0, available)}.`;
+}
+
+/**
+ * B5 (decision 7) — call AFTER lowering stock (shrink/ajuste), inside the
+ * transaction that holds the business lock: available = stock − reserved can
+ * never go below 0, for the variant and for the product as a whole.
+ * 409 STOCK_RESERVED otherwise.
+ */
+export async function assertStockCoversReservations(
+  tx: Prisma.TransactionClient,
+  businessId: string,
+  productId: string,
+  variantId: string | null,
+  productName: string,
+): Promise<void> {
+  const reserved = await reservedStock(tx, businessId, [productId]);
+  const total = reserved.byProduct.get(productId) ?? 0;
+  if (total <= 0) return;
+  if (variantId) {
+    const held = reserved.byKey.get(reserveKey(productId, variantId)) ?? 0;
+    if (held > 0) {
+      const v = await tx.productVariant.findUniqueOrThrow({ where: { id: variantId }, select: { stock: true } });
+      if (v.stock < held) throw new AppError(ERROR_CODES.STOCK_RESERVED, heldMessage(productName, held, v.stock - held));
+    }
+  }
+  const p = await tx.product.findUniqueOrThrow({ where: { id: productId }, select: { stock: true } });
+  if (p.stock < total) throw new AppError(ERROR_CODES.STOCK_RESERVED, heldMessage(productName, total, p.stock - total));
+}
+
+/** B5 (decision 7) — units held by active apartados for a product or one variant. */
+export async function reservedUnits(tx: Tx, businessId: string, productId: string, variantId?: string | null): Promise<number> {
+  const reserved = await reservedStock(tx, businessId, [productId]);
+  if (variantId === undefined) return reserved.byProduct.get(productId) ?? 0;
+  return reserved.byKey.get(reserveKey(productId, variantId)) ?? 0;
+}
+
+export function reservedConflict(productName: string, held: number, what: string): AppError {
+  return new AppError(
+    ERROR_CODES.STOCK_RESERVED,
+    `${productName}: hay ${held} apartada${held === 1 ? "" : "s"}. ${what}`,
+  );
+}

@@ -7,7 +7,7 @@ Un apartado separa prendas con un abono inicial y se entrega cuando el cliente t
 ## Modelo
 
 - Migración `20261213160000_b5_layaways`, solo aditiva: enums nuevos (`LayawayStatus`, `LayawayPaymentKind`, `LayawayEventKind`), valores nuevos en `CashMoveKind` (`apartado`, `apartado_reembolso`) y en `SequenceKind` (`layaway`), y tablas nuevas `layaways`, `layaway_lines`, `layaway_payments`, `layaway_events`. No modifica ninguna fila existente.
-- Número propio por negocio con el prefijo del negocio: `SG-AP-000001`.
+- Número propio por negocio (secuencia del negocio) con el prefijo del negocio y 4 dígitos, como los códigos de clientes: `DC-AP-0001` en los negocios que ya existían y `SG-AP-0001` en los nuevos. El prefijo queda guardado en el apartado.
 - `created_business_date` (día del negocio en que se creó) es **fijo** y define el color del apartado para siempre: `colorIndex = díasDesdeEpoch(fecha) mod 7`, con 0 = jueves (1 viernes … 6 miércoles). Util compartida: `backend/src/shared/day-color.ts` y `src/domain/layaway/day-color.ts` (mismas pruebas). La paleta llega en B6; por ahora la tarjeta lleva `data-day-color` y una franja neutra, más el chip del día («Lu 14»).
 - Fecha límite opcional, sin multa. Dinero en COP entero.
 - Clientes: `customerName` obligatorio, `phone` opcional, `customerId` opcional (solo enlaza; nunca crea deuda).
@@ -36,12 +36,18 @@ Entregado o cancelado → cualquier acción responde 409 `LAYAWAY_NOT_OPEN` («E
   - Todo bajo el candado del negocio, así una venta y un apartado simultáneos no toman la misma unidad.
 - `GET /v1/products` y `GET /v1/products/:id` devuelven `reserved` en el producto y en cada variante.
 - Cancelar o entregar libera la reserva.
+- **La reserva se respeta en todo el inventario** (decisión 7), bajo el mismo candado del negocio, con 409 `STOCK_RESERVED` («Camisa lino: hay 2 apartadas. …») sin cambiar nada:
+  - **Baja / ajuste** (`POST /products/:id/shrink`): no puede dejar disponible < 0, ni en la variante ni en el producto.
+  - **Quitar una talla** con unidades apartadas, o **archivar el producto** con apartados activos.
+  - **Repartir el stock por tallas** cuando hay apartados del producto hechos antes de que tuviera tallas (sus unidades quedarían sin talla).
+  - Un apartado y una baja o un archivado simultáneos: gana uno solo y el disponible nunca queda negativo.
 
 ## Dinero
 
 - El **abono inicial y los abonos son dinero recibido** el día que entran: un movimiento de caja `apartado` (entrada) por cada uno, con su método, ligado a la caja como cualquier cobro. Efectivo entra al esperado de caja; Nequi a su renglón; **Transferencia es informativa** (nunca caja), igual que en B3.
 - **No son venta**: no suman VENTAS ni GANANCIA hasta Entregar.
-- **Entregar** crea la venta (líneas con su variante, costo promedio del momento, número de venta y comprobante interno) en una sola transacción: baja el stock del producto y de la variante, con movimientos de stock `sale`. La venta queda pagada (`amountReceived = total`, método = el que más dinero trajo) **sin** movimiento de caja: el dinero ya entró con los abonos.
+- **Entregar** crea la venta (líneas con su variante, costo promedio del momento, número de venta y comprobante interno) en una sola transacción: baja el stock del producto y de la variante, con movimientos de stock `sale`. La venta queda pagada (`amountReceived = total`) **sin ningún** movimiento de caja nuevo: el dinero ya entró con los abonos. La venta guarda un solo método (el modelo no admite varios), el que más dinero trajo, pero las métricas por método salen siempre de los abonos reales, nunca del método de la venta.
+- **Anular la venta de un apartado entregado** usa el plan de anulación de siempre: el stock vuelve a la variante y sale el dinero con método explícito (movimiento `reverso` con el método de la venta). El apartado **sigue Entregado** y muestra la anulación (`saleVoid: { reversalId, number }` en la respuesta; «Venta anulada · SG-R-…» en el detalle).
 - **Cancelar** guarda una fila de reembolso (también si es $ 0) y, si el reembolso es > 0, **exactamente un** movimiento `apartado_reembolso` (salida) con su método. Lo retenido queda guardado (`retainedAmount` + motivo) y en el historial. Los pagos nunca se borran.
 
 ### Métricas (GET /v1/stats)
@@ -55,6 +61,7 @@ Entregado o cancelado → cualquier acción responde 409 `LAYAWAY_NOT_OPEN` («E
 | CAJA | por método según los movimientos; Transferencia nunca |
 | FIADO / Por cobrar | nunca |
 | VALOR INVENTARIO | baja solo al entregar |
+| STOCK BAJO (`stockBajo`) | en moda, por variante con `modesConfig.fashion.lowStockThreshold` (2 por defecto): cuenta productos con alguna talla ≤ umbral o todas agotadas. Dulces sigue con `stock ≤ lowStockAt` |
 
 ## Solo en línea
 
@@ -83,5 +90,6 @@ Respuesta: `{ id, number, status, customerName, phone, createdBusinessDate, colo
 
 - `/apartados`: chips de filtro (Activos por defecto, Listos, Pendiente de pago, Pagado pendiente de entrega, Entregados, Cancelados, Todos), búsqueda por nombre/teléfono/número y tarjetas con franja y chip del día, número, cliente, prendas, barra «Pagó $ X de $ Y» y saldo. Estado vacío «Aún no hay apartados» con «Crear desde Vender».
 - Detalle: Cliente, Artículos, Resumen, Pagos (Abono inicial / Abono / Reembolso), Historial; acciones Abonar, Marcar listo, Entregar (deshabilitado con «Falta $ X · Abona el saldo para entregar» mientras haya saldo) y Cancelar en dos pasos (reembolso, por defecto $ 0, y método → resumen «Reembolso $ X · Retenido $ Y» con motivo si se retiene algo).
+- Inicio de moda: tarjeta **«Apartados activos»** con el saldo pendiente y cuántos apartados hay (Activos + Listos), que lleva a `/apartados`. Si no se pudo leer, la tarjeta no aparece (nunca un $ 0 falso). Dulces y libreta no la tienen.
 - Venta rápida: botón **Apartar** (solo en línea) que convierte el carrito en apartado con nombre, teléfono opcional, abono inicial con método y fecha límite opcional.
 - El borrado de datos del negocio también borra los apartados.

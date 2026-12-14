@@ -145,11 +145,30 @@ export class LayawaysService {
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: 300,
     });
-    return rows.map(layawayJson);
+    const voids = await this.saleVoids(ctx.businessId, rows.map((r) => r.saleId));
+    return rows.map((r) => ({ ...layawayJson(r), saleVoid: (r.saleId && voids.get(r.saleId)) || null }));
   }
 
   async get(ctx: BusinessContext, id: string) {
-    return layawayJson(await this.load(this.prisma, ctx.businessId, id));
+    const l = await this.load(this.prisma, ctx.businessId, id);
+    const voids = await this.saleVoids(ctx.businessId, [l.saleId]);
+    return { ...layawayJson(l), saleVoid: (l.saleId && voids.get(l.saleId)) || null };
+  }
+
+  /**
+   * B5 (decision 9) — a delivered apartado whose sale was voided stays «entregado»;
+   * it points at the void (reversal id + number) so the history reads right.
+   */
+  private async saleVoids(businessId: string, saleIds: Array<string | null>) {
+    const ids = saleIds.filter((x): x is string => !!x);
+    const out = new Map<string, { reversalId: string; number: string; occurredOn: string }>();
+    if (ids.length === 0) return out;
+    const rows = await this.prisma.reversal.findMany({
+      where: { businessId, targetType: "sale", targetId: { in: ids } },
+      select: { id: true, number: true, targetId: true, occurredOn: true },
+    });
+    for (const r of rows) out.set(r.targetId, { reversalId: r.id, number: r.number, occurredOn: dateKey(r.occurredOn) });
+    return out;
   }
 
   /** One cash move per money row (in for deposit/abono, out for a refund > 0). */
@@ -560,8 +579,10 @@ export class LayawaysService {
     const sale = l.saleId
       ? await this.prisma.sale.findUnique({ where: { id: l.saleId }, select: { id: true, number: true, docPrefix: true } })
       : null;
+    const voids = await this.saleVoids(l.businessId, [l.saleId]);
     return {
       ...layawayJson(l),
+      saleVoid: (l.saleId && voids.get(l.saleId)) || null,
       sale: sale ? { id: sale.id, number: formatNumber("sale", sale.number, sale.docPrefix) } : null,
     };
   }
