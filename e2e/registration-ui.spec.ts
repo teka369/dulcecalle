@@ -69,7 +69,7 @@ test.describe("registro público", () => {
     await page.goto("/register");
     await expect(page.getByLabel("Zona horaria")).toHaveValue("America/Bogota");
     await expect(page.getByText("Solo se elige ahora. Después no se puede cambiar.")).toBeVisible();
-    await expect(page.getByText(/El logo se sube después de la aprobación/)).toBeVisible();
+    await expect(page.getByText(/El logo se sube después, en Más › Mi negocio/)).toBeVisible();
     await fillRegister(page);
     await page.getByLabel("Zona horaria").selectOption("America/Lima");
     await page.getByLabel("Teléfono (opcional)").fill("300 123 4567");
@@ -78,14 +78,14 @@ test.describe("registro público", () => {
     expect(bodies[0]).toMatchObject({ timezone: "America/Lima", contactPhone: "300 123 4567", mode: "fashion" });
   });
 
-  test("B2: sin correo configurado en el servidor se dice tal cual, sin simular el envío", async ({ page }) => {
+  test("registro directo: un correo que ya tiene cuenta se dice tal cual y no se muestra «Revisa tu correo»", async ({ page }) => {
     await page.route(/\/v1\/auth\/register$/, (route) =>
-      json(route, 503, errorBody("MAIL_NOT_CONFIGURED", "El envío de correos no está configurado.")),
+      json(route, 409, errorBody("CONFLICT", "Ese correo ya tiene una cuenta. Entra con tu contraseña.")),
     );
     await page.goto("/register");
     await fillRegister(page);
     await page.getByRole("button", { name: "Crear cuenta" }).click();
-    await expect(alertText(page)).toHaveText(/El envío de correos no está configurado todavía/);
+    await expect(alertText(page)).toHaveText(/Ese correo ya tiene una cuenta/);
     await expect(page.getByText("Revisa tu correo")).toHaveCount(0);
   });
 

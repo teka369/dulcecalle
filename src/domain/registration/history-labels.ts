@@ -8,6 +8,7 @@ export const HISTORY_ACTION_LABEL: Record<string, string> = {
   approved: "Aprobada",
   rejected: "Rechazada",
   expired: "Vencida",
+  superseded_by_direct_signup: "Reemplazada: la cuenta se creó con el registro directo",
 };
 
 export function historyActionLabel(action: string): string {

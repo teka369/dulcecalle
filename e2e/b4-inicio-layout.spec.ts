@@ -48,7 +48,7 @@ for (const width of [390, 1440]) {
   test.describe(`${width}px`, () => {
     test.use({ viewport: { width, height: width === 390 ? 780 : 900 } });
     for (const mode of ["candy", "fashion", "ledger"] as const) {
-      test(`${mode}: Inicio has no overflow and nothing floating over its links`, async ({ context, page }) => {
+      test(`${mode}: Inicio has no overflow and nothing floating over its links`, async ({ context, page }, testInfo) => {
         await installFakeApi(context, { mode });
         await warmUp(page);
         await page.goto("/");
@@ -65,7 +65,9 @@ for (const width of [390, 1440]) {
           for (const p of l.pills) expect(p.inView, p.id).toBe(true);
         }
         await page.evaluate(() => window.scrollTo(0, 0));
-        await page.screenshot({ path: `/workspace/dc-b1-notes/b4-shots/inicio-${mode}-${width}.png`, fullPage: true });
+        // Screenshots go to B4_SHOTS_DIR when set (local review), otherwise to the test's own output dir (CI).
+        const shots = process.env.B4_SHOTS_DIR ?? testInfo.outputPath("shots");
+        await page.screenshot({ path: `${shots}/inicio-${mode}-${width}.png`, fullPage: true });
       });
     }
   });

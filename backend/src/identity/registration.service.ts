@@ -15,7 +15,9 @@ import {
 } from "./email-templates";
 import { MailService } from "./mail.service";
 import { registrationAdminEmail } from "./platform-admin";
+import { AuthSessionService } from "./auth-sessions";
 import { createOwnerAccount } from "./provision-owner";
+import { registrationRequiresApproval } from "./registration-mode";
 import {
   MAX_RESENDS,
   REGISTER_ACCEPTED,
@@ -61,11 +63,14 @@ export class RegistrationService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly mail: MailService,
+    private readonly sessions: AuthSessionService,
   ) {}
 
   async submit(dto: SubmitInput) {
     if (isHoneypot(dto.companyWebsite)) return REGISTER_ACCEPTED;
     await assertTurnstile(dto.turnstileToken);
+    // Default: normal signup. No mail, no approval (see registration-mode.ts).
+    if (!registrationRequiresApproval()) return this.registerDirect(dto);
     this.assertMailReady();
     const name = dto.name.trim();
     if (name.length < 2) throw new AppError(ERROR_CODES.VALIDATION, "Escribe tu nombre.");
@@ -98,6 +103,77 @@ export class RegistrationService {
     return REGISTER_ACCEPTED;
   }
 
+  /**
+   * Normal signup: user + business (mode, timezone, phone, 'SG') + owner
+   * membership in ONE transaction, then a session. Sends no mail.
+   * A taken email answers 409 (a normal signup form has to say so).
+   */
+  private async registerDirect(dto: SubmitInput) {
+    const name = dto.name.trim();
+    if (name.length < 2) throw new AppError(ERROR_CODES.VALIDATION, "Escribe tu nombre.");
+    if (dto.password !== dto.confirmPassword) {
+      throw new AppError(ERROR_CODES.VALIDATION, "Las contraseñas no coinciden.");
+    }
+    const draft = this.draftFrom(dto);
+    const email = normalizeEmail(dto.email);
+    const taken = () => new AppError(ERROR_CODES.CONFLICT, "Ese correo ya tiene una cuenta. Entra con tu contraseña.");
+    if (await this.prisma.user.findUnique({ where: { email } })) throw taken();
+    const passwordHash = await bcrypt.hash(dto.password, 12);
+    let created: Awaited<ReturnType<typeof createOwnerAccount>>;
+    try {
+      created = await this.prisma.$transaction(async (tx) => {
+        const account = await createOwnerAccount(tx, {
+          email,
+          passwordHash,
+          businessName: draft.storeName,
+          mode: draft.mode,
+          timezone: draft.timezone,
+          contactPhone: draft.contactPhone,
+          docPrefix: "SG",
+        });
+        // A request left open by the old approval flow is closed: the account exists now.
+        const open = await tx.registrationRequest.findMany({
+          where: { email, status: { in: ["PENDING_EMAIL_VERIFICATION", "PENDING_ADMIN_APPROVAL"] } },
+          select: { id: true },
+        });
+        if (open.length > 0) {
+          await tx.registrationRequest.updateMany({
+            where: { id: { in: open.map((r) => r.id) } },
+            data: { status: "EXPIRED", emailTokenHash: null, emailTokenExpiresAt: null },
+          });
+          await tx.registrationDecisionLog.createMany({
+            data: open.map((r) => ({ id: randomUUID(), requestId: r.id, action: "superseded_by_direct_signup" })),
+          });
+        }
+        return account;
+      });
+    } catch (e) {
+      const code = typeof e === "object" && e && "code" in e ? String((e as { code: unknown }).code) : "";
+      if (code === "P2002") throw taken();
+      throw e;
+    }
+    const issued = await this.sessions.issue({
+      kind: "owner",
+      subjectId: created.userId,
+      businessId: null,
+      refreshClaims: { sub: created.userId, email, typ: "refresh" },
+      accessClaims: { sub: created.userId, email },
+    });
+    return {
+      ok: true as const,
+      status: "ACTIVE" as const,
+      user: { id: created.userId, email },
+      business: {
+        id: created.businessId,
+        name: created.name,
+        mode: created.mode,
+        timezone: created.timezone,
+      },
+      accessToken: issued.accessToken,
+      refreshToken: issued.refreshToken,
+    };
+  }
+
   private draftFrom(dto: SubmitInput): BusinessDraft {
     const storeName = dto.storeName?.trim() ?? "";
     if (storeName.length < 2) throw new AppError(ERROR_CODES.VALIDATION, "Escribe el nombre de la tienda.");
@@ -122,6 +198,8 @@ export class RegistrationService {
   }
 
   async resend(emailRaw: string) {
+    // Normal signup has nothing to resend. Same answer, no mail, never 503.
+    if (!registrationRequiresApproval()) return { ok: true as const };
     this.assertMailReady();
     const email = normalizeEmail(emailRaw);
     const row = await this.prisma.registrationRequest.findUnique({ where: { email } });
@@ -142,6 +220,9 @@ export class RegistrationService {
   }
 
   async verify(rawToken: string) {
+    if (!registrationRequiresApproval()) {
+      throw new AppError(ERROR_CODES.VALIDATION, "Este enlace ya no sirve. Crea tu cuenta de nuevo o entra con tu correo y contraseña.");
+    }
     const token = rawToken.trim();
     const hash = hashToken(token);
     const row = await this.prisma.registrationRequest.findUnique({
@@ -194,6 +275,8 @@ export class RegistrationService {
    * caller learns the real status. Otherwise this returns and login stays generic.
    */
   async assertPendingCredentials(emailRaw: string, password: string): Promise<void> {
+    // Normal signup: there are no pending states to report; login stays generic.
+    if (!registrationRequiresApproval()) return;
     const email = normalizeEmail(emailRaw);
     const row = await this.prisma.registrationRequest.findUnique({ where: { email } });
     const ok = await bcrypt.compare(password, row?.passwordHash ?? DUMMY_HASH);

@@ -41,7 +41,7 @@ Error envelope:
 | 403 | `REGISTRATION_REJECTED` | admin rejected the signup |
 | 403 | `REGISTRATION_EXPIRED` | verification link or request expired |
 | 503 | `MAIL_UNAVAILABLE` | verification email could not be sent; nothing was stored for a brand-new signup |
-| 503 | `MAIL_NOT_CONFIGURED` | no SMTP configured (`MAIL_HOST` + `MAIL_FROM`): signup and resend are unavailable, nothing is stored, no send is simulated |
+| 503 | `MAIL_NOT_CONFIGURED` | el registro y el login ya no lo devuelven (el registro directo no usa correo). Queda en el catálogo de errores por compatibilidad |
 | 400 | `CREDIT_NOT_AVAILABLE_FOR_MODE` | B3: the active business is `fashion` or `ledger`: fiado/parcial sales, `applyCredit`, abonos (`POST customers/:id/payments`), `credit/apply`, `credit/refund`, payment `review`, `balance-check` and `initial-debts` |
 | 400 | `INVENTORY_NOT_AVAILABLE_FOR_MODE` | B3: the active business is `ledger`: product create/patch/archive/surtir/shrink/moves, product images, preparations, supplier create/patch and `suppliers/:id/surtidas` (product/supplier reads stay available) |
 | 400 | `VARIANTS_NOT_AVAILABLE_FOR_MODE` | B4: creating/editing/archiving sizes and colors (`products/:id/variants*`) outside `fashion` |
@@ -66,9 +66,9 @@ Duplicate request_id is **not** 409: it is 200 with the first result.
 
 | Method | Path | Auth | Notes |
 |--------|------|------|-------|
-| POST | `/v1/auth/register` | no | Signup **request** only. Body: name, email, password, confirmPassword, storeName (2–80), mode (`candy`/`fashion`/`ledger`), timezone? (IANA, default `America/Bogota`, only settable here), contactPhone?. Without SMTP: 503 `MAIL_NOT_CONFIGURED`, nothing stored. Does not create a User and does not return tokens. Same generic body if the email already exists, is rejected, or already has a live request. A live unverified request is not overwritten. An expired request, or one past its 7-day window, can be replaced. |
+| POST | `/v1/auth/register` | no | **Registro directo (por defecto)**: crea usuario + negocio activo (`docPrefix` `SG`) + membresía `owner` y devuelve 201 `{ ok, status: "ACTIVE", user, business { id, name, mode, timezone }, accessToken, refreshToken }` (los mismos tokens que el login). Correo ya registrado: 409 `CONFLICT`. Sin SMTP ni Turnstile funciona igual. **Con aprobación** (solo si `REGISTRATION_REQUIRE_APPROVAL=true` y hay correo): solicitud de registro solamente, 201 `status: "ACCEPTED"`. Body: name, email, password, confirmPassword, storeName (2–80), mode (`candy`/`fashion`/`ledger`), timezone? (IANA, default `America/Bogota`, only settable here), contactPhone?. En el modo con aprobación no crea un User y no devuelve tokens; mismo cuerpo genérico if the email already exists, is rejected, or already has a live request. A live unverified request is not overwritten. An expired request, or one past its 7-day window, can be replaced. |
 | POST | `/v1/auth/register/verify` | no | `{ token }`. Confirms the mailbox and moves the request to admin approval. Single-use, hashed at rest, 24h. Does not approve the account. |
-| POST | `/v1/auth/register/resend` | no | `{ email }`. Generic `{ ok: true }`. Rotates the token when the request is still unverified or expired. Without SMTP: 503 `MAIL_NOT_CONFIGURED`. |
+| POST | `/v1/auth/register/resend` | no | `{ email }`. Generic `{ ok: true }`. Rota el token cuando la solicitud sigue sin verificar o venció (solo con aprobación activa). En registro directo responde `{ ok: true }` sin enviar nada; nunca 503. |
 | POST | `/v1/auth/login` | no | access 15m + refresh 7d. A matching signup password (no User yet) returns `EMAIL_NOT_VERIFIED`, `PENDING_APPROVAL`, `REGISTRATION_REJECTED` or `REGISTRATION_EXPIRED` (403). A wrong password stays `401`. |
 | GET | `/v1/admin/mail-status` | platform admin | `{ configured: boolean }`: real SMTP state, never simulated. |
 | GET | `/v1/admin/registrations` | platform admin | Optional `status`. No password hashes. |

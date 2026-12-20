@@ -264,11 +264,26 @@ export class HttpRepository {
       companyWebsite?: string;
       turnstileToken?: string;
     }) => {
-      return this.http.request<{
-        ok: true;
-        status: "ACCEPTED";
-        message: string;
-      }>("POST", "/auth/register", { body: input, skipBusiness: true });
+      const body = await this.http.request<
+        | { ok: true; status: "ACCEPTED"; message: string }
+        | {
+            ok: true;
+            status: "ACTIVE";
+            user: { id: string; email: string };
+            business: { id: string; name: string; mode: BusinessMode; timezone: string };
+            accessToken: string;
+            refreshToken: string;
+          }
+      >("POST", "/auth/register", { body: input, skipBusiness: true });
+      // Normal signup: the account is active and the response is already a session.
+      if (body.status === "ACTIVE") {
+        this.session.accessToken = body.accessToken;
+        this.session.refreshToken = body.refreshToken;
+        this.session.user = body.user;
+        this.session.businessId = null;
+        this.session.selectBusiness(body.business.id);
+      }
+      return body;
     },
 
     verifyRegistration: async (token: string) => {

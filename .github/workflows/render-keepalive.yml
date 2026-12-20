@@ -1,0 +1,115 @@
+# .github/workflows/render-keepalive.yml
+#
+# Keeps the Render free web service dulcecalle-teka369 warm ONLY during store hours by calling
+# its liveness endpoint every 10 minutes. No secrets: the only input is the repo VARIABLE
+# RENDER_HEALTH_URL (Settings -> Secrets and variables -> Actions -> Variables), e.g.
+#   https://<render-service>.onrender.com/v1/health/live
+# /v1/health/live does NOT touch the database (B1), so Neon compute is not kept awake.
+#
+# Behaviour when the variable is not (correctly) set -- this file is safe to merge before the variable exists:
+#   - RENDER_HEALTH_URL missing or empty (or only whitespace): the job SKIPS CLEANLY. It prints a
+#     ::notice and exits 0, so the run is green and nothing is requested.
+#   - RENDER_HEALTH_URL set but not https://<host>/v1/health/live: the job FAILS on purpose (::error, exit 1).
+#     A wrong URL is a misconfiguration that should be visible, not silently ignored.
+#   - Set and valid: GET with 3 attempts (10 s, 20 s backoff); only HTTP 200 counts as success.
+#
+# Window (Juan's decision, via Jefecito 2026-12-12): 07:00-21:00 COT, every day.
+#   GitHub cron is always UTC. COT = UTC-5, no DST, so UTC = COT + 5 h.
+#     07:00-18:50 COT -> 12:00-23:50 UTC -> "*/10 12-23 * * *"
+#     19:00-20:50 COT -> 00:00-01:50 UTC -> "*/10 0-1 * * *"   (UTC hours 0-1 of the NEXT UTC day)
+#   Last ping ~20:50 COT; Render sleeps after ~15 min idle, so it goes to sleep ~21:05 COT.
+#   To change the window [A:00, B:00) COT: add 5 to A and B. If both stay <= 24 use one line
+#   "*/10 (A+5)-(B+5-1) * * *"; if B+5 > 24, split like above: "(A+5)-23" and "0-(B+5-25)".
+#     Example 08:00-22:00 COT -> "*/10 13-23 * * *" + "*/10 0-2 * * *".
+#
+# Free-hours math (Render free plan: 750 instance-hours/month shared by the whole workspace;
+# Jefecito verified 4 free web services in it):
+#   14 h/day x 31 days = 434 h/month (~437 h counting the ~15 min tail after the last ping;
+#   420-423 h in a 30-day month). An always-on service would use 744 h on its own in a 31-day month.
+#   Left for the other 3 free services: 750 - 437 = ~313 h/month. They only consume hours
+#   while awake; if they also get kept warm, the 750 h run out and Render suspends free services
+#   until the month resets. Re-check the total if the window grows or another service gets pinged.
+#
+# Caveats (GitHub Actions):
+#  - Scheduled runs are best-effort: GitHub may delay or skip them under load (often 5-20 min late,
+#    worse near the top of the hour). A late ping (>15 min gap) means a cold start (~30-60 s) for the
+#    next visitor; this reduces cold starts but cannot guarantee zero. The first ping at ~07:00 COT
+#    is itself a cold start.
+#  - '*/5' is the shortest interval GitHub supports; '*/10' leaves headroom under Render's 15 min idle limit.
+#  - Scheduled workflows run ONLY from the default branch (main): nothing happens until this file is merged.
+#    Edits to the cron also take effect only once they reach main.
+#  - On public repos GitHub disables scheduled workflows after 60 days without repo activity
+#    (re-enable in the Actions tab; any push resets the counter).
+#  - Public repo => standard runners are free (no minutes billed).
+#  - workflow_dispatch allows a manual ping from the Actions tab at any time (also from main).
+name: render-keepalive
+
+on:
+  schedule:
+    # 07:00-18:50 COT (12:00-23:50 UTC)
+    - cron: "*/10 12-23 * * *"
+    # 19:00-20:50 COT (00:00-01:50 UTC)
+    - cron: "*/10 0-1 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: render-keepalive
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    name: ping Render /v1/health/live
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: GET health endpoint (3 attempts, backoff, HTTP 200 only)
+        env:
+          HEALTH_URL: ${{ vars.RENDER_HEALTH_URL }}
+        shell: bash
+        run: |
+          set -u
+
+          # Trim surrounding whitespace/newlines that may come with a pasted variable value.
+          HEALTH_URL="${HEALTH_URL#"${HEALTH_URL%%[![:space:]]*}"}"
+          HEALTH_URL="${HEALTH_URL%"${HEALTH_URL##*[![:space:]]}"}"
+
+          # Variable not defined yet: skip cleanly (exit 0). Nothing is requested.
+          if [ -z "${HEALTH_URL}" ]; then
+            echo "::notice title=Keepalive skipped::The repository variable RENDER_HEALTH_URL is not set (or empty), so nothing was pinged. Set it to https://<service>.onrender.com/v1/health/live to enable the keepalive."
+            exit 0
+          fi
+          # Variable defined but wrong: fail on purpose so the misconfiguration is visible.
+          case "${HEALTH_URL}" in
+            https://*/v1/health/live) ;;
+            *)
+              echo "::error title=RENDER_HEALTH_URL invalid::RENDER_HEALTH_URL must start with https:// and end with /v1/health/live."
+              exit 1
+              ;;
+          esac
+
+          max_attempts=3
+          backoff=10
+          for attempt in $(seq 1 "${max_attempts}"); do
+            # --max-time 60 covers a Render cold start (~30-60 s); curl exits non-zero on timeout/connect failure.
+            result=$(curl --silent --show-error --output /dev/null \
+              --connect-timeout 10 --max-time 60 \
+              --write-out '%{http_code} %{time_total}' \
+              --request GET "${HEALTH_URL}") || result="000 n/a"
+            code="${result%% *}"
+            elapsed="${result#* }"
+            echo "attempt ${attempt}/${max_attempts}: HTTP ${code} time_total=${elapsed}"
+            if [ "${code}" = "200" ]; then
+              echo "OK: Render is awake."
+              exit 0
+            fi
+            if [ "${attempt}" -lt "${max_attempts}" ]; then
+              echo "retrying in ${backoff}s"
+              sleep "${backoff}"
+              backoff=$((backoff * 2))
+            fi
+          done
+
+          echo "::error title=Render health check failed::No HTTP 200 from /v1/health/live after ${max_attempts} attempts."
+          exit 1
