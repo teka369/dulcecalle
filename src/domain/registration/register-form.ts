@@ -66,7 +66,3 @@ export function registerPayload(v: RegisterFormValues) {
     ...(phone ? { contactPhone: phone } : {}),
   };
 }
-
-/** Real state when the server cannot send mail: never pretend the link went out. */
-export const MAIL_NOT_CONFIGURED_MESSAGE =
-  "El envío de correos no está configurado todavía, así que no podemos crear cuentas nuevas. Intenta más tarde.";

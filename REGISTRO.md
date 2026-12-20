@@ -1,6 +1,33 @@
 # Registro de tiendas
 
-El alta pública no crea una cuenta. Crea una solicitud. La persona entra solo cuando confirma su correo **y** un administrador de la plataforma la aprueba.
+## Modo de registro
+
+**Por defecto el registro es normal y directo.** Correo + contraseña (y los datos de la tienda): `POST /auth/register` crea el usuario, el negocio **activo** (tipo, zona horaria, teléfono y `docPrefix = 'SG'`) y la membresía `owner` en una sola transacción, y responde con la sesión (`accessToken` y `refreshToken`, los mismos que da el login). La persona queda dentro de la app. No hay verificación de correo, ni aprobación de un administrador, ni captcha obligatorio. No hace falta SMTP ni Turnstile.
+
+```json
+{ "ok": true, "status": "ACTIVE", "user": { "id": "…", "email": "…" },
+  "business": { "id": "…", "name": "…", "mode": "ledger", "timezone": "America/Bogota" },
+  "accessToken": "…", "refreshToken": "…" }
+```
+
+- Un correo que ya tiene cuenta responde 409 `CONFLICT` («Ese correo ya tiene una cuenta. Entra con tu contraseña.»). En un registro normal el formulario tiene que poder decirlo.
+- Siguen igual: el límite de intentos (8 cada 15 min por IP), el hash de contraseña (bcrypt), el honeypot y la validación del formulario.
+- Si quedó una solicitud abierta del flujo anterior con ese mismo correo, se marca `EXPIRED` y queda anotado en su historial (`superseded_by_direct_signup`).
+- En este modo nada del registro ni del login responde `503 MAIL_NOT_CONFIGURED`. `POST /auth/register/resend` responde `{ ok: true }` sin enviar nada, y `POST /auth/register/verify` responde 400 («Este enlace ya no sirve»).
+- El frontend, al recibir `status: "ACTIVE"`, guarda la sesión y entra directo a Inicio. No muestra «Revisa tu correo» ni «pendiente de aprobación».
+
+### Registro con verificación y aprobación (opcional)
+
+El flujo anterior (verificar correo → un administrador aprueba) solo se activa cuando **las dos** cosas se cumplen:
+
+1. `REGISTRATION_REQUIRE_APPROVAL=true` (exactamente `true`, sin importar mayúsculas ni espacios; cualquier otro valor lo deja apagado), **y**
+2. el correo está configurado (`MAIL_HOST` y `MAIL_FROM`).
+
+Con la bandera en `true` pero sin correo, el registro sigue siendo directo: nunca falla con 503. Lo que sigue de este documento describe ese flujo opcional.
+
+---
+
+El flujo con aprobación no crea una cuenta al enviar el formulario. Crea una solicitud. La persona entra solo cuando confirma su correo **y** un administrador de la plataforma la aprueba.
 
 Las cuentas que ya existían no pasan por este flujo. Su correo, su contraseña, su rol y su negocio no cambian. El método interno `IdentityService.register` sigue creando un dueño directo para las pruebas y la semilla; no está publicado en HTTP y ahora exige el nombre del negocio (ya no hay nombre por defecto).
 
@@ -61,17 +88,18 @@ Los correos no llevan marca de ninguna tienda: colores neutros y el nombre gené
 | Variable | Uso |
 |---|---|
 | `MAIL_HOST` `MAIL_PORT` `MAIL_USER` `MAIL_PASSWORD` `MAIL_FROM` `MAIL_SECURE` | SMTP que envía (nodemailer) |
+| `REGISTRATION_REQUIRE_APPROVAL` | Por defecto apagado. Con `true` **y** correo configurado, el registro exige verificar el correo y la aprobación de un administrador |
 | `REGISTRATION_ADMIN_EMAIL` | Quién recibe "hay una solicitud por aprobar" |
 | `APP_PUBLIC_URL` | Base de los enlaces de los correos (la URL pública del frontend) |
 | `PLATFORM_ADMIN_EMAILS` | Correos que **ya pueden entrar** y pueden aprobar. Separados por coma |
-| `TURNSTILE_SECRET_KEY` | Opcional. Si está vacío, no se exige captcha |
+| `TURNSTILE_SECRET_KEY` | Opcional. Si está vacío, se omite el captcha (funciona igual en registro directo) |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | La pareja del anterior, en el frontend, para mostrar el widget |
 
 ### Sin SMTP
 
-Sin `MAIL_HOST` y `MAIL_FROM` el servidor **no simula** envíos, en ningún entorno salvo las pruebas automáticas (`NODE_ENV=test`):
+Sin `MAIL_HOST` y `MAIL_FROM` el servidor **no simula** envíos, en ningún entorno salvo las pruebas automáticas (`NODE_ENV=test`). El registro no depende de eso: es directo y no manda correo (ver «Modo de registro»). Para el correo de aprobación:
 
-- `POST /auth/register` y `POST /auth/register/resend` responden 503 `MAIL_NOT_CONFIGURED` y no guardan nada. El formulario lo dice tal cual.
+- Sin correo configurado el flujo con aprobación no se activa, aunque `REGISTRATION_REQUIRE_APPROVAL` sea `true`. El registro y el login nunca responden 503 `MAIL_NOT_CONFIGURED`.
 - `GET /admin/mail-status` devuelve `{ configured: false }` y el panel muestra el aviso.
 - Aprobar sigue funcionando, pero la respuesta trae `mail: "not_configured"` y el panel dice que no se envió el aviso. La fila queda en `email_outbox` sin `sent_at`.
 
@@ -85,7 +113,7 @@ El enlace de verificación se envía en el acto y no se guarda: en la base solo 
 
 Todos bajo `/v1`.
 
-- `POST /auth/register` con `{ name, email, password, confirmPassword, storeName, mode, timezone?, contactPhone?, companyWebsite?, turnstileToken? }`
+- `POST /auth/register` (responde `status: "ACTIVE"` con la sesión; con aprobación activa, `status: "ACCEPTED"`) con `{ name, email, password, confirmPassword, storeName, mode, timezone?, contactPhone?, companyWebsite?, turnstileToken? }`
 - `POST /auth/register/verify` con `{ token }`
 - `POST /auth/register/resend` con `{ email }`
 - `GET /admin/mail-status`

@@ -21,6 +21,8 @@ function tokenFor(mail: MailService, to: string): string {
   return decodeURIComponent(match[1]);
 }
 
+// The verify-then-approve flow is opt-in (REGISTRATION_REQUIRE_APPROVAL=true plus mail).
+// Normal signup without services is covered by registration-direct.e2e-spec.ts.
 describe("registration approval", () => {
   let app: INestApplication;
   let pg: PgHandle | null = null;
@@ -29,6 +31,7 @@ describe("registration approval", () => {
 
   beforeAll(async () => {
     delete process.env.MAIL_HOST;
+    process.env.REGISTRATION_REQUIRE_APPROVAL = "true";
     process.env.REGISTRATION_ADMIN_EMAIL = "revisa@dulce.test";
     process.env.PLATFORM_ADMIN_EMAILS = "admin@dulce.test";
     process.env.APP_PUBLIC_URL = "https://dulcecalle.vercel.app";
@@ -63,6 +66,7 @@ describe("registration approval", () => {
   }, 180000);
 
   afterAll(async () => {
+    delete process.env.REGISTRATION_REQUIRE_APPROVAL;
     await app?.close();
     pg?.stop();
   });
@@ -526,21 +530,15 @@ describe("registration approval", () => {
     expect((await prisma.registrationRequest.findUniqueOrThrow({ where: { id: req.id } })).status).toBe("PENDING_ADMIN_APPROVAL");
   });
 
-  it("B2: without SMTP outside tests the API answers 503 MAIL_NOT_CONFIGURED, stores nothing and never fakes a send", async () => {
+  it("B2: approval flag on but no SMTP outside tests → the signup is immediate, never 503, and never fakes a send", async () => {
     const prev = process.env.NODE_ENV;
     const sentBefore = mail.sent.length;
     process.env.NODE_ENV = "development";
     try {
-      await api()
-        .post("/v1/auth/register")
-        .send(body("sin-smtp@test.co"))
-        .expect(503)
-        .expect((r) => expect(r.body.error.code).toBe("MAIL_NOT_CONFIGURED"));
-      await api()
-        .post("/v1/auth/register/resend")
-        .send({ email: "sin-smtp@test.co" })
-        .expect(503)
-        .expect((r) => expect(r.body.error.code).toBe("MAIL_NOT_CONFIGURED"));
+      const res = await api().post("/v1/auth/register").send(body("sin-smtp@test.co")).expect(201);
+      expect(res.body.status).toBe("ACTIVE");
+      const resend = await api().post("/v1/auth/register/resend").send({ email: "sin-smtp@test.co" }).expect(200);
+      expect(resend.body).toEqual({ ok: true });
       const admin = await api().post("/v1/auth/login").send({ email: "admin@dulce.test", password: "password12" }).expect(201);
       const status = await api().get("/v1/admin/mail-status").set("Authorization", `Bearer ${admin.body.accessToken}`).expect(200);
       expect(status.body).toEqual({ configured: false });
@@ -548,6 +546,7 @@ describe("registration approval", () => {
       process.env.NODE_ENV = prev;
     }
     expect(await prisma.registrationRequest.count({ where: { email: "sin-smtp@test.co" } })).toBe(0);
+    expect(await prisma.user.count({ where: { email: "sin-smtp@test.co" } })).toBe(1);
     expect(mail.sent.length).toBe(sentBefore);
   });
 

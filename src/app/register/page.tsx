@@ -8,7 +8,7 @@ import { Sheet } from "@/components/ui/Sheet";
 export default function RegisterPage() {
   return (
     <div className="flex flex-col">
-      <HeroBlock size="tall" title="Crear cuenta" subtitle="Tus datos y los de tu tienda. Un administrador aprueba la cuenta." />
+      <HeroBlock size="tall" title="Crear cuenta" subtitle="Tus datos y los de tu tienda. Entras en cuanto termines." />
       <Sheet>
         <RegisterForm />
         <Link href="/login" className="flex min-h-11 items-center justify-center text-sm font-semibold text-ink">

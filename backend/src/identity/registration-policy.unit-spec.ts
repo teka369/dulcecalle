@@ -1,4 +1,5 @@
 import { assertTurnstile } from "./turnstile";
+import { registrationRequiresApproval } from "./registration-mode";
 import { isPlatformAdminEmail, platformAdminEmails } from "./platform-admin";
 import {
   canReplaceRegistrationCredentials,
@@ -7,6 +8,28 @@ import {
   newEmailToken,
   tokenHashesEqual,
 } from "./registration-token";
+
+describe("registration mode", () => {
+  const smtp = { MAIL_HOST: "smtp.example.test", MAIL_FROM: "no-reply@example.test" };
+
+  it("is a normal immediate signup by default", () => {
+    expect(registrationRequiresApproval({})).toBe(false);
+    expect(registrationRequiresApproval({ ...smtp })).toBe(false);
+    expect(registrationRequiresApproval({ REGISTRATION_REQUIRE_APPROVAL: "false", ...smtp })).toBe(false);
+    expect(registrationRequiresApproval({ REGISTRATION_REQUIRE_APPROVAL: "1", ...smtp })).toBe(false);
+    expect(registrationRequiresApproval({ REGISTRATION_REQUIRE_APPROVAL: "" })).toBe(false);
+  });
+
+  it("asks for approval only when explicitly true AND mail is configured", () => {
+    expect(registrationRequiresApproval({ REGISTRATION_REQUIRE_APPROVAL: "true", ...smtp })).toBe(true);
+    expect(registrationRequiresApproval({ REGISTRATION_REQUIRE_APPROVAL: " TRUE ", ...smtp })).toBe(true);
+    expect(registrationRequiresApproval({ REGISTRATION_REQUIRE_APPROVAL: "true" })).toBe(false);
+    expect(registrationRequiresApproval({ REGISTRATION_REQUIRE_APPROVAL: "true", MAIL_HOST: "smtp.example.test" })).toBe(false);
+    expect(registrationRequiresApproval({ REGISTRATION_REQUIRE_APPROVAL: "true", NODE_ENV: "production" })).toBe(false);
+    // Automated tests capture mail in memory.
+    expect(registrationRequiresApproval({ REGISTRATION_REQUIRE_APPROVAL: "true", NODE_ENV: "test" })).toBe(true);
+  });
+});
 
 describe("registration policy", () => {
   const env = { ...process.env };
