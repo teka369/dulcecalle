@@ -63,9 +63,9 @@ test("fashion inventory: grid cards with size chips, low/out badges and filters"
   await expect(grid).toBeVisible({ timeout: 15_000 });
   const shirt = grid.getByTestId("fashion-card").filter({ hasText: "Camisa lino QA" });
   await expect(shirt).toContainText("⚠ Bajo");
-  await expect(shirt).toContainText("S·0");
-  await expect(shirt).toContainText("M·1");
-  await expect(shirt).toContainText("L·4");
+  await expect(shirt).toContainText("S - 0");
+  await expect(shirt).toContainText("M - 1");
+  await expect(shirt).toContainText("L - 4");
   await expect(shirt).toContainText("Total 5");
   await expect(grid.getByTestId("fashion-card").filter({ hasText: "Jean QA" })).toContainText("Agotado");
   await grid.getByRole("button", { name: "Agotados" }).click();

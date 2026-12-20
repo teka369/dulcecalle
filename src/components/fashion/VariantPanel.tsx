@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/Input";
 import { SectionHead } from "@/components/ui/SectionHead";
 import { useOnline } from "@/components/shell/use-online";
 import { useFashionConfig } from "./use-fashion-config";
+import { AdjustConfirm, STEP_BTN } from "./AdjustConfirm";
 
 const CELL: Record<"available" | "low" | "out", string> = {
   available: "bg-surface-2 text-ink",
@@ -21,14 +22,7 @@ const CELL: Record<"available" | "low" | "out", string> = {
   out: "border border-dashed border-border text-ink-muted line-through",
 };
 
-const REASONS: Array<{ id: ShrinkReason; label: string }> = [
-  { id: "me_lo_comi", label: "Me lo comí" },
-  { id: "regalar", label: "Regalo" },
-  { id: "perdido", label: "Perdido / dañado" },
-];
 
-const STEP_BTN =
-  "flex size-11 items-center justify-center rounded-md border border-border bg-surface text-xl text-ink disabled:opacity-40";
 
 /**
  * B4 §6.1 — VariantMatrix (rows = sizes, columns = colors) with a stepper per cell.
@@ -239,43 +233,21 @@ export function VariantPanel({ product, onChanged }: { product: RemoteProduct; o
       )}
 
       {adjust ? (
-        <div role="dialog" aria-label="Confirmar descuento" className="flex flex-col gap-2 rounded-[var(--r-md)] border border-ink p-3" data-testid="adjust-confirm">
-          <p className="text-sm font-semibold">
-            ¿Descontar {adjust.qty || "0"} de {product.name} ({variantLabel(adjust.variant)})?
-          </p>
-          <p className="text-xs text-ink-muted">Ahora hay {adjust.variant.stock}. Es un ajuste: no mueve dinero.</p>
-          <div className="flex items-center gap-2">
-            <button type="button" className={STEP_BTN} aria-label="Menos" disabled={Number(adjust.qty) <= 1} onClick={() => setAdjust({ ...adjust, qty: String(Math.max(1, Number(adjust.qty) - 1)) })}>
-              –
-            </button>
-            <Input aria-label="Cantidad a descontar" inputMode="numeric" className="w-20 text-center" value={adjust.qty} onChange={(e) => setAdjust({ ...adjust, qty: e.target.value.replace(/\D/g, "") })} />
-            <button type="button" className={STEP_BTN} aria-label="Más" disabled={Number(adjust.qty) >= adjust.variant.stock} onClick={() => setAdjust({ ...adjust, qty: String(Math.min(adjust.variant.stock, Number(adjust.qty) + 1)) })}>
-              +
-            </button>
-          </div>
-          <div role="radiogroup" aria-label="Motivo" className="flex flex-wrap gap-2">
-            {REASONS.map((r) => (
-              <button key={r.id} type="button" role="radio" aria-checked={adjust.reason === r.id} onClick={() => setAdjust({ ...adjust, reason: r.id })} className={`min-h-11 rounded-full border px-3 text-sm ${adjust.reason === r.id ? "border-ink bg-ink text-surface" : "border-border"}`}>
-                {r.label}
-              </button>
-            ))}
-          </div>
-          {adjust.reason === "perdido" ? (
-            <label className="text-sm">
-              Motivo
-              <Input aria-label="Motivo de la pérdida" value={adjust.note} onChange={(e) => setAdjust({ ...adjust, note: e.target.value })} />
-            </label>
-          ) : null}
-          {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
-          <div className="flex gap-2">
-            <Button variant="secondary" onClick={() => { setAdjust(null); setError(null); }} disabled={busy}>
-              Cancelar
-            </Button>
-            <Button variant="danger" onClick={() => void confirmAdjust()} disabled={busy}>
-              {busy ? "Descontando…" : "Descontar"}
-            </Button>
-          </div>
-        </div>
+        <AdjustConfirm
+          productName={product.name}
+          variantText={variantLabel(adjust.variant)}
+          stock={adjust.variant.stock}
+          max={adjust.variant.stock}
+          draft={adjust}
+          onChange={(d) => setAdjust({ ...adjust, ...d })}
+          error={error}
+          busy={busy}
+          onCancel={() => {
+            setAdjust(null);
+            setError(null);
+          }}
+          onConfirm={() => void confirmAdjust()}
+        />
       ) : null}
 
       {hasStockWithoutVariants ? (

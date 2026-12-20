@@ -150,7 +150,7 @@ export default function InventarioPage() {
             />
           ) : mode === "fashion" ? (
             // B4: visual inventory with sizes/colors and stock per size.
-            <FashionInventory products={products} query={query} onClearQuery={() => setQuery("")} />
+            <FashionInventory products={products} query={query} onClearQuery={() => setQuery("")} onChanged={() => void refreshAll().catch(() => undefined)} />
           ) : split.low.length + split.rest.length === 0 && searching ? (
             <RowGroupNote>No hay productos con ese nombre.</RowGroupNote>
           ) : (

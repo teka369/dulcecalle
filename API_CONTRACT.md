@@ -246,6 +246,8 @@ No `adjust` endpoint. No client `createdAt` in the past (Dexie tests only).
 
 ## 6. Returns
 
+`GET /v1/sales/:id/refund-preview?amount=N` (B4.2, read-only): how a refund of `N` COP would be split by method → `{ amount, method, parts: [{ method, amount }] }`. Same calculation as the return (layaway sales: each method's remaining net, preferred method first, never above a method's net; other sales: one part by the sale's method). 400 on a non-positive/non-integer amount, 404 for another business's sale.
+
 `POST /v1/sales/:id/returns`  
 Dto: `{ lines: [{ saleLineId, qty, variantId? }], requestId, note?, remainder?: "refund" | "credit" }`  
 **B4 legacy lines:** if the sale line has no variant and its product has active variants now, `variantId` (per line) is required: it must be an active variant of that product and business (404 otherwise); without it 409 `LEGACY_LINE_HAS_VARIANTS`. The variant and the product go up together and the stock_move and the return line carry that `variantId`. Ignored for lines sold with a variant and for products without variants. Money unchanged.  

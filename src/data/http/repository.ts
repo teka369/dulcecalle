@@ -1002,6 +1002,17 @@ export class HttpRepository {
       return mapSale(row);
     },
 
+    /** B4.2 (B7 Q4) — server preview of how a refund would be split by method. */
+    refundPreview: async (saleId: string, amount: number): Promise<{ amount: number; method: string; parts: Array<{ method: string; amount: number }> }> => {
+      const raw = await this.http.request<Record<string, unknown>>("GET", `/sales/${saleId}/refund-preview?amount=${Math.round(amount)}`);
+      const parts = Array.isArray(raw.parts) ? (raw.parts as Array<Record<string, unknown>>) : [];
+      return {
+        amount: Number(raw.amount),
+        method: String(raw.method ?? ""),
+        parts: parts.map((p) => ({ method: String(p.method), amount: Number(p.amount) })),
+      };
+    },
+
     returns: async (saleId: string): Promise<RemoteReturn[]> => {
       const rows = await this.http.request<Record<string, unknown>[]>(
         "GET",

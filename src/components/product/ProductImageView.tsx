@@ -9,6 +9,8 @@ type Props = {
   variant?: ImageVariant;
   className?: string;
   eager?: boolean;
+  /** B4.2 §6 — when set, the placeholder shows these initials instead of the generic mark. */
+  placeholderText?: string;
 };
 
 /**
@@ -22,6 +24,7 @@ export function ProductImageView({
   variant = "card",
   className = "",
   eager = false,
+  placeholderText,
 }: Props) {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -32,7 +35,12 @@ export function ProductImageView({
         aria-label={alt || "Sin foto"}
         className={`flex items-center justify-center overflow-hidden rounded-2xl border border-ink/10 bg-ink/[0.04] ${className}`}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {placeholderText ? (
+          <span aria-hidden className="text-3xl font-semibold text-ink-muted" data-testid="image-initials">
+            {placeholderText}
+          </span>
+        ) : (
+        /* eslint-disable-next-line @next/next/no-img-element */
         <img
           src="/brand/placeholder.svg"
           alt=""
@@ -40,6 +48,7 @@ export function ProductImageView({
           className="h-2/3 w-2/3 object-contain opacity-60"
           loading="lazy"
         />
+        )}
       </div>
     );
   }

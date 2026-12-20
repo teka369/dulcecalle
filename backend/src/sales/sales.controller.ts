@@ -23,6 +23,12 @@ export class SalesController {
     return this.sales.list(ctx, optionalDateQuery(from, "from"), optionalDateQuery(to, "to"), { limit, cursor });
   }
 
+  /** B4.2 (B7 Q4) — how a refund of ?amount would be split by method (read-only preview). */
+  @Get(":id/refund-preview")
+  refundPreview(@CurrentBusiness() ctx: BusinessContext, @Param("id", UuidParam) id: string, @Query("amount") amount?: string) {
+    return this.sales.refundPreview(ctx, id, amount);
+  }
+
   @Get(":id/returns")
   listReturns(@CurrentBusiness() ctx: BusinessContext, @Param("id", UuidParam) id: string) {
     return this.sales.listReturns(ctx, id);
