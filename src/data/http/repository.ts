@@ -3,6 +3,19 @@ import type { ProductKind } from "../../domain/types";
  * HTTP repository adapter. Transport only — no financial formulas.
  * Server remains the authority for stock, debt, totals, cost, caja.
  */
+import {
+  mapIncomeEntry,
+  mapIncomeList,
+  mapIncomeReverse,
+  mapIncomeStats,
+  mapTaxRate,
+  type IncomeMethod,
+  type RemoteIncomeEntry,
+  type RemoteIncomeList,
+  type RemoteIncomeReverse,
+  type RemoteIncomeStats,
+  type RemoteTaxRate,
+} from "./income-mappers";
 import { HttpClient } from "./client";
 import { HttpSession } from "./session";
 import { ContractError } from "../errors";
@@ -1246,6 +1259,46 @@ export class HttpRepository {
     },
   };
 
+  /**
+   * B7 — libreta de ingresos (ledger mode). ONLINE ONLY like apartados: no offline
+   * queue. Writes carry an Idempotency-Key; nothing is edited or deleted (reverse).
+   */
+  readonly income = {
+    list: async (f: IncomeFilter = {}): Promise<RemoteIncomeList> => {
+      return mapIncomeList(await this.http.request<unknown>("GET", "/income-entries" + incomeQuery(f)));
+    },
+    get: async (id: string): Promise<RemoteIncomeEntry> => {
+      return mapIncomeEntry(await this.http.request<Record<string, unknown>>("GET", "/income-entries/" + id));
+    },
+    categories: async (): Promise<string[]> => {
+      const rows = await this.http.request<unknown>("GET", "/income-entries/categories");
+      return Array.isArray(rows) ? rows.map(String) : [];
+    },
+    create: async (input: IncomeEntryInput, requestId: string): Promise<RemoteIncomeEntry> => {
+      return mapIncomeEntry(await this.http.request<Record<string, unknown>>("POST", "/income-entries", { body: input, idempotencyKey: requestId }));
+    },
+    reverse: async (id: string, input: { reason?: string; replacement?: IncomeEntryInput }, requestId: string): Promise<RemoteIncomeReverse> => {
+      return mapIncomeReverse(await this.http.request<unknown>("POST", "/income-entries/" + id + "/reverse", { body: input, idempotencyKey: requestId }));
+    },
+    /** CSV text as built by the server (filters applied). */
+    exportCsv: async (f: IncomeFilter = {}): Promise<string> => {
+      return this.http.request<string>("GET", "/income-entries/export.csv" + incomeQuery(f), { raw: true, timeoutMs: 30_000 });
+    },
+    stats: async (range: { from?: string; to?: string } = {}): Promise<RemoteIncomeStats> => {
+      return mapIncomeStats(await this.http.request<unknown>("GET", "/income/stats" + incomeQuery(range)));
+    },
+    taxRates: async (): Promise<RemoteTaxRate[]> => {
+      const rows = await this.http.request<Record<string, unknown>[]>("GET", "/tax-rates");
+      return (Array.isArray(rows) ? rows : []).map(mapTaxRate);
+    },
+    createTaxRate: async (input: { name: string; rateBp: number; mode: "included" | "added" }): Promise<RemoteTaxRate> => {
+      return mapTaxRate(await this.http.request<Record<string, unknown>>("POST", "/tax-rates", { body: input }));
+    },
+    updateTaxRate: async (id: string, input: { name?: string; active?: boolean }): Promise<RemoteTaxRate> => {
+      return mapTaxRate(await this.http.request<Record<string, unknown>>("PATCH", "/tax-rates/" + id, { body: input }));
+    },
+  };
+
   readonly stats = {
     get: async (period: "hoy" | "semana" | "mes"): Promise<RemoteStats> => {
       return this.http.request<RemoteStats>(
@@ -1357,3 +1410,21 @@ export type BusinessPatch = {
   docPrefix?: string;
   modesConfig?: Record<string, unknown>;
 };
+
+/** B7 — filters of the libreta (list, CSV). */
+export type IncomeFilter = { from?: string; to?: string; category?: string; method?: IncomeMethod; q?: string };
+export type IncomeEntryInput = {
+  businessDate?: string;
+  category: string;
+  description?: string;
+  method: IncomeMethod;
+  amount: number;
+  taxRateIds?: string[];
+};
+
+export function incomeQuery(f: Record<string, string | undefined>): string {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(f)) if (v != null && v !== "") p.set(k, v);
+  const s = p.toString();
+  return s ? "?" + s : "";
+}

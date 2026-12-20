@@ -74,6 +74,7 @@ export function masRowsForMode(mode: BusinessMode | null | undefined) {
     clientes: m === "fashion", // candy has the tab; ledger has no clientes in B3
     ventas: m === "fashion", // fashion's tab is «Vender»; the history lives in Más
     portal: m !== "ledger",
+    impuestos: m === "ledger", // B7
   };
 }
 
@@ -97,6 +98,8 @@ export function blockedFeatureForPath(mode: BusinessMode | null | undefined, pat
   // B3 (QA answer 5): future-block screens belong to one mode only.
   if ((pathname === "/apartados" || pathname.startsWith("/apartados/")) && m !== "fashion") return "apartados";
   if ((pathname === "/ingresos" || pathname.startsWith("/ingresos/")) && m !== "ledger") return "ingresos";
+  // B7: tax rates belong to the libreta de ingresos.
+  if ((pathname === "/mas/impuestos" || pathname.startsWith("/mas/impuestos/")) && m !== "ledger") return "ingresos";
   if (m === "candy") return null;
   if (/^\/clientes\/[^/]+\/(abono|deuda-inicial)$/.test(pathname)) return "credit";
   if (m === "ledger") {

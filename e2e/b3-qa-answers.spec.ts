@@ -51,7 +51,8 @@ for (const mode of ["candy", "fashion", "ledger"] as const) {
     if (mode === "fashion") await expect(page.getByTestId("layaways-empty")).toBeVisible({ timeout: 15_000 });
     else await expect(page.getByTestId("mode-unavailable")).toHaveAttribute("data-feature", "apartados", { timeout: 15_000 });
     await page.goto("/ingresos");
-    if (mode === "ledger") await expect(page.locator('[data-testid="coming-soon"][data-kind="ingresos"]')).toBeVisible({ timeout: 15_000 });
+    // B7: ledger now has the real libreta (empty here: the fake API has no entries).
+    if (mode === "ledger") await expect(page.getByTestId("ingresos-empty")).toBeVisible({ timeout: 15_000 });
     else await expect(page.getByTestId("mode-unavailable")).toHaveAttribute("data-feature", "ingresos", { timeout: 15_000 });
   });
 }

@@ -91,6 +91,13 @@ function saleReversalJson(r: ReversalRef | undefined) {
   return r ? { id: r.id, number: r.number, reasonCode: r.reasonCode, reasonText: r.reasonText, createdAt: r.createdAt } : null;
 }
 
+function refundPartsJson(r: { refundAmount: bigint; method: string | null; refunds?: Array<{ method: string; amount: bigint; position: number }> }) {
+  if (r.refunds && r.refunds.length > 0) {
+    return [...r.refunds].sort((a, b) => a.position - b.position).map((x) => ({ method: x.method, amount: copToJson(x.amount) }));
+  }
+  return r.refundAmount > 0n && r.method ? [{ method: r.method, amount: copToJson(r.refundAmount) }] : [];
+}
+
 function returnJson(r: {
   id: string;
   saleId: string;
@@ -100,6 +107,7 @@ function returnJson(r: {
   note: string | null;
   occurredOn: Date;
   createdAt: Date;
+  refunds?: Array<{ method: string; amount: bigint; position: number }>;
   lines?: Array<{
     id: string;
     saleLineId: string;
@@ -116,6 +124,8 @@ function returnJson(r: {
     refundAmount: copToJson(r.refundAmount),
     debtReduced: copToJson(r.debtReduced),
     method: r.method,
+    // BUG-61-1: per-method breakdown; legacy returns (no rows) read as one part.
+    refunds: refundPartsJson(r),
     note: r.note,
     occurredOn: dateKey(r.occurredOn),
     createdAt: r.createdAt,
@@ -647,7 +657,7 @@ export class SalesService {
     if (!sale) throw new AppError(ERROR_CODES.NOT_FOUND, MESSAGES.notFound);
     const rows = await this.prisma.saleReturn.findMany({
       where: { businessId: ctx.businessId, saleId },
-      include: { lines: true },
+      include: { lines: true, refunds: true },
       orderBy: { createdAt: "desc" },
     });
     return rows.map(returnJson);
@@ -692,7 +702,7 @@ export class SalesService {
   ) {
     const existing = await this.prisma.saleReturn.findUnique({
       where: { businessId_requestId: { businessId: ctx.businessId, requestId } },
-      include: { lines: true },
+      include: { lines: true, refunds: true },
     });
     if (existing) return this.returnWithAllocations(ctx.businessId, existing);
 
@@ -851,6 +861,19 @@ export class SalesService {
             remainderMode,
           },
         });
+        if (refundAmount > 0n && method) {
+          await tx.saleReturnRefund.createMany({
+            data: refundParts.map((part, position) => ({
+              id: randomUUID(),
+              businessId: ctx.businessId,
+              saleReturnId: returnId,
+              method: part.method,
+              amount: part.amount,
+              position,
+              createdAt: now,
+            })),
+          });
+        }
         if (sale.customerId) {
           await insertAllocations(tx, [
             ...settlement.lines.map((l) => ({
@@ -1024,7 +1047,7 @@ export class SalesService {
 
         return tx.saleReturn.findUniqueOrThrow({
           where: { id: returnId },
-          include: { lines: true },
+          include: { lines: true, refunds: true },
         });
       });
 
@@ -1035,7 +1058,7 @@ export class SalesService {
           where: {
             businessId_requestId: { businessId: ctx.businessId, requestId },
           },
-          include: { lines: true },
+          include: { lines: true, refunds: true },
         });
         if (again) return this.returnWithAllocations(ctx.businessId, again);
       }

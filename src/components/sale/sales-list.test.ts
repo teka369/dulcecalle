@@ -8,10 +8,37 @@ describe("sales list helpers", () => {
     expect(bogotaKey(Date.parse("2026-10-13T05:00:00Z"))).toBe("2026-10-13");
   });
 
+  it("BUG-61-2: an offline pending row (no occurredOn) falls on the BUSINESS day, not Bogotá's", () => {
+    // 2026-12-14T03:45Z = Sun 13 dic 22:45 in Bogotá, Mon 14 dic 17:45 in Kiritimati (UTC+14).
+    const at = Date.parse("2026-12-14T03:45:00Z");
+    expect(saleDayKey({ createdAt: at })).toBe("2026-12-13");
+    expect(saleDayKey({ createdAt: at }, "Pacific/Kiritimati")).toBe("2026-12-14");
+    expect(saleDayKey({ occurredOn: "2026-12-14", createdAt: at }, "America/Bogota")).toBe("2026-12-14");
+    const g = groupByDay([{ id: 1, createdAt: at }, { id: 2, occurredOn: "2026-12-14" }], "Pacific/Kiritimati");
+    expect(g.map((x) => [x.key, x.rows.map((r) => r.id)])).toEqual([["2026-12-14", [1, 2]]]);
+  });
+
   it("formats headings and time in es-CO / Bogotá", () => {
     expect(dayHeading("2026-10-13", "2026-10-13").toLowerCase()).toMatch(/^hoy · mar 13 oct/);
     expect(dayHeading("2026-10-12", "2026-10-13").toLowerCase()).toMatch(/^lun 12 oct/);
     expect(saleTime(Date.parse("2026-10-13T15:42:00Z"))).toMatch(/10:42/);
+  });
+
+  it("groups ordered by businessDate desc, not by creation order (OBS-61-3)", () => {
+    // newest-created first, but occurredOn out of creation order
+    const g = groupByDay([
+      { id: 1, occurredOn: "2026-12-14" },
+      { id: 2, occurredOn: "2026-12-08" },
+      { id: 3, occurredOn: "2026-12-12" },
+      { id: 4, occurredOn: "2026-12-08" },
+      { id: 5, occurredOn: null, createdAt: null },
+    ]);
+    expect(g.map((x) => [x.key, x.rows.map((r) => r.id)])).toEqual([
+      ["2026-12-14", [1]],
+      ["2026-12-12", [3]],
+      ["2026-12-08", [2, 4]],
+      ["", [5]],
+    ]);
   });
 
   it("groups by day keeping order", () => {

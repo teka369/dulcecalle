@@ -65,6 +65,12 @@ export const ERROR_CODES = {
   LAYAWAY_AMOUNT_INVALID: "LAYAWAY_AMOUNT_INVALID",
   /** B5 — apartados are online only (no offline replay). */
   LAYAWAY_ONLINE_ONLY: "LAYAWAY_ONLINE_ONLY",
+  /** B7 — libreta de ingresos is ledger mode only. */
+  INGRESOS_NOT_AVAILABLE_FOR_MODE: "INGRESOS_NOT_AVAILABLE_FOR_MODE",
+  /** B7 — the entry was already reversed, or is itself a reversal. */
+  INCOME_ALREADY_REVERSED: "INCOME_ALREADY_REVERSED",
+  /** B7 — the libreta is online only (no offline replay). */
+  INCOME_ONLINE_ONLY: "INCOME_ONLINE_ONLY",
   INTERNAL: "INTERNAL",
 } as const;
 
@@ -129,6 +135,9 @@ export const HTTP_FOR_CODE: Record<ErrorCode, number> = {
   LAYAWAY_BALANCE_DUE: 409,
   LAYAWAY_AMOUNT_INVALID: 400,
   LAYAWAY_ONLINE_ONLY: 409,
+  INGRESOS_NOT_AVAILABLE_FOR_MODE: 400,
+  INCOME_ALREADY_REVERSED: 409,
+  INCOME_ONLINE_ONLY: 409,
   INTERNAL: 500,
 };
 
@@ -189,6 +198,9 @@ export const MESSAGES = {
   layawayOnlineOnly: "Los apartados necesitan conexión.",
   layawayDelivered: "Este apartado ya fue entregado.",
   layawayCancelled: "Este apartado está cancelado.",
+  ingresosNotAvailableForMode: "Los ingresos son para negocios en modo Registro de ingresos.",
+  incomeAlreadyReversed: "Este asiento ya fue reversado o es un reverso.",
+  incomeOnlineOnly: "La libreta de ingresos necesita conexión.",
   unauthorized: "Inicia sesión.",
   forbidden: "No tienes permiso.",
   notFound: "No encontramos eso.",

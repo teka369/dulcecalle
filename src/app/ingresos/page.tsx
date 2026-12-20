@@ -1,8 +1,8 @@
 "use client";
 
-import { ComingSoon } from "@/components/shell/ComingSoon";
+import { IngresosPanel } from "@/components/income/IngresosPanel";
 
-/** B3: placeholder for a later block. Honest empty state, no data. */
+/** B7: libreta de ingresos (ledger mode; other modes get the honest notice from the mode gate). */
 export default function IngresosPage() {
-  return <ComingSoon kind="ingresos" />;
+  return <IngresosPanel />;
 }
