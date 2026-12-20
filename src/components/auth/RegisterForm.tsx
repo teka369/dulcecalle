@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { rememberBusinessName } from "@/data/pwa/business-branding";
 import { ApiError } from "@/data/errors";
 import { HttpRepository } from "@/data/http/repository";
 import { getPwaAuthSession } from "@/data/http/session";
@@ -11,7 +13,6 @@ import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import {
   DEFAULT_TIMEZONE,
-  MAIL_NOT_CONFIGURED_MESSAGE,
   MODE_OPTIONS,
   TIMEZONE_OPTIONS,
   registerFormError,
@@ -25,6 +26,7 @@ const SELECT_CLASS =
 const SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
 
 export function RegisterForm() {
+  const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -84,12 +86,18 @@ export function RegisterForm() {
         companyWebsite,
         turnstileToken,
       });
+      if (result.status === "ACTIVE") {
+        // Normal signup: the business is active and we already hold its session.
+        rememberBusinessName(result.business.id, result.business.name);
+        router.replace("/");
+        return;
+      }
+      // Only when the server asks for email verification + approval (opt-in).
       setDone(result.message);
     } catch (err) {
       lock.current = false;
       setBusy(false);
-      if (err instanceof ApiError && err.code === "MAIL_NOT_CONFIGURED") setError(MAIL_NOT_CONFIGURED_MESSAGE);
-      else setError(err instanceof ApiError ? err.message : "No pudimos enviar la solicitud.");
+      setError(err instanceof ApiError ? err.message : "No pudimos crear la cuenta.");
     }
   }
 
@@ -107,8 +115,7 @@ export function RegisterForm() {
       await repo.auth.resendRegistration(email.trim());
       setResendNote("Si todavía falta confirmar el correo, te enviamos otro enlace.");
     } catch (err) {
-      if (err instanceof ApiError && err.code === "MAIL_NOT_CONFIGURED") setResendNote(MAIL_NOT_CONFIGURED_MESSAGE);
-      else setResendNote(err instanceof ApiError ? err.message : "No pudimos reenviar el enlace.");
+      setResendNote(err instanceof ApiError ? err.message : "No pudimos reenviar el enlace.");
     } finally {
       setResendBusy(false);
     }
@@ -257,7 +264,7 @@ export function RegisterForm() {
           className="mt-2"
         />
         <p className="mt-4 text-sm text-ink-muted">
-          El logo se sube después de la aprobación, en Más › Mi negocio.
+          El logo se sube después, en Más › Mi negocio.
         </p>
         <div className="sr-only" aria-hidden="true">
           <label htmlFor="companyWebsite">Sitio web</label>
@@ -278,7 +285,7 @@ export function RegisterForm() {
         ) : null}
       </Card>
       <Button type="submit" variant="primary" disabled={busy} className="min-h-12 w-full">
-        {busy ? "Enviando…" : "Crear cuenta"}
+        {busy ? "Creando…" : "Crear cuenta"}
       </Button>
     </form>
   );
