@@ -7,7 +7,7 @@ const ACCEPTED = {
   ok: true,
   status: "ACCEPTED",
   message:
-    "Si el correo es válido, te enviamos un enlace para confirmarlo. Revisa también el correo no deseado.",
+    "Recibimos tu solicitud. Si el envío de correo está habilitado, te llegará un enlace de confirmación. La tienda solo se activa cuando Ventika apruebe el registro.",
 };
 
 function json(route: Route, status: number, body: unknown) {
@@ -51,8 +51,8 @@ test.describe("registro público", () => {
     await expect(page.locator(".cf-turnstile")).toHaveCount(0);
     await fillRegister(page);
     await page.getByRole("button", { name: "Crear cuenta" }).click();
-    await expect(page.getByText("Revisa tu correo")).toBeVisible();
-    await expect(page.getByText(/Si el correo es válido/)).toBeVisible();
+    await expect(page.getByText("Solicitud recibida")).toBeVisible();
+    await expect(page.getByText(/Si el envío de correo está habilitado/)).toBeVisible();
     await expect(page.getByText(/ya existe/i)).toHaveCount(0);
     expect(bodies).toHaveLength(1);
     expect(bodies[0]).toMatchObject({ storeName: "Dulces Ana", mode: "fashion", timezone: "America/Bogota" });
@@ -74,7 +74,7 @@ test.describe("registro público", () => {
     await page.getByLabel("Zona horaria").selectOption("America/Lima");
     await page.getByLabel("Teléfono (opcional)").fill("300 123 4567");
     await page.getByRole("button", { name: "Crear cuenta" }).click();
-    await expect(page.getByText("Revisa tu correo")).toBeVisible();
+    await expect(page.getByText("Solicitud recibida")).toBeVisible();
     expect(bodies[0]).toMatchObject({ timezone: "America/Lima", contactPhone: "300 123 4567", mode: "fashion" });
   });
 
@@ -86,7 +86,7 @@ test.describe("registro público", () => {
     await fillRegister(page);
     await page.getByRole("button", { name: "Crear cuenta" }).click();
     await expect(alertText(page)).toHaveText(/Ese correo ya tiene una cuenta/);
-    await expect(page.getByText("Revisa tu correo")).toHaveCount(0);
+    await expect(page.getByText("Solicitud recibida")).toHaveCount(0);
   });
 
   test("campos vacíos, correo inválido, contraseñas distintas y contraseña débil no llaman al servidor", async ({ page }) => {
@@ -146,7 +146,7 @@ test.describe("registro público", () => {
       form.requestSubmit();
       form.requestSubmit();
     });
-    await expect(page.getByText("Revisa tu correo")).toBeVisible();
+    await expect(page.getByText("Solicitud recibida")).toBeVisible();
     expect(calls).toBe(1);
   });
 
@@ -167,7 +167,7 @@ test.describe("registro público", () => {
     });
     await page.locator("#companyWebsite").fill("https://spam.test");
     await page.getByRole("button", { name: "Crear cuenta" }).click();
-    await expect(page.getByText("Revisa tu correo")).toBeVisible();
+    await expect(page.getByText("Solicitud recibida")).toBeVisible();
     expect(honeypot[0]).toMatchObject({ companyWebsite: "https://spam.test" });
   });
 
@@ -181,13 +181,13 @@ test.describe("registro público", () => {
     await page.goto("/register");
     await fillRegister(page);
     await page.getByRole("button", { name: "Crear cuenta" }).click();
-    await page.getByRole("button", { name: "Reenviar enlace" }).click();
-    await expect(page.getByRole("status")).toHaveText(/Si todavía falta confirmar/);
+    await page.getByRole("button", { name: "Reenviar confirmación (si aplica)" }).click();
+    await expect(page.getByRole("status")).toHaveText(/Si tu registro requiere confirmar/);
     expect(resends).toBe(1);
 
     await page.unroute(/\/v1\/auth\/register\/resend$/);
     await page.route(/\/v1\/auth\/register\/resend$/, (route) => route.abort("internetdisconnected"));
-    await page.getByRole("button", { name: "Reenviar enlace" }).click();
+    await page.getByRole("button", { name: "Reenviar confirmación (si aplica)" }).click();
     await expect(page.getByRole("status")).toHaveText(/No pudimos reenviar/);
   });
 

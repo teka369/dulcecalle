@@ -20,14 +20,14 @@ describe("registration mode", () => {
     expect(registrationRequiresApproval({ REGISTRATION_REQUIRE_APPROVAL: "" })).toBe(false);
   });
 
-  it("asks for approval only when explicitly true AND mail is configured", () => {
-    expect(registrationRequiresApproval({ REGISTRATION_REQUIRE_APPROVAL: "true", ...smtp })).toBe(true);
-    expect(registrationRequiresApproval({ REGISTRATION_REQUIRE_APPROVAL: " TRUE ", ...smtp })).toBe(true);
-    expect(registrationRequiresApproval({ REGISTRATION_REQUIRE_APPROVAL: "true" })).toBe(false);
-    expect(registrationRequiresApproval({ REGISTRATION_REQUIRE_APPROVAL: "true", MAIL_HOST: "smtp.example.test" })).toBe(false);
-    expect(registrationRequiresApproval({ REGISTRATION_REQUIRE_APPROVAL: "true", NODE_ENV: "production" })).toBe(false);
-    // Automated tests capture mail in memory.
-    expect(registrationRequiresApproval({ REGISTRATION_REQUIRE_APPROVAL: "true", NODE_ENV: "test" })).toBe(true);
+  it("requires approval by default and only allows explicitly disabling it", () => {
+    expect(registrationRequiresApproval({})).toBe(true);
+    expect(registrationRequiresApproval({ ...smtp })).toBe(true);
+    expect(registrationRequiresApproval({ REGISTRATION_REQUIRE_APPROVAL: "true" })).toBe(true);
+    expect(registrationRequiresApproval({ REGISTRATION_REQUIRE_APPROVAL: " TRUE " })).toBe(true);
+    expect(registrationRequiresApproval({ REGISTRATION_REQUIRE_APPROVAL: "false" })).toBe(false);
+    expect(registrationRequiresApproval({ REGISTRATION_REQUIRE_APPROVAL: " FALSE " })).toBe(false);
+    expect(registrationRequiresApproval({ NODE_ENV: "production", REGISTRATION_REQUIRE_APPROVAL: "false" })).toBe(true);
   });
 });
 

@@ -31,12 +31,14 @@ describe("registration without external services", () => {
       "MAIL_USER",
       "MAIL_PASSWORD",
       "TURNSTILE_SECRET_KEY",
-      "REGISTRATION_REQUIRE_APPROVAL",
       "REGISTRATION_ADMIN_EMAIL",
       "PLATFORM_ADMIN_EMAILS",
     ]) {
       delete process.env[key];
     }
+    // Development/test fixture explicitly exercises immediate signup.
+    // Production cannot disable approval because registration-mode enforces it.
+    process.env.REGISTRATION_REQUIRE_APPROVAL = "false";
     if (process.env.E2E_DATABASE_URL) {
       process.env.DATABASE_URL = process.env.E2E_DATABASE_URL;
     } else {

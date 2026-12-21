@@ -2,6 +2,8 @@
 export const HISTORY_ACTION_LABEL: Record<string, string> = {
   submitted: "Solicitud enviada",
   resubmitted: "Solicitud enviada de nuevo",
+  submitted_for_manual_approval: "Solicitud enviada para revisión manual",
+  resubmitted_for_manual_approval: "Solicitud enviada de nuevo para revisión manual",
   resent: "Enlace reenviado",
   email_verified: "Correo confirmado",
   admin_notice_skipped: "Aviso al administrador no enviado (sin buzón configurado)",

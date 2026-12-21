@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { ApiError, NetworkError } from "@/data/errors";
 import { apiBaseUrl } from "@/data/backend";
 import { HttpRepository, type RegistrationDetail, type RegistrationRow } from "@/data/http/repository";
@@ -129,6 +130,10 @@ export default function AdminRegistrationsPage() {
     <div className="flex flex-col pb-6">
       <HeroBlock size="medium" title="Solicitudes" subtitle="Solo se aprueban con tu sesión. El correo no alcanza." />
       <Sheet>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Link href="/admin" className="min-h-11 text-sm font-semibold text-ink">← Panel principal</Link>
+          <Link href="/admin/tiendas" className="min-h-11 text-sm font-semibold text-ink">Gestionar tiendas</Link>
+        </div>
         <div className="flex flex-wrap gap-2">
           {FILTERS.map((filter) => (
             <Button
@@ -143,7 +148,7 @@ export default function AdminRegistrationsPage() {
         </div>
         {mailConfigured === false ? (
           <p role="status" data-testid="mail-not-configured" className="text-sm text-danger">
-            El envío de correos no está configurado. No llegan enlaces de confirmación ni avisos.
+            El envío de correos no está configurado. Las solicitudes se pueden revisar y aprobar manualmente; no se enviarán correos.
           </p>
         ) : null}
         {notice ? (
@@ -187,7 +192,7 @@ export default function AdminRegistrationsPage() {
             </p>
             <p className="mt-2 text-sm">{STATUS_LABEL[detail.status] ?? detail.status}</p>
             <p className="mt-1 text-sm text-ink-muted">
-              Correo confirmado: {detail.emailVerifiedAt ? "sí" : "no"}
+              Confirmación de correo: {mailConfigured === false ? "no requerida (revisión manual)" : detail.emailVerifiedAt ? "sí" : "pendiente"}
             </p>
             {detail.decidedByEmail ? (
               <p className="mt-1 text-sm text-ink-muted">Decidió {detail.decidedByEmail}</p>

@@ -4,7 +4,7 @@ export const REGISTER_ACCEPTED = {
   ok: true as const,
   status: "ACCEPTED" as const,
   message:
-    "Si el correo es válido, te enviamos un enlace para confirmarlo. Revisa también el correo no deseado.",
+    "Recibimos tu solicitud. Si el envío de correo está habilitado, te llegará un enlace de confirmación. La tienda solo se activa cuando Ventika apruebe el registro.",
 };
 
 export const TOKEN_TTL_MS = 24 * 60 * 60 * 1000;

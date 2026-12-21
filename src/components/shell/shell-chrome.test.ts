@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SHELL_COLUMN, shellWidth } from "./shell-chrome";
+import { SHELL_COLUMN, shellHidesChrome, shellWidth } from "./shell-chrome";
 
 const MODES = ["candy", "fashion", "ledger"] as const;
 
@@ -58,7 +58,6 @@ describe("shellWidth (content column per route)", () => {
         "/mas/caja",
         "/mas/gastos",
         "/mas/caja/gestionar",
-        "/admin/registros",
         "/inventario/abc",
         "/clientes/abc",
         "/ventas/abc",
@@ -66,6 +65,15 @@ describe("shellWidth (content column per route)", () => {
         "/mas/caja/gestionar/abc",
       ]) {
         expect(shellWidth(path, mode)).toBe("detail");
+      }
+    }
+  });
+
+  it("the Super Admin portal uses the focused, chrome-free shell", () => {
+    for (const mode of MODES) {
+      for (const path of ["/admin", "/admin/tiendas", "/admin/registros"]) {
+        expect(shellWidth(path, mode)).toBe("focus");
+        expect(shellHidesChrome(path)).toBe(true);
       }
     }
   });

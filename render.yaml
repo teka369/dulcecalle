@@ -29,3 +29,6 @@ services:
       # External Neon PostgreSQL connection string: postgresql://...?sslmode=require
       - key: DATABASE_URL
         sync: false
+      # Comma-separated login email(s) authorized for the Ventika platform admin portal.
+      - key: PLATFORM_ADMIN_EMAILS
+        sync: false
