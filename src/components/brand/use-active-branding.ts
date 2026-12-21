@@ -11,7 +11,8 @@ import {
   type CachedBranding,
 } from "@/data/pwa/business-branding";
 import { useHydrated } from "@/components/shell/use-online";
-import { savePalette, DEFAULT_PALETTE } from "@/theme/storage";
+import { savePalette } from "@/theme/storage";
+import { DEFAULT_PALETTE } from "@/theme/palettes";
 
 /**
  * Active business branding for the store side. SSR and the first client
