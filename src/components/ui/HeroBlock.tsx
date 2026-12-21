@@ -97,7 +97,7 @@ export function HeroBlock({
             <div className={`min-w-0 ${back ? "pt-1.5" : ""}`}>
               {title != null ? (
                 <h1
-                  className={`font-semibold leading-tight tracking-tight ${
+                  className={`font-[family-name:var(--font-display)] font-semibold leading-tight tracking-[-0.01em] ${
                     size === "compact" ? "text-[22px]" : "text-2xl"
                   }`}
                 >

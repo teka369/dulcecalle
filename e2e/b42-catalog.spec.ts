@@ -184,7 +184,12 @@ test.describe("390px", () => {
     expect(Math.round(a.width)).toBeGreaterThanOrEqual(168);
     expect(Math.round(a.width)).toBeLessThanOrEqual(180);
     expect(Math.abs(a.y - b.y)).toBeLessThan(2);
-    expect(Math.abs(a.height / a.width - 1.25)).toBeLessThan(0.05);
+    // DISENO §3.1: the photo is a clean 4:5 and the text panel sits BELOW it (nothing covers the product)
+    const photo = (await grid.getByTestId("customer-card").nth(0).locator("span.aspect-\\[4\\/5\\]").boundingBox())!;
+    expect(Math.abs(photo.height / photo.width - 1.25)).toBeLessThan(0.05);
+    const nameBox = (await grid.getByTestId("customer-card").nth(0).locator("span.line-clamp-2").boundingBox())!;
+    expect(nameBox.y).toBeGreaterThanOrEqual(photo.y + photo.height - 1);
+    expect(a.height).toBeGreaterThan(photo.height + 60);
     expect(await noOverflow(page)).toBe(true);
     // filters: category and size
     await page.getByRole("group", { name: "Filtros del catálogo" }).getByRole("button", { name: "Ropa" }).click();
@@ -296,7 +301,8 @@ test.describe("1440px", () => {
     const [a, b, c] = await Promise.all([0, 1, 2].map(async (i) => (await cards.nth(i).boundingBox())!));
     expect(Math.abs(a!.y - b!.y)).toBeLessThan(2); // two per row
     expect(c!.y).toBeGreaterThan(a!.y + a!.height - 1);
-    expect(Math.abs(a!.height / a!.width - 1.25)).toBeLessThan(0.05);
+    const photo = (await cards.first().locator("span.aspect-\\[4\\/5\\]").boundingBox())!;
+    expect(Math.abs(photo.height / photo.width - 1.25)).toBeLessThan(0.05);
     expect(a!.width).toBeGreaterThanOrEqual(220);
     expect(((await grid.boundingBox())!).width).toBeLessThanOrEqual(512);
     await cards.first().click();

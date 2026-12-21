@@ -15,7 +15,7 @@ export function DayStripe({ businessDate, className = "" }: { businessDate: stri
 }
 
 /**
- * B6 — 2-letter day chip («Lu») with an 8 px dot in the day color. The text is
+ * B6 — 2-letter day chip («Lu») with a 10 px dot in the day color (inset ring so it reads on surface-2). The text is
  * always --ink on --surface-2 (no text on the color) and the letters carry the
  * day, so the color is never the only signal.
  */
@@ -26,9 +26,9 @@ export function DayChip({ businessDate, className = "" }: { businessDate: string
       data-testid="day-chip"
       data-day-color={c.index}
       title={c.name}
-      className={`inline-flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-xs font-semibold text-ink ${className}`}
+      className={`inline-flex items-center gap-1 rounded-full bg-surface-2 px-2 py-1 text-xs font-semibold text-ink ${className}`}
     >
-      <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: `var(--day-${c.index})` }} />
+      <span aria-hidden className="size-2.5 shrink-0 rounded-full ring-1 ring-inset ring-[color-mix(in_srgb,var(--ink)_16%,transparent)]" style={{ background: `var(--day-${c.index})` }} />
       <span aria-label={c.name}>{c.short}</span>
     </span>
   );

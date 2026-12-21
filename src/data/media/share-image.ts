@@ -31,12 +31,31 @@ export type ShareCardData = {
 
 export type ShareImage = { blob: Blob; width: number; height: number; quality: number; photoFailed: boolean };
 
-function loadImage(url: string): Promise<HTMLImageElement> {
+/** A stalled photo/logo must not freeze «Compartir»: after this the card is drawn without it. */
+export const IMAGE_LOAD_TIMEOUT_MS = 10_000;
+
+/**
+ * crossOrigin="anonymous" keeps the canvas untainted (Cloudinary sends
+ * Access-Control-Allow-Origin: *); the service worker never serves an opaque
+ * cached copy to this CORS request (see data/pwa/cloudinary-cache.ts).
+ */
+export function loadImage(url: string, timeoutMs = IMAGE_LOAD_TIMEOUT_MS): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
+    const timer = setTimeout(() => {
+      img.onload = null;
+      img.onerror = null;
+      reject(new Error("image-timeout"));
+    }, timeoutMs);
     img.crossOrigin = "anonymous";
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("image"));
+    img.onload = () => {
+      clearTimeout(timer);
+      resolve(img);
+    };
+    img.onerror = () => {
+      clearTimeout(timer);
+      reject(new Error("image"));
+    };
     img.src = url;
   });
 }
@@ -80,6 +99,42 @@ export function shareSizeCells(sizes: string[]): string[] {
   return [...sizes.slice(0, 5), `+${sizes.length - 5} tallas más`];
 }
 
+/** The 4 paths of the official isotipo (viewBox 256), bbox x 31–227 · y 20–222. */
+const ISOTIPO_PATHS = [
+  "M31 106 L75 106 L129 178 L183 106 L227 106 L142 222 L116 222 Z",
+  "M53 61 L188 61 L188 91 L72 91 Z",
+  "M83 20 L218 20 L218 50 L102 50 Z",
+  "M31 144 L66 144 L106 198 L88 222 L31 177 Z",
+];
+export const SHARE_FOOTER_TEXT = "Hecho con VENTIKA";
+
+/**
+ * VENTIKA-DISENO §3.3: discreet footer, right-aligned at x = 1016, same baseline as the date (y = 1300):
+ * monochrome 32 px isotipo + «Hecho con VENTIKA» in white at 72 %. The business brand stays on top.
+ */
+function drawPlatformFooter(ctx: CanvasRenderingContext2D) {
+  ctx.save();
+  ctx.shadowColor = "transparent";
+  ctx.fillStyle = "rgba(255,255,255,0.72)";
+  ctx.font = `500 24px ${FONT}`;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+  const spaced = ctx as CanvasRenderingContext2D & { letterSpacing?: string };
+  if ("letterSpacing" in spaced) spaced.letterSpacing = "1px";
+  const textW = ctx.measureText(SHARE_FOOTER_TEXT).width;
+  const right = 1016;
+  const textX = right - textW;
+  ctx.fillText(SHARE_FOOTER_TEXT, textX, 1300);
+  if (typeof Path2D !== "undefined") {
+    const k = 0.16; // 256-unit isotipo → ≈ 32 px
+    const markX = textX - 10 - 196 * k;
+    ctx.translate(markX - 31 * k, 1272 - 20 * k);
+    ctx.scale(k, k);
+    for (const p of ISOTIPO_PATHS) ctx.fill(new Path2D(p));
+  }
+  ctx.restore();
+}
+
 async function draw(d: ShareCardData, photo: HTMLImageElement | null, logo: HTMLImageElement | null, scale: number): Promise<HTMLCanvasElement> {
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(W * scale);
@@ -103,19 +158,20 @@ async function draw(d: ShareCardData, photo: HTMLImageElement | null, logo: HTML
   ctx.textBaseline = "alphabetic";
   // header band for the business name
   const top = ctx.createLinearGradient(0, 0, 0, 200);
-  top.addColorStop(0, "rgba(0,0,0,0.55)");
-  top.addColorStop(1, "rgba(0,0,0,0)");
+  top.addColorStop(0, "rgba(8,18,16,0.55)");
+  top.addColorStop(1, "rgba(8,18,16,0)");
   ctx.fillStyle = top;
   ctx.fillRect(0, 0, W, 200);
-  const name = d.businessName?.trim() || "Sistema de gestión";
-  if (logo) {
+  // No business name → no header chip and no platform fallback: the card never impersonates a business.
+  const name = d.businessName?.trim() ?? "";
+  if (name && logo) {
     ctx.save();
     ctx.beginPath();
     ctx.roundRect(48, 16, 88, 88, 20);
     ctx.clip();
     cover(ctx, logo, 88, 88);
     ctx.restore();
-  } else {
+  } else if (name) {
     ctx.fillStyle = "rgba(255,255,255,0.92)";
     ctx.beginPath();
     ctx.roundRect(48, 16, 88, 88, 20);
@@ -124,18 +180,20 @@ async function draw(d: ShareCardData, photo: HTMLImageElement | null, logo: HTML
     ctx.font = `600 36px ${FONT}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(d.businessInitials || "SG", 92, 60);
+    ctx.fillText(d.businessInitials || "·", 92, 60);
     ctx.textAlign = "left";
     ctx.textBaseline = "alphabetic";
   }
-  ctx.fillStyle = "#FFFFFF";
-  ctx.font = `600 40px ${FONT}`;
-  ctx.fillText(wrapLines((t) => ctx.measureText(t).width, name, W - 160 - 64, 1)[0] ?? name, 160, 74);
-  // bottom gradient: transparent → black 0.72
+  if (name) {
+    ctx.fillStyle = "#FFFFFF";
+    ctx.font = `600 40px ${FONT}`;
+    ctx.fillText(wrapLines((t) => ctx.measureText(t).width, name, W - 160 - 64, 1)[0] ?? name, 160, 74);
+  }
+  // bottom gradient: transparent → brand-tinted near-black 0.72
   const g = ctx.createLinearGradient(0, 760, 0, H);
-  g.addColorStop(0, "rgba(0,0,0,0)");
-  g.addColorStop(0.3, "rgba(0,0,0,0.65)");
-  g.addColorStop(1, "rgba(0,0,0,0.72)");
+  g.addColorStop(0, "rgba(8,18,16,0)");
+  g.addColorStop(0.3, "rgba(8,18,16,0.65)");
+  g.addColorStop(1, "rgba(8,18,16,0.72)");
   ctx.fillStyle = g;
   ctx.fillRect(0, 760, W, H - 760);
   ctx.shadowColor = "rgba(0,0,0,0.6)";
@@ -146,13 +204,13 @@ async function draw(d: ShareCardData, photo: HTMLImageElement | null, logo: HTML
   const lines = wrapLines((t) => ctx.measureText(t).width, d.productName, W - 128, 2);
   const nameTop = lines.length > 1 ? 880 : 940;
   lines.forEach((l, i) => ctx.fillText(l, 64, nameTop + 56 + i * 64 - (lines.length > 1 ? 56 : 0)));
-  ctx.font = `600 56px ${FONT}`;
+  ctx.font = `700 60px ${FONT}`;
   ctx.fillText(formatCop(d.price), 64, 1056);
   if (d.soldOut) {
     ctx.font = `600 48px ${FONT}`;
     ctx.fillText("Agotado", 64, 1150);
   } else if (d.sizes.length > 0) {
-    ctx.font = `500 36px ${FONT}`;
+    ctx.font = `500 34px ${FONT}`;
     shareSizeCells(d.sizes).forEach((label, i) => {
       const col = i % 2;
       const row = Math.floor(i / 2);
@@ -161,9 +219,10 @@ async function draw(d: ShareCardData, photo: HTMLImageElement | null, logo: HTML
       ctx.fillText(fit, x, 1124 + row * 52);
     });
   }
-  ctx.font = `400 28px ${FONT}`;
+  ctx.font = `400 26px ${FONT}`;
   ctx.fillStyle = "rgba(255,255,255,0.85)";
   ctx.fillText(d.availability, 64, 1300);
+  drawPlatformFooter(ctx);
   return canvas;
 }
 

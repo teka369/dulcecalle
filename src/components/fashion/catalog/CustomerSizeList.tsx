@@ -26,17 +26,23 @@ export function CustomerSizeList({
     const cap = max && sizes.length > max ? max - 1 : sizes.length;
     const more = sizes.length - cap;
     return (
-      <ul className="flex flex-wrap gap-1" aria-label="Tallas disponibles" data-testid="customer-sizes-short">
-        {sizes.slice(0, cap).map((s) => (
-          <li
-            key={s.size}
-            aria-label={s.ariaLabel}
-            className="rounded-md border border-white/55 bg-white/15 px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-white"
-          >
-            {s.short}
-          </li>
-        ))}
-        {more > 0 ? <li className="rounded-md border border-white/55 bg-white/15 px-1.5 py-0.5 text-[11px] font-medium text-white">+{more}</li> : null}
+      <ul className="flex flex-wrap gap-1.5" aria-label="Tallas disponibles" data-testid="customer-sizes-short">
+        {sizes.slice(0, cap).map((s) => {
+          // «39 · 4» always; the unit («pares», «unidad»…) only when the card is ≥ 220 px wide (@container).
+          const base = `${s.size} · ${s.available}`;
+          const unit = s.short.startsWith(base) ? s.short.slice(base.length) : "";
+          return (
+            <li
+              key={s.size}
+              aria-label={s.ariaLabel}
+              className="inline-flex h-6 items-center rounded-md border border-border bg-surface-2 px-1.5 text-[12px] font-medium tabular-nums text-ink"
+            >
+              {base}
+              {unit ? <span className="hidden @[220px]:inline">{unit}</span> : null}
+            </li>
+          );
+        })}
+        {more > 0 ? <li className="inline-flex h-6 items-center rounded-md border border-border bg-surface-2 px-1.5 text-[12px] font-medium text-ink">+{more}</li> : null}
       </ul>
     );
   }

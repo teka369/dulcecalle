@@ -9,8 +9,9 @@ import { initials } from "@/domain/inventory/fashion";
 import { CustomerSizeList } from "./CustomerSizeList";
 
 /**
- * B4.2 §4 — customer card: the photo is the hero (4:5, cover); a bottom panel over a
- * dark gradient (≥ 0.65 black where text starts) with name (2 lines), price and up to
+ * Customer card (VENTIKA-DISENO §3.1): the photo stays 100 % clean (4:5, cover) and the
+ * text lives in a body BELOW it — nothing covers or darkens the product. Only a status badge
+ * (top right) and the share button (top left) sit on the photo. Name (2 lines), price and up to
  * 4 size chips (+N). Only AVAILABLE units; no cost, physical stock, apartados or SKU.
  */
 export function CustomerCatalogCard({
@@ -30,47 +31,54 @@ export function CustomerCatalogCard({
   const sizes = customerSizes(product, presets);
   const status = customerStatus(product, threshold);
   return (
-    <div className="relative">
-    <button
-      type="button"
-      onClick={onOpen}
-      data-testid="customer-card"
-      data-status={status}
-      aria-label={`${product.name}, ${formatCop(product.price)}${status === "out" ? ", agotado" : ""}`}
-      title={product.name}
-      className="group relative block aspect-[4/5] w-full overflow-hidden rounded-[14px] bg-surface-2 text-left transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cta)]"
-    >
-      <ProductImageView
-        secureUrl={primaryImageUrl(product.images)}
-        alt=""
-        variant="card"
-        placeholderText={initials(product.name)}
-        className="absolute inset-0 h-full w-full rounded-none border-0 [&_img]:h-full [&_img]:w-full [&_img]:object-cover"
-      />
-      {status === "out" ? <span aria-hidden className="absolute inset-0 bg-black/40" /> : null}
-      {status !== "ok" ? (
-        <span className={`absolute right-2 top-2 rounded-full px-2 py-0.5 text-xs font-semibold ${status === "out" ? "bg-danger text-white" : "bg-warning text-ink"}`} data-testid="customer-status">
-          {status === "out" ? "Agotado" : "⚠ Últimas"}
-        </span>
-      ) : null}
-      <span className="absolute inset-x-0 bottom-0 top-[20%] bg-[linear-gradient(to_bottom,transparent,rgba(0,0,0,.65)_35%,rgba(0,0,0,.72))]" aria-hidden />
-      <span className="absolute inset-x-0 bottom-0 flex flex-col gap-0.5 p-2 text-white [text-shadow:0_1px_2px_rgba(0,0,0,.6)]">
-        <span className="line-clamp-2 shrink-0 text-sm font-semibold leading-tight">{product.name}</span>
-        <span className="shrink-0 text-sm font-semibold tabular-nums">{formatCop(product.price)}</span>
-        {status === "out" ? <span className="text-xs">Agotado</span> : <CustomerSizeList sizes={sizes.shown} variant="short" max={4} />}
-      </span>
-    </button>
-    {onShare ? (
+    <div className="@container relative overflow-hidden rounded-[14px] border border-border bg-surface shadow-[var(--shadow-sm)] transition-shadow hover:shadow-[var(--shadow-md)] focus-within:ring-2 focus-within:ring-[var(--cta)]">
       <button
         type="button"
-        onClick={onShare}
-        aria-label={`Compartir ${product.name}`}
-        data-testid="card-share"
-        className="absolute left-1 top-1 flex size-11 items-center justify-center rounded-full bg-black/45 text-lg text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cta)]"
+        onClick={onOpen}
+        data-testid="customer-card"
+        data-status={status}
+        aria-label={`${product.name}, ${formatCop(product.price)}${status === "out" ? ", agotado" : ""}`}
+        title={product.name}
+        className="group block w-full text-left focus-visible:outline-none"
       >
-        <span aria-hidden>↗</span>
+        <span className="relative block aspect-[4/5] w-full bg-surface-2">
+          <ProductImageView
+            secureUrl={primaryImageUrl(product.images)}
+            alt=""
+            variant="card"
+            placeholderText={initials(product.name)}
+            className={`absolute inset-0 h-full w-full rounded-none border-0 [&_img]:h-full [&_img]:w-full [&_img]:object-cover ${status === "out" ? "saturate-50" : ""}`}
+          />
+          {status !== "ok" ? (
+            <span
+              className={`absolute right-2 top-2 rounded-full px-2 py-0.5 text-xs font-semibold leading-4 ${
+                status === "out"
+                  ? "bg-danger text-white"
+                  : "border border-[color-mix(in_srgb,var(--warning)_40%,transparent)] bg-warning-soft text-warning"
+              }`}
+              data-testid="customer-status"
+            >
+              {status === "out" ? "Agotado" : "⚠ Últimas"}
+            </span>
+          ) : null}
+        </span>
+        <span className="flex flex-col gap-1.5 p-3">
+          <span className="line-clamp-2 min-h-10 text-sm font-semibold leading-5 text-ink">{product.name}</span>
+          <span className="text-base font-bold leading-[22px] tabular-nums text-ink">{formatCop(product.price)}</span>
+          {status === "out" ? <span className="text-xs text-ink-muted">Agotado</span> : <CustomerSizeList sizes={sizes.shown} variant="short" max={4} />}
+        </span>
       </button>
-    ) : null}
+      {onShare ? (
+        <button
+          type="button"
+          onClick={onShare}
+          aria-label={`Compartir ${product.name}`}
+          data-testid="card-share"
+          className="absolute left-2 top-2 flex size-9 items-center justify-center rounded-full border border-border bg-surface/90 text-lg text-ink before:absolute before:-inset-1 before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cta)]"
+        >
+          <span aria-hidden>↗</span>
+        </button>
+      ) : null}
     </div>
   );
 }
