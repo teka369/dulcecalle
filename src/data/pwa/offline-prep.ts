@@ -36,7 +36,7 @@ import {
 } from "./offline-history";
 
 // 10: loop/v1 paged history lists (devices prepared at 9 re-download history).
-export const PREP_VERSION = 11;
+export const PREP_VERSION = 12; // 12: cache the Apartados screen and its read-only offline snapshot.
 export const PREP_DOCUMENT_CACHE = "documents";
 const DOC_FETCH_TIMEOUT_MS = 10_000;
 
@@ -85,6 +85,7 @@ export function prepTaskDefs(): PrepTaskDef[] {
     { path: "/", label: "Pantalla Inicio" },
     { path: "/ventas", label: "Pantalla Ventas" },
     { path: "/ventas/nueva", label: "Pantalla Nueva venta" },
+    { path: "/apartados", label: "Pantalla Apartados" },
     { path: "/ventas/cobrar", label: "Pantalla Cobrar" },
     { path: "/clientes", label: "Pantalla Clientes" },
     { path: "/clientes/nuevo", label: "Pantalla Nuevo cliente" },
