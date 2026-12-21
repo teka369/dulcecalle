@@ -35,7 +35,7 @@ import { useOnline } from "@/components/shell/use-online";
 export default function ClienteFichaPage() {
   const id = useEntityId();
   const [customer, setCustomer] = useState<RemoteCustomer | null>(null);
-  // B3: fashion/ledger have no fiado, abonos or saldos: their actions are not offered.
+  // Credit actions are available in candy and fashion; ledger remains excluded.
   const credit = modeAllows(useBusinessMode(), "credit");
   const [editing, setEditing] = useState(false);
   const [editName, setEditName] = useState("");

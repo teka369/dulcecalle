@@ -39,6 +39,20 @@ describe("cart session snapshot", () => {
     expect(stored.items).toEqual([{ productId: "prod-1", qty: 2, unitPrice: 1500 }]);
   });
 
+  it("keeps two variants of one product as separate cart lines and restores them", () => {
+    cartStore.replaceItems([
+      { productId: "shoe-1", variantId: "size-39-black", qty: 2, unitPrice: 80000 },
+      { productId: "shoe-1", variantId: "size-40-black", qty: 1, unitPrice: 80000 },
+    ]);
+    const stored = JSON.parse(sessionStorage.getItem(KEY)!) as { items: Array<{ productId: string; variantId?: string; qty: number; unitPrice?: number }> };
+    expect(stored.items).toEqual([
+      { productId: "shoe-1", variantId: "size-39-black", qty: 2, unitPrice: 80000 },
+      { productId: "shoe-1", variantId: "size-40-black", qty: 1, unitPrice: 80000 },
+    ]);
+    __detachCartMemoryForTests();
+    hydrateCartFromSession();
+    expect(cartStore.getSnapshot().items.map((i) => i.variantId)).toEqual(["size-39-black", "size-40-black"]);
+  });
   it("updates the snapshot when the payment kind changes", () => {
     cartStore.setQty("prod-1", 1);
     cartStore.setCustomerId("cust-1");

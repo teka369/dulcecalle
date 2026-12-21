@@ -86,6 +86,15 @@ describe("Cobrar: cash-paid sale in 2 taps", () => {
     expect(req).not.toHaveProperty("note");
   });
 
+  it("carries size/color variant ids and discounted unit prices into the sale request", () => {
+    const lines = [
+      { productId: "shoe-1", variantId: "size-39-black", qty: 2, unitPrice: 80000 },
+      { productId: "shoe-1", variantId: "size-40-black", qty: 1, unitPrice: 75000 },
+    ];
+    const request = buildSaleRequest(CHECKOUT_DEFAULTS, lines, "");
+    expect(request.lines).toEqual(lines);
+    expect(request.amountReceived).toBe(235000);
+  });
   it("Parcial needs customer and 0 < abono < total", () => {
     let s = checkoutReducer(CHECKOUT_DEFAULTS, { type: "kind", kind: "partial" });
     s = checkoutReducer(s, { type: "abono", digits: "$ 2.000" });
