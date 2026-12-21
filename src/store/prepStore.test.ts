@@ -28,6 +28,8 @@ const api = {
   production: { list: vi.fn(async () => []) },
   auth: { me: vi.fn(async () => null) },
   stats: { get: vi.fn(async (period: string) => ({ period, ventas: 0, emptyPeriod: true })) },
+  business: { get: vi.fn(async () => ({ mode: "candy" })) },
+  layaways: { list: vi.fn(async () => []) },
 };
 
 vi.mock("@/data/pwa/api", () => ({ getPwaApi: () => api, getPrepPwaApi: () => api }));
@@ -98,8 +100,8 @@ describe("prepStore evaluate/start", () => {
     expect(snap.phase).toBe("ready");
     expect(snap.modalOpen).toBe(true);
     expect(snap.completed).toBe(snap.total);
-    // 19 static docs + 3 catalogs + 4 history + 4 snapshots + 1 thumbs + 3 sistema.
-    expect(snap.total).toBe(36);
+    // 20 static docs + 3 catalogs + 4 history + 5 snapshots + 1 thumbs + 3 sistema.
+    expect(snap.total).toBe(38);
     expect(snap.lastReadyAt).toBeGreaterThan(0);
   });
 
