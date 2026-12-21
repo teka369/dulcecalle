@@ -9,7 +9,7 @@ import { Sheet } from "@/components/ui/Sheet";
 export default function RegisterPage() {
   return (
     <div className="flex flex-col">
-      <HeroBlock size="tall" title="Crear cuenta" subtitle="Tus datos y los de tu tienda. Entras en cuanto termines.">
+      <HeroBlock size="tall" title="Crear cuenta" subtitle="Registra tu tienda; el acceso se habilita cuando Ventika apruebe la solicitud.">
         <div className="mb-4">
           {/* VENTIKA is the platform; the store brand appears once the account exists. */}
           <PlatformLogo surface="hero" compactHeight={36} lockupWidth={360} />
