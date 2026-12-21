@@ -170,9 +170,11 @@ describe("B4 product variants", () => {
     sum = await assertSum(productId);
     expect([sum.product, sum.byId.get(s)]).toEqual([2, 2]);
 
-    // No fiado in fashion, also per variant.
+    // Fashion supports the shared credit ledger, preserving the exact size variant.
     const c = await post(b, "/v1/customers", { name: "Ana" });
-    expectErr(await post(b, "/v1/sales", { lines: [{ productId, variantId: s, qty: 1 }], paymentKind: "credit", customerId: c.body.id, amountReceived: 0 }), 400, "CREDIT_NOT_AVAILABLE_FOR_MODE");
+    const credit = await post(b, "/v1/sales", { lines: [{ productId, variantId: s, qty: 1 }], paymentKind: "credit", customerId: c.body.id, amountReceived: 0 });
+    expect(credit.status).toBe(201);
+    expect(credit.body.lines[0]).toMatchObject({ variantId: s, qty: 1 });
   });
 
   it("fashion: returns, voids, surtir and shrink move the same variant", async () => {
