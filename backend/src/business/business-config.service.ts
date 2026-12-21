@@ -16,6 +16,7 @@ export function businessJson(b: Business, role: MembershipRole) {
     name: b.name,
     displayName: b.displayName,
     mode: b.mode,
+    themePalette: b.themePalette,
     timezone: b.timezone,
     logoUrl: b.logoUrl,
     logoPublicId: b.logoPublicId,
@@ -67,6 +68,9 @@ export class BusinessConfigService {
     }
     if (dto.displayName !== undefined) {
       data.displayName = dto.displayName?.trim() || null;
+    }
+    if (dto.themePalette !== undefined) {
+      data.themePalette = dto.themePalette;
     }
     if (dto.contactPhone !== undefined) {
       data.contactPhone = dto.contactPhone?.trim() || null;

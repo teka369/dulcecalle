@@ -1,5 +1,6 @@
 import {
   IsObject,
+  IsIn,
   IsOptional,
   IsString,
   IsUrl,
@@ -8,6 +9,7 @@ import {
   MaxLength,
   MinLength,
 } from "class-validator";
+import { THEME_PALETTE_IDS } from "../shared/theme-palette";
 
 /**
  * PATCH /v1/business. Only these fields are accepted: the global
@@ -27,6 +29,10 @@ export class PatchBusinessDto {
   @IsString()
   @MaxLength(80)
   displayName?: string | null;
+
+  @IsOptional()
+  @IsIn(THEME_PALETTE_IDS)
+  themePalette?: (typeof THEME_PALETTE_IDS)[number];
 
   @IsOptional()
   @IsString()
