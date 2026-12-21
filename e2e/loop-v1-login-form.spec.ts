@@ -9,7 +9,7 @@ test("login: Enter submits, error is role=alert + aria-invalid, focus returns to
   });
   await page.goto("/login");
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "Sistema de gestión", exact: true })).toBeVisible(); // 10-tap logo kept
+  await expect(page.getByRole("button", { name: "VENTIKA", exact: true })).toBeVisible(); // 10-tap logo kept
   await page.getByLabel("Correo").fill("qa@example.invalid");
   await page.getByLabel("Contraseña").fill("mala");
   await page.getByLabel("Contraseña").press("Enter");

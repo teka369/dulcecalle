@@ -6,6 +6,7 @@ import { getPwaAuthSession } from "@/data/http/session";
 import { StoreLoginForm } from "@/components/auth/StoreLoginForm";
 import { ActiveSessionGroup } from "@/components/account/ActiveSessionGroup";
 import { BrandLogo } from "@/components/account/BrandLogo";
+import { PlatformLogo } from "@/components/brand/PlatformLogo";
 import { HeroBlock } from "@/components/ui/HeroBlock";
 import { Sheet } from "@/components/ui/Sheet";
 import { useHydrated } from "@/components/shell/use-online";
@@ -33,7 +34,11 @@ export default function StoreLoginPage() {
         subtitle={authenticated ? undefined : `${GENERIC_APP_NAME} · Administración privada de tu negocio.`}
       >
         <div className="mt-4">
-          <BrandLogo branding={brand} decorative={authenticated && brand.kind !== "generic"} />
+          {authenticated ? (
+            <BrandLogo branding={brand} decorative={brand.kind !== "generic"} />
+          ) : (
+            <PlatformLogo surface="hero" compactHeight={44} lockupWidth={360} />
+          )}
         </div>
       </HeroBlock>
       <Sheet>

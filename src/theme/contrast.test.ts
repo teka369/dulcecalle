@@ -144,15 +144,18 @@ const UI_EXCEPTIONS = new Set(["amber:light:--cta/--bg"]);
 describe("WCAG AA contrast from globals.css tokens", () => {
   it("B1.1 neutral resolves the Designer spec tokens (light and dark) with AA ratios", () => {
     const l = tokens("neutral", "light");
-    expect(l["--bg"]).toBe("#f7f7f5");
-    expect(l["--cta"]).toBe("#2f4b8a");
+    expect(l["--bg"]).toBe("#f4f1ea");
+    expect(l["--cta"]).toBe("#173f3a");
+    expect(l["--ink-muted"]).toBe("#315b55");
     expect(l["--danger"]).toBe("#b42318");
-    expect(ratio(l["--ink"], l["--bg"])).toBeGreaterThan(16);
+    expect(ratio(l["--ink"], l["--bg"])).toBeGreaterThan(10); // petrol on ivory 10.29
     expect(ratio(l["--cta-fg"], l["--cta"])).toBeGreaterThan(8);
-    expect(ratio(l["--border-strong"], l["--bg"])).toBeGreaterThanOrEqual(3.9);
+    expect(ratio(l["--border-strong"], l["--bg"])).toBeGreaterThanOrEqual(3.8);
     const d = tokens("neutral", "dark");
-    expect(d["--bg"]).toBe("#0e1013");
-    expect(d["--cta"]).toBe("#9db4ee");
+    expect(d["--bg"]).toBe("#0b1715");
+    expect(d["--cta"]).toBe("#f4f1ea");
+    expect(d["--accent"]).toBe("#e2a07f");
+    expect(l["--accent"]).toBe("#9c4a28");
     expect(d["--shadow-md"]).toBe("none");
     expect(ratio(d["--ink"], d["--bg"])).toBeGreaterThan(16);
     expect(ratio(d["--border-strong"], d["--bg"])).toBeGreaterThanOrEqual(3);
@@ -247,4 +250,19 @@ describe("WCAG AA contrast from globals.css tokens", () => {
     }
     console.info(report.join("\n"));
   });
+});
+
+describe("VENTIKA-DISENO §1.3: daily colors keep ≥ 3:1 on the neutral surfaces", () => {
+  const DAYS = ["#b4572a", "#3f73c8", "#3d8b4f", "#c2467c", "#9e7d1f", "#1e8e8e", "#7a5bc4"];
+  for (const mode of ["light", "dark"] as const) {
+    it(`neutral ${mode}: every --day-N vs --bg, --surface and --surface-2`, () => {
+      const t = tokens("neutral", mode);
+      DAYS.forEach((hex, i) => expect(t[`--day-${i}`], `--day-${i}`).toBe(hex));
+      for (const bg of ["--bg", "--surface", "--surface-2"]) {
+        for (const [i, hex] of DAYS.entries()) {
+          expect(ratio(hex, t[bg]), `${mode} --day-${i} on ${bg}`).toBeGreaterThanOrEqual(3);
+        }
+      }
+    });
+  }
 });

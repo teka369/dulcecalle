@@ -47,8 +47,10 @@ function TaskIcon({ status }: { status: string }) {
  */
 export function PrepModal() {
   const { phase, tasks, completed, total, modalOpen, evaluate, continueUsing, hideModal, start } = usePrep();
-  // B1: the active business' name, or the generic «Sistema de gestión».
-  const appName = resolveBranding(useActiveBranding()).name;
+  // B1: the active business' name, or the generic «VENTIKA».
+  // A signed-in screen never shows the platform name: without a loaded business it says «tu negocio».
+  const brand = resolveBranding(useActiveBranding());
+  const appName = brand.kind === "generic" ? "tu negocio" : brand.name;
 
   const pathname = usePathname();
   useEffect(() => {

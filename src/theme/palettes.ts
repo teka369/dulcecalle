@@ -14,7 +14,10 @@ export const PALETTE_IDS = [
 
 export type PaletteId = (typeof PALETTE_IDS)[number];
 
-/** B1.1: the neutral palette is the default; amber (DulceCalle brand) stays selectable. */
+/**
+ * The default palette (id `neutral`, a technical id) carries the VENTIKA brand tokens
+ * (petrol #173F3A, terracotta #C77A55, ivory #F4F1EA, deep green #315B55); the other palettes stay selectable.
+ */
 export const DEFAULT_PALETTE: PaletteId = "neutral";
 
 export const PALETTE_META: Record<
@@ -28,7 +31,7 @@ export const PALETTE_META: Record<
     scheme?: "light" | "dark";
   }
 > = {
-  neutral: { label: "Neutro", swatch: "#2F4B8A" },
+  neutral: { label: "VENTIKA", swatch: "#173F3A" },
   amber: { label: "Ámbar", swatch: "#FF8C42" },
   ocean: { label: "Ocean", swatch: "#2B6F8A" },
   emerald: { label: "Emerald", swatch: "#2F6F4E" },

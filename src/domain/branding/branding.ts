@@ -1,11 +1,16 @@
 /**
- * B1: visible identity. The app itself is the generic «Sistema de gestión»;
- * each business shows its own logo and name inside the app (never in the
- * manifest). Pure functions so pages and tests share one rule.
+ * Visible identity. The platform is VENTIKA («Tu negocio, claro.»); each
+ * business shows its own logo and name inside the app (never in the
+ * manifest). VENTIKA only appears where no business is loaded yet (login,
+ * registration, splash, customer login). Pure functions so pages and tests
+ * share one rule.
  */
 
-export const GENERIC_APP_NAME = "Sistema de gestión";
-export const GENERIC_APP_DESCRIPTION = "Sistema de gestión para tu negocio: ventas, inventario y caja.";
+export const PLATFORM_NAME = "VENTIKA";
+/** Kept for existing imports: the name shown when no business is loaded. */
+export const GENERIC_APP_NAME = PLATFORM_NAME;
+export const APP_TAGLINE = "Tu negocio, claro.";
+export const GENERIC_APP_DESCRIPTION = "Plataforma de gestión adaptable para negocios";
 
 export type BusinessBrandingInput = {
   name?: string | null;
@@ -44,7 +49,7 @@ function safeLogoUrl(raw: string | null | undefined): string | null {
 }
 
 /**
- * - No business loaded yet → generic icon + «Sistema de gestión».
+ * - No business loaded yet → VENTIKA isotipo + «VENTIKA».
  * - Business with logo → its logo + visible name (displayName, else name).
  * - Business without logo → initials tile + visible name.
  */

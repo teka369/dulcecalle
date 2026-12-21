@@ -40,10 +40,16 @@ function ledger(): CustomerLedger {
   };
 }
 
-describe("identidad genérica «Sistema de gestión» (B1)", () => {
-  it("usa la marca genérica / del negocio y ninguna marca Dulce Calle visible", () => {
+describe("identidad de plataforma VENTIKA (B1)", () => {
+  it("usa VENTIKA antes de entrar, la marca del negocio después, y ninguna marca Dulce Calle visible", () => {
     expect(existsSync(join(ROOT, "public", "brand", "dulcecalle-logo.png"))).toBe(false);
     expect(existsSync(join(ROOT, "public", "DulceCalle.png"))).toBe(false);
+    expect(existsSync(join(ROOT, "public", "brand", "ventika-isotipo.svg"))).toBe(true);
+    expect(existsSync(join(ROOT, "public", "brand", "ventika-isotipo-dark.svg"))).toBe(true);
+    for (const f of ["logo", "logo-dark", "logo-compact", "logo-compact-dark"]) {
+      expect(existsSync(join(ROOT, "public", "brand", `ventika-${f}.svg`)), f).toBe(true);
+    }
+    expect(existsSync(join(ROOT, "public", "brand", "ventika-logo-email.png"))).toBe(true);
     expect(existsSync(join(ROOT, "public", "brand", "generic-icon.svg"))).toBe(true);
     expect(existsSync(join(ROOT, "public", "brand", "placeholder.svg"))).toBe(true);
     const all = [
@@ -72,18 +78,24 @@ describe("identidad genérica «Sistema de gestión» (B1)", () => {
     expect(layout).toContain("/icons/icon-192.png");
     expect(layout).toContain("/icons/icon-512.png");
     expect(layout).toContain("/icons/apple-touch-icon.png");
-    expect(layout).toContain("#F7F7F5");
+    expect(layout).toContain("#F4F1EA");
+    expect(layout).toContain("/favicon.ico");
+    expect(layout).toContain("/favicon.svg");
     const manifest = src("public/manifest.webmanifest");
-    expect(JSON.parse(manifest).name).toBe("Sistema de gestión");
+    expect(JSON.parse(manifest).name).toBe("VENTIKA");
+    expect(JSON.parse(manifest).short_name).toBe("VENTIKA");
+    expect(JSON.parse(manifest).description).toContain("Plataforma de gestión adaptable para negocios");
     expect(manifest).toContain("/icons/icon-192.png");
     expect(manifest).toContain("/icons/icon-512.png");
     expect(manifest).toContain("/icons/icon-512-maskable.png");
-    expect(manifest).toContain('"theme_color": "#F7F7F5"');
-    expect(manifest).toContain('"background_color": "#F7F7F5"');
+    expect(manifest).toContain('"theme_color": "#F4F1EA"');
+    expect(manifest).toContain('"background_color": "#F4F1EA"');
     expect(existsSync(join(ROOT, "public", "icons", "icon-192.png"))).toBe(true);
     expect(existsSync(join(ROOT, "public", "icons", "icon-512.png"))).toBe(true);
     expect(existsSync(join(ROOT, "public", "icons", "icon-512-maskable.png"))).toBe(true);
-    expect(existsSync(join(ROOT, "src", "app", "favicon.ico"))).toBe(true);
+    expect(existsSync(join(ROOT, "public", "favicon.ico"))).toBe(true);
+    expect(existsSync(join(ROOT, "public", "favicon.svg"))).toBe(true);
+    expect(existsSync(join(ROOT, "public", "icons", "apple-touch-icon.png"))).toBe(true);
   });
 });
 
@@ -180,5 +192,33 @@ describe("portal cliente comprensible", () => {
     expect(chrome).toContain("getCustomerAuthSession().store");
     expect(chrome).toContain("PORTAL_TABS");
     expect(src("src/components/customer/portal.ts")).toContain("/cliente/perfil");
+  });
+});
+
+describe("VENTIKA vs. marca del negocio (VENTIKA-DISENO §2.1)", () => {
+  it("PlatformLogo solo se usa en pantallas sin sesión; ningún componente de trabajo la renderiza", async () => {
+    const { readdirSync, statSync } = await import("node:fs");
+    const walk = (dir: string): string[] =>
+      readdirSync(join(ROOT, dir)).flatMap((n) => {
+        const p = `${dir}/${n}`;
+        return statSync(join(ROOT, p)).isDirectory() ? walk(p) : /\.tsx$/.test(n) ? [p] : [];
+      });
+    const users = walk("src").filter((f) => src(f).includes("<PlatformLogo"));
+    expect(users.sort()).toEqual([
+      "src/app/acceso-tienda/page.tsx",
+      "src/app/cliente/login/page.tsx",
+      "src/app/login/page.tsx",
+      "src/app/register/page.tsx",
+      "src/app/register/verificar/page.tsx",
+    ]);
+  });
+  it("los SVG del logo llevan el wordmark como contornos (sin <text>) y la variante oscura usa colores reales", () => {
+    for (const f of ["logo", "logo-dark", "logo-compact", "logo-compact-dark"]) {
+      const svg = src(`public/brand/ventika-${f}.svg`);
+      expect(svg, f).not.toContain("<text");
+      expect(svg, f).not.toMatch(/filter|currentColor/);
+    }
+    expect(src("public/brand/ventika-logo-dark.svg")).toContain('fill="#F4F1EA"');
+    expect(src("public/brand/ventika-logo-compact.svg")).not.toContain("rect"); // no tagline rules
   });
 });

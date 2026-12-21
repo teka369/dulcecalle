@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 256 256" fill="none" role="img" aria-labelledby="title">
+  <title id="title">VENTIKA — isotipo (fondo oscuro)</title>
+  <rect x="0" y="0" width="256" height="256" rx="52" fill="#173F3A"/>
+  <path d="M31 106 L75 106 L129 178 L183 106 L227 106 L142 222 L116 222 Z" fill="#F4F1EA"/>
+  <path d="M53 61 L188 61 L188 91 L72 91 Z" fill="#C77A55"/>
+  <path d="M83 20 L218 20 L218 50 L102 50 Z" fill="#C77A55"/>
+  <path d="M31 144 L66 144 L106 198 L88 222 L31 177 Z" fill="#F4F1EA"/>
+</svg>

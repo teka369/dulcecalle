@@ -35,7 +35,7 @@ test("login: logo above the title, fields directly on the sheet", async ({ conte
   await portal(context, false);
   await page.goto("/cliente/login");
   const logo = await page.getByTestId("login-logo").boundingBox();
-  const title = await page.locator("h1").getByText("Sistema de gestión").boundingBox();
+  const title = await page.locator("h1").getByText("Portal de clientes").boundingBox();
   expect(logo && title && logo.y + logo.height <= title.y).toBe(true);
   const nested = await page.getByTestId("login-fields").evaluate((el) => {
     const hits: string[] = [];

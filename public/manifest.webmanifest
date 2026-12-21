@@ -1,12 +1,12 @@
 {
-  "name": "Sistema de gestión",
-  "short_name": "Gestión",
-  "description": "Sistema de gestión para tu negocio: ventas, inventario y caja.",
+  "name": "VENTIKA",
+  "short_name": "VENTIKA",
+  "description": "Plataforma de gestión adaptable para negocios. Tu negocio, claro.",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#F7F7F5",
-  "theme_color": "#F7F7F5",
+  "background_color": "#F4F1EA",
+  "theme_color": "#F4F1EA",
   "lang": "es",
   "icons": [
     {

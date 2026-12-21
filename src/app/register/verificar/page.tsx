@@ -7,6 +7,7 @@ import { ApiError } from "@/data/errors";
 import { apiBaseUrl } from "@/data/backend";
 import { HttpRepository } from "@/data/http/repository";
 import { getPwaAuthSession } from "@/data/http/session";
+import { PlatformLogo } from "@/components/brand/PlatformLogo";
 import { HeroBlock } from "@/components/ui/HeroBlock";
 import { Sheet } from "@/components/ui/Sheet";
 import { Card } from "@/components/ui/Card";
@@ -64,7 +65,11 @@ function VerifyRegistration() {
 export default function VerifyRegistrationPage() {
   return (
     <div className="flex flex-col">
-      <HeroBlock size="medium" title="Confirmar correo" subtitle="Este paso no aprueba la cuenta." />
+      <HeroBlock size="medium" title="Confirmar correo" subtitle="Este paso no aprueba la cuenta.">
+        <div className="mt-4">
+          <PlatformLogo surface="hero" compactHeight={40} lockupWidth={320} />
+        </div>
+      </HeroBlock>
       <Sheet>
         <Suspense
           fallback={
