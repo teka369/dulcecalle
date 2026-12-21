@@ -15,6 +15,7 @@ const ok: RegisterFormValues = {
   confirmPassword: "clave1234",
   storeName: "  Dulces Ana ",
   mode: "candy",
+  themePalette: "neutral",
   timezone: DEFAULT_TIMEZONE,
   contactPhone: "",
 };
@@ -39,6 +40,7 @@ describe("B2 register form", () => {
     expect(registerFormError({ ...ok, storeName: " a " })).toBe("Escribe el nombre de la tienda.");
     expect(registerFormError({ ...ok, storeName: "x".repeat(81) })).toBe("El nombre de la tienda es muy largo.");
     expect(registerFormError({ ...ok, mode: "" })).toBe("Elige el tipo de negocio.");
+    expect(registerFormError({ ...ok, themePalette: "neon" as never })).toBe("Elige un color válido para la tienda.");
     expect(registerFormError({ ...ok, timezone: "Mars/Olympus" })).toBe("Elige la zona horaria.");
     expect(registerFormError({ ...ok, contactPhone: "abc" })).toBe("El teléfono no es válido.");
     expect(registerFormError({ ...ok, contactPhone: "+57 300 123 4567" })).toBeNull();
@@ -52,6 +54,7 @@ describe("B2 register form", () => {
       confirmPassword: "clave1234",
       storeName: "Dulces Ana",
       mode: "candy",
+      themePalette: "neutral",
       timezone: "America/Bogota",
     });
     expect(registerPayload({ ...ok, contactPhone: " 300 1234567 " }).contactPhone).toBe("300 1234567");
