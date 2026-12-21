@@ -146,6 +146,7 @@ export type LocalProduct = {
   businessId: string;
   name: string;
   category: string;
+  description?: string | null;
   price: number;
   /** CACHE / OPTIMISTIC — server weighted average. */
   avgCost: number;

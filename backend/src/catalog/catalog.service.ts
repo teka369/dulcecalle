@@ -6,6 +6,7 @@ import { Prisma } from "@prisma/client";
 import * as bcrypt from "bcrypt";
 import { PrismaService } from "../prisma/prisma.service";
 import { AppError, ERROR_CODES, MESSAGES } from "../shared/errors";
+import { assertModeAllows } from "../shared/mode-policy";
 import type {
   CreateCustomerDto,
   CreateInitialDebtDto,
@@ -47,6 +48,7 @@ function productJson(p: {
   id: string;
   name: string;
   category: string;
+  description?: string | null;
   price: bigint;
   avgCost: bigint;
   stock: number;
@@ -76,6 +78,7 @@ function productJson(p: {
     id: p.id,
     name: p.name,
     category: p.category,
+    description: p.description ?? null,
     price: copToJson(p.price),
     avgCost: copToJson(p.avgCost),
     stock: p.stock,
@@ -143,6 +146,9 @@ export class CatalogService {
     const gifted = Boolean(dto.gifted);
     const unitCost = gifted ? 0n : asCop(dto.avgCost ?? 0);
     const kind = dto.kind ?? "standard";
+    if (kind === "combo") assertModeAllows(ctx.mode, "preparations");
+    const category = dto.category?.trim() || "General";
+    const description = dto.description?.trim() || null;
     // AC1: a combo is never sellable, whatever the client sent.
     const sellable = kind === "combo" ? false : (dto.sellable ?? true);
     const avgCost = openingStoredAvgCost({ sellable, stock, unitCost });
@@ -169,7 +175,8 @@ export class CatalogService {
             id,
             businessId: ctx.businessId,
             name,
-            category: "General",
+            category,
+            description,
             price,
             avgCost,
             stock,
@@ -259,6 +266,9 @@ export class CatalogService {
       throw new AppError(ERROR_CODES.STOCK_VIA_MOVES, MESSAGES.stockViaMoves);
     }
     const nextKind = dto.kind ?? p.kind;
+    if (dto.kind === "combo" && p.kind !== "combo") {
+      assertModeAllows(ctx.mode, "preparations");
+    }
     if (dto.kind != null && dto.kind !== p.kind) {
       // AC3: kind changes cost semantics (lot value vs unit average), so it is
       // only allowed on a product with no stock and no history at all.
@@ -280,6 +290,8 @@ export class CatalogService {
       data: {
         ...(dto.kind != null ? { kind: dto.kind } : {}),
         ...(dto.name != null ? { name: dto.name.trim() } : {}),
+        ...(dto.category !== undefined ? { category: dto.category.trim() || "General" } : {}),
+        ...(dto.description !== undefined ? { description: dto.description == null ? null : (dto.description.trim() || null) } : {}),
         ...(dto.price != null ? { price: asCop(dto.price) } : {}),
         ...(dto.lowStockAt != null ? { lowStockAt: dto.lowStockAt } : {}),
         ...(dto.sellable != null ? { sellable: dto.sellable } : {}),
@@ -1057,6 +1069,13 @@ export class CatalogService {
     if (!Number.isInteger(dto.qty) || dto.qty <= 0) {
       throw new AppError(ERROR_CODES.VALIDATION, MESSAGES.badQty);
     }
+    if (dto.reason === "me_lo_comi" && ctx.mode !== "candy") {
+      throw new AppError(ERROR_CODES.VALIDATION, "El motivo «Me lo comí» solo aplica en modo Dulcería.");
+    }
+    const trimmedNote = dto.note?.trim() || null;
+    if (dto.reason === "adjust" && !trimmedNote) {
+      throw new AppError(ERROR_CODES.VALIDATION, "Escribe una nota explicando el ajuste.");
+    }
 
     const occurredOn = occurredOnDate(ctx.timezone, new Date());
     await assertDayEditable(this.prisma, ctx.businessId, occurredOn);
@@ -1102,7 +1121,7 @@ export class CatalogService {
             reason: dto.reason,
             unitCost: product.avgCost,
             refType: "shrink",
-            note: dto.note,
+            note: trimmedNote,
             requestId,
             occurredOn,
             createdAt: now,

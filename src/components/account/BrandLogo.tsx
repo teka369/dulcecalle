@@ -1,13 +1,14 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import { GenericAppIcon } from "@/components/brand/GenericAppIcon";
-import { resolveBranding, type BusinessBrandingInput, type ResolvedBranding } from "@/domain/branding/branding";
+import { brandInitials, resolveBranding, type BusinessBrandingInput, type ResolvedBranding } from "@/domain/branding/branding";
 
 /**
  * B1 dynamic brand slot (Designer spec §1.4): square 1:1 tile, 22 % radius.
  * - no business → generic «Sistema de gestión» icon
- * - business logo → the logo
+ * - business logo → the logo (falls back to initials on image load error)
  * - no logo → initials of the business name on surface-2
- * The visible name is rendered by the caller (title), so the image is
- * labelled with the same name for screen readers.
  */
 export function BrandLogo({
   business,
@@ -22,9 +23,16 @@ export function BrandLogo({
   decorative?: boolean;
 }) {
   const b = branding ?? resolveBranding(business);
+  const logoUrl = b.kind === "logo" ? b.logoUrl : null;
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [logoUrl]);
+
   const radius = Math.round(size * 0.22);
   const box = { width: size, height: size, borderRadius: radius };
-  if (b.kind === "logo") {
+  if (b.kind === "logo" && !imgFailed) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
@@ -33,13 +41,15 @@ export function BrandLogo({
         width={size}
         height={size}
         style={box}
+        onError={() => setImgFailed(true)}
         className="shrink-0 bg-surface-2 object-contain"
         data-testid="brand-logo"
         data-brand-kind="logo"
       />
     );
   }
-  if (b.kind === "initials") {
+  const fallbackInitials = b.kind === "initials" ? b.initials : b.kind === "logo" ? brandInitials(b.name) : "";
+  if (fallbackInitials) {
     return (
       <span
         role={decorative ? undefined : "img"}
@@ -50,7 +60,7 @@ export function BrandLogo({
         data-testid="brand-logo"
         data-brand-kind="initials"
       >
-        {b.initials}
+        {fallbackInitials}
       </span>
     );
   }

@@ -79,7 +79,7 @@ export class CatalogController {
   }
 
   @Throttle({ default: { limit: 30, ttl: 60000 } })
-  @ModeFeature("inventory")
+  @ModeFeature("preparations")
   @Post("preparations")
   createPreparation(
     @CurrentBusiness() ctx: BusinessContext,

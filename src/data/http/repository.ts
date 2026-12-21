@@ -60,6 +60,8 @@ import {
 
 export type CreateProductInput = {
   name: string;
+  category?: string;
+  description?: string | null;
   price: number;
   stock?: number;
   avgCost?: number;
@@ -71,6 +73,8 @@ export type CreateProductInput = {
 
 export type PatchProductInput = {
   name?: string;
+  category?: string;
+  description?: string | null;
   price?: number;
   lowStockAt?: number;
   sellable?: boolean;
@@ -418,6 +422,8 @@ export class HttpRepository {
     ): Promise<RemoteProduct> => {
       const body = dtoBody(input as Record<string, unknown>, [
         "name",
+        "category",
+        "description",
         "price",
         "stock",
         "avgCost",
@@ -441,6 +447,8 @@ export class HttpRepository {
     ): Promise<RemoteProduct> => {
       const body = dtoBody(input as Record<string, unknown>, [
         "name",
+        "category",
+        "description",
         "price",
         "lowStockAt",
         "sellable",
@@ -879,7 +887,7 @@ export class HttpRepository {
       input: {
         productId?: string;
         qty: number;
-        reason: "me_lo_comi" | "regalar" | "perdido";
+        reason: "me_lo_comi" | "regalar" | "perdido" | "adjust";
         note?: string;
         variantId?: string;
       },
@@ -1366,6 +1374,20 @@ export class HttpRepository {
 
     clearLogo: async (): Promise<RemoteBusiness> => {
       return this.http.request<RemoteBusiness>("DELETE", "/business/logo");
+    },
+    publicCatalog: {
+      get: async (): Promise<{ enabled: boolean; token: string | null }> => {
+        return this.http.request<{ enabled: boolean; token: string | null }>("GET", "/business/public-catalog");
+      },
+      enable: async (): Promise<{ enabled: boolean; token: string | null }> => {
+        return this.http.request<{ enabled: boolean; token: string | null }>("POST", "/business/public-catalog/enable", { body: {} });
+      },
+      rotate: async (): Promise<{ enabled: boolean; token: string | null }> => {
+        return this.http.request<{ enabled: boolean; token: string | null }>("POST", "/business/public-catalog/rotate", { body: {} });
+      },
+      disable: async (): Promise<{ enabled: boolean; token: string | null }> => {
+        return this.http.request<{ enabled: boolean; token: string | null }>("POST", "/business/public-catalog/disable", { body: {} });
+      },
     },
     resetData: async (): Promise<{
       deleted: Record<string, number>;

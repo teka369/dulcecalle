@@ -6,7 +6,10 @@ import type { RemoteProduct, RemoteVariant } from "@/data/http/mappers";
 import { getPwaApi } from "@/data/pwa/api";
 import { newStableUuid } from "@/domain/requestId";
 import { errorText } from "@/domain/ux/user-message";
-import { chipState, distributionState, swatchFor, variantLabel, type DistributionRow } from "@/domain/inventory/fashion";
+import { chipState, distributionState, variantLabel, type DistributionRow } from "@/domain/inventory/fashion";
+import { adminSizeChips, unitKind, unitWord } from "@/domain/inventory/catalog";
+import { ColorDot } from "@/components/fashion/ColorDot";
+import { VariantAddForm } from "@/components/fashion/VariantAddForm";
 import { validateMotivo, validateShrinkQty, type ShrinkReason } from "@/domain/inventory";
 import { inventoryStore } from "@/store/inventoryStore";
 import { Button } from "@/components/ui/Button";
@@ -38,12 +41,8 @@ export function VariantPanel({ product, onChanged }: { product: RemoteProduct; o
   const colors = useMemo(() => [...new Set(variants.map((v) => v.color ?? ""))], [variants]);
   const categories = Object.keys(cfg.sizePresets);
   const [category, setCategory] = useState<string>(categories[0] ?? "Ropa");
-  const [size, setSize] = useState("");
-  const [color, setColor] = useState("");
-  const [stock, setStock] = useState("0");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const keyRef = useRef<string | null>(null);
   const hasStockWithoutVariants = variants.length === 0 && product.stock > 0;
 
   // «Repartir stock» (first variants of a product that already has units).
@@ -54,36 +53,6 @@ export function VariantPanel({ product, onChanged }: { product: RemoteProduct; o
   // «−» (Ajuste) pending confirmation.
   const [adjust, setAdjust] = useState<{ variant: RemoteVariant; qty: string; reason: ShrinkReason; note: string } | null>(null);
   const adjustKeyRef = useRef<string | null>(null);
-
-  async function add() {
-    setError(null);
-    const qty = Number.parseInt(stock || "0", 10);
-    if (!size.trim() && !color.trim()) {
-      setError("Indica la talla, el color o ambos.");
-      return;
-    }
-    if (!Number.isInteger(qty) || qty < 0) {
-      setError("El stock tiene que ser 0 o más.");
-      return;
-    }
-    setBusy(true);
-    try {
-      keyRef.current ??= newStableUuid();
-      await getPwaApi().inventory.createVariant(
-        product.id,
-        { ...(size.trim() ? { size: size.trim() } : {}), ...(color.trim() ? { color: color.trim() } : {}), stock: qty },
-        keyRef.current,
-      );
-      keyRef.current = null;
-      setSize("");
-      setStock("0");
-      onChanged();
-    } catch (e) {
-      setError(errorText(e, "No se pudo agregar."));
-    } finally {
-      setBusy(false);
-    }
-  }
 
   async function distribute() {
     setError(null);
@@ -129,8 +98,8 @@ export function VariantPanel({ product, onChanged }: { product: RemoteProduct; o
         productId: product.id,
         qtyRaw: adjust.qty,
         reason: adjust.reason,
-        note: adjust.reason === "perdido" ? undefined : adjust.note.trim() || undefined,
-        motivoRaw: adjust.reason === "perdido" ? adjust.note : undefined,
+        note: adjust.reason === "perdido" || adjust.reason === "adjust" ? undefined : adjust.note.trim() || undefined,
+        motivoRaw: adjust.reason === "perdido" || adjust.reason === "adjust" ? adjust.note : undefined,
         requestId: adjustKeyRef.current,
         variantId: adjust.variant.id,
       });
@@ -173,7 +142,7 @@ export function VariantPanel({ product, onChanged }: { product: RemoteProduct; o
                   <th key={c} className="text-left text-xs font-semibold text-ink-muted">
                     {c ? (
                       <span className="inline-flex items-center gap-1">
-                        <span aria-hidden className="inline-block size-3 rounded-full border border-border" style={{ background: swatchFor(c) }} />
+                        <ColorDot color={c} size="sm" />
                         {c}
                       </span>
                     ) : (
@@ -206,7 +175,7 @@ export function VariantPanel({ product, onChanged }: { product: RemoteProduct; o
                               disabled={v.stock <= 0 || !online}
                               onClick={() => {
                                 setError(null);
-                                setAdjust({ variant: v, qty: "1", reason: "me_lo_comi", note: "" });
+                                setAdjust({ variant: v, qty: "1", reason: "adjust", note: "" });
                               }}
                             >
                               −
@@ -228,7 +197,7 @@ export function VariantPanel({ product, onChanged }: { product: RemoteProduct; o
               ))}
             </tbody>
           </table>
-          <p className="mt-1 text-xs text-ink-muted">Total {product.stock} · «+» abre Surtir con esa talla; «−» es un ajuste y pide confirmación.</p>
+          <p className="mt-1 text-xs text-ink-muted" data-testid="variant-summary">Total {product.stock} {unitWord(unitKind(product, cfg.sizePresets), product.stock)}{adminSizeChips(product, cfg.lowStockThreshold, cfg.sizePresets).length > 0 ? ` · ${adminSizeChips(product, cfg.lowStockThreshold, cfg.sizePresets).map((c) => c.label).join(" | ")}` : ""}</p>
         </div>
       )}
 
@@ -316,41 +285,7 @@ export function VariantPanel({ product, onChanged }: { product: RemoteProduct; o
       ) : !online ? (
         <p className="text-sm text-ink-muted">Para agregar tallas o colores necesitas conexión.</p>
       ) : (
-        <div className="flex flex-col gap-2 rounded-[var(--r-md)] border border-border p-3">
-          <span className="text-xs font-semibold uppercase tracking-wide text-ink-muted">Agregar talla o color</span>
-          {categories.length > 1 ? (
-            <div className="flex flex-wrap gap-1" role="group" aria-label="Tipo de talla">
-              {categories.map((c) => (
-                <button key={c} type="button" aria-pressed={category === c} onClick={() => setCategory(c)} className={`min-h-11 rounded-full border px-3 text-sm ${category === c ? "border-ink bg-ink text-surface" : "border-border"}`}>
-                  {c}
-                </button>
-              ))}
-            </div>
-          ) : null}
-          <div className="flex flex-wrap gap-1" role="group" aria-label="Talla">
-            {(cfg.sizePresets[category] ?? []).map((s) => (
-              <button key={s} type="button" aria-pressed={size === s} onClick={() => setSize(size === s ? "" : s)} className={`min-h-11 min-w-11 rounded-md border px-2 text-sm ${size === s ? "border-ink bg-ink text-surface" : "border-border"}`}>
-                {s}
-              </button>
-            ))}
-          </div>
-          <label className="text-sm">
-            Talla (otra)
-            <Input value={size} onChange={(e) => setSize(e.target.value)} maxLength={20} aria-label="Talla" />
-          </label>
-          <label className="text-sm">
-            Color
-            <Input value={color} onChange={(e) => setColor(e.target.value)} maxLength={40} aria-label="Color" placeholder="Ej. Azul" />
-          </label>
-          <label className="text-sm">
-            Stock inicial
-            <Input value={stock} onChange={(e) => setStock(e.target.value.replace(/\D/g, ""))} inputMode="numeric" aria-label="Stock inicial" />
-          </label>
-          {error && !adjust ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
-          <Button onClick={() => void add()} disabled={busy}>
-            {busy ? "Agregando…" : "Agregar"}
-          </Button>
-        </div>
+        <VariantAddForm product={product} cfg={cfg} onAdded={onChanged} />
       )}
     </section>
   );

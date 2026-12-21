@@ -4,6 +4,8 @@
  * business.modesConfig.fashion. A product is «Bajo» if any variant is ≤ threshold
  * and > 0, «Agotado» if all are 0 (spec §6.1).
  */
+import { colorSwatch } from "./colors";
+
 export type FashionVariant = {
   id: string;
   size: string | null;
@@ -103,14 +105,10 @@ export function colorsOf(p: FashionProduct): string[] {
   return out;
 }
 
-/** Common color names → swatch; unknown names get a neutral swatch (the name is always shown too). */
-const SWATCH: Record<string, string> = {
-  negro: "#111111", blanco: "#f5f5f5", crudo: "#e8dcc4", beige: "#d9c4a3", gris: "#8a8a8a",
-  azul: "#2f5aa8", rojo: "#c0392b", verde: "#2e7d4f", amarillo: "#e6c229", rosado: "#e58fb0",
-  rosa: "#e58fb0", morado: "#7d4fa8", cafe: "#6f4e37", café: "#6f4e37", naranja: "#e67e22",
-};
+/** Common color names → swatch; unknown names get a neutral fallback (use ColorDot for UI). */
 export function swatchFor(color: string): string {
-  return SWATCH[color.trim().toLowerCase()] ?? "#bdbdbd";
+  const r = colorSwatch(color);
+  return r.known ? r.css : "#bdbdbd";
 }
 
 export type FashionFilter = "all" | "low" | "out";

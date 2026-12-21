@@ -4,8 +4,9 @@ import Link from "next/link";
 import type { RemoteProduct } from "@/data/http/mappers";
 import { primaryImageUrl } from "@/data/media/urls";
 import { ProductImageView } from "@/components/product/ProductImageView";
+import { ColorDot } from "@/components/fashion/ColorDot";
 import { formatCop } from "@/domain/money";
-import { colorsOf, productStockStatus, swatchFor } from "@/domain/inventory/fashion";
+import { colorsOf, productStockStatus } from "@/domain/inventory/fashion";
 import { AdminSizeChips } from "./AdminSizeChips";
 import { withAvailableStock } from "@/domain/layaway";
 
@@ -53,7 +54,7 @@ export function FashionProductCard({
       <div className="flex items-center justify-between gap-2 text-xs text-ink-muted">
         <span className="flex items-center gap-1">
           {colors.map((c) => (
-            <span key={c} title={c} aria-label={c} className="inline-block size-3 rounded-full border border-border" style={{ background: swatchFor(c) }} />
+            <ColorDot key={c} color={c} size="sm" />
           ))}
         </span>
         <span className="tabular-nums">

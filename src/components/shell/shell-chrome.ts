@@ -5,6 +5,7 @@ export function shellHidesChrome(pathname: string): boolean {
   return (
     pathname === "/login" ||
     pathname === "/acceso-tienda" ||
+    pathname.startsWith("/catalogo/") ||
     pathname === "/register" ||
     pathname.startsWith("/register/") ||
     pathname === "/cliente" ||
@@ -17,7 +18,7 @@ export function shellHidesChrome(pathname: string): boolean {
     /^\/clientes\/[^/]+\/deuda-inicial$/.test(pathname) ||
     pathname === "/inventario/nuevo" ||
     pathname === "/inventario/proveedores/nuevo" ||
-    /^\/inventario\/[^/]+\/(surtir|me-lo-comi|regalo|perdido)$/.test(pathname) ||
+    /^\/inventario\/[^/]+\/(surtir|me-lo-comi|ajuste|regalo|perdido)$/.test(pathname) ||
     pathname.startsWith("/mas/gastos/nuevo") ||
     pathname.startsWith("/mas/caja/aporte") ||
     pathname.startsWith("/mas/caja/retiro") ||
@@ -43,7 +44,9 @@ export const SHELL_COLUMN: Record<ShellWidth, string> = {
 };
 
 export function shellWidth(pathname: string, mode: BusinessMode): ShellWidth {
+  if (pathname.startsWith("/catalogo/")) return "wide";
   if (pathname === "/ventas/nueva") return "wide";
+  if (pathname === "/mas/estados-whatsapp") return mode === "fashion" ? "wide" : "focus";
   if (shellHidesChrome(pathname)) return "focus"; // forms, auth, portal, cobrar, devolver, abono…
   if (["/", "/apartados", "/ingresos", "/mas/estadisticas"].includes(pathname)) return "wide";
   if (pathname === "/inventario") return mode === "fashion" ? "wide" : "detail";

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { variantUrl, type ImageVariant } from "@/data/media/urls";
 
 type Props = {
@@ -28,6 +28,10 @@ export function ProductImageView({
 }: Props) {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+    setLoading(true);
+  }, [secureUrl, variant]);
   if (!secureUrl || failed) {
     return (
       <div

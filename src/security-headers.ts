@@ -36,7 +36,7 @@ export function contentSecurityPolicy(env: Partial<Record<string, string | undef
     "style-src": ["'self'", "'unsafe-inline'"],
     "font-src": ["'self'", "data:"],
     "img-src": ["'self'", "data:", "blob:", "https://res.cloudinary.com"],
-    "connect-src": ["'self'", ...api, "https://api.cloudinary.com", ...(dev ? ["ws:", "http://127.0.0.1:3000"] : [])],
+    "connect-src": ["'self'", ...api, "https://api.cloudinary.com", "https://res.cloudinary.com", ...(dev ? ["ws:", "http://127.0.0.1:3000"] : [])],
     "worker-src": ["'self'"],
     "manifest-src": ["'self'"],
     "media-src": ["'self'", "blob:"],

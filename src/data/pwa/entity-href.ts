@@ -12,6 +12,7 @@ export type EntityAction =
   | "surtir"
   | "preparar"
   | "me-lo-comi"
+  | "ajuste"
   | "regalo"
   | "perdido"
   | "abono"
@@ -25,7 +26,7 @@ export type EntityHref = {
   action: EntityAction | null;
 };
 
-const PRODUCT_ACTIONS = ["surtir", "preparar", "me-lo-comi", "regalo", "perdido"] as const;
+const PRODUCT_ACTIONS = ["surtir", "preparar", "me-lo-comi", "ajuste", "regalo", "perdido"] as const;
 
 export function parseEntityHref(href: string): EntityHref | null {
   const path = href.split("?")[0]?.split("#")[0] ?? href;

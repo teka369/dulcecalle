@@ -15,11 +15,12 @@ import {
   filterFashionProducts,
   pickVariant,
   productStockStatus,
-  swatchFor,
+  
   variantLabel,
 } from "@/domain/inventory/fashion";
 import { HeroSearch } from "@/components/ui/HeroSearch";
 import { Button } from "@/components/ui/Button";
+import { ColorDot } from "@/components/fashion/ColorDot";
 import { syncStore } from "@/store/syncStore";
 import { useFashionConfig } from "./use-fashion-config";
 import { useOnline } from "@/components/shell/use-online";
@@ -255,7 +256,7 @@ export function FashionQuickSale() {
                     }}
                     className={`inline-flex min-h-11 items-center gap-1.5 rounded-md border px-2 text-sm disabled:opacity-50 ${color === c ? "border-ink bg-ink text-surface" : "border-border"}`}
                   >
-                    {c ? <span aria-hidden className="inline-block size-4 rounded-full border border-border" style={{ background: swatchFor(c) }} /> : null}
+                    {c ? <ColorDot color={c} size="sm" /> : null}
                     {c ?? "Sin color"}
                   </button>
                 );

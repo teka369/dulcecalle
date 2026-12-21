@@ -56,6 +56,7 @@ export const ERROR_CODES = {
   /** B5 — the change would leave less stock than the active apartados hold. */
   STOCK_RESERVED: "STOCK_RESERVED",
   INVENTORY_NOT_AVAILABLE_FOR_MODE: "INVENTORY_NOT_AVAILABLE_FOR_MODE",
+  PREPARATIONS_NOT_AVAILABLE_FOR_MODE: "PREPARATIONS_NOT_AVAILABLE_FOR_MODE",
   APARTADOS_NOT_AVAILABLE_FOR_MODE: "APARTADOS_NOT_AVAILABLE_FOR_MODE",
   /** B5 — the apartado is delivered or cancelled (or not yet ready for that action). */
   LAYAWAY_NOT_OPEN: "LAYAWAY_NOT_OPEN",
@@ -132,6 +133,7 @@ export const HTTP_FOR_CODE: Record<ErrorCode, number> = {
   VARIANT_HAS_STOCK: 409,
   STOCK_RESERVED: 409,
   INVENTORY_NOT_AVAILABLE_FOR_MODE: 400,
+  PREPARATIONS_NOT_AVAILABLE_FOR_MODE: 400,
   APARTADOS_NOT_AVAILABLE_FOR_MODE: 400,
   LAYAWAY_NOT_OPEN: 409,
   LAYAWAY_BALANCE_DUE: 409,
@@ -197,6 +199,7 @@ export const MESSAGES = {
   variantHasStock: "Deja esta talla en 0 (baja o venta) antes de quitarla.",
   variantArchived: "Esa talla o color ya no está activa. Actualiza y vuelve a intentar.",
   inventoryNotAvailableForMode: "Este tipo de negocio no maneja inventario.",
+  preparationsNotAvailableForMode: "Los combos y preparaciones solo están disponibles en modo Dulcería.",
   apartadosNotAvailableForMode: "Los apartados son para tiendas de ropa y calzado.",
   layawayOnlineOnly: "Los apartados necesitan conexión.",
   layawayDelivered: "Este apartado ya fue entregado.",
@@ -208,5 +211,5 @@ export const MESSAGES = {
   unauthorized: "Inicia sesión.",
   forbidden: "No tienes permiso.",
   notFound: "No encontramos eso.",
-  giftedNote: "Me lo regalaron / costo desconocido",
+  giftedNote: "Me lo regalaron",
 } as const;

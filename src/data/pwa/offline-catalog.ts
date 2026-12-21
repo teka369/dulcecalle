@@ -16,6 +16,8 @@ export type CustomerInput = { name: string; phone?: string };
 export type SupplierInput = { name: string; phone?: string; notes?: string };
 export type ProductInput = {
   name: string;
+  category?: string;
+  description?: string | null;
   price: number;
   stock?: number;
   /** Unit cost as CreateProductDto.avgCost (server applies openingStoredAvgCost). */
@@ -171,7 +173,7 @@ export async function createSupplierWithOfflineFallback(input: SupplierInput, re
 
 function normalizeProductInput(input: ProductInput): Required<
   Pick<ProductInput, "name" | "price" | "stock" | "avgCost" | "lowStockAt" | "gifted" | "sellable" | "kind">
-> {
+> & { category?: string; description?: string | null } {
   const name = validateCatalogName(input.name);
   const price = input.price;
   if (!Number.isInteger(price) || price < 0) {
@@ -197,8 +199,12 @@ function normalizeProductInput(input: ProductInput): Required<
   if (!Number.isInteger(lowStockAt) || lowStockAt < 0) {
     throw new Error("El aviso de stock no es válido.");
   }
+  const category = input.category?.trim() || undefined;
+  const description = input.description == null ? undefined : (input.description.trim() || null);
   return {
     name,
+    ...(category ? { category } : {}),
+    ...(description !== undefined ? { description } : {}),
     price,
     stock,
     avgCost: unitCost,
@@ -218,6 +224,8 @@ function productCreatePayload(
 ): Record<string, unknown> {
   return {
     name: normalized.name,
+    ...(normalized.category ? { category: normalized.category } : {}),
+    ...(normalized.description !== undefined ? { description: normalized.description } : {}),
     price: normalized.price,
     stock: normalized.stock,
     avgCost: normalized.avgCost,
@@ -254,7 +262,8 @@ async function createLocalProduct(
     id,
     businessId: biz,
     name: input.name,
-    category: "General",
+    category: input.category ?? "General",
+    ...(input.description !== undefined ? { description: input.description } : {}),
     price: input.price,
     avgCost: openingStoredAvgCost({
       sellable,
@@ -612,6 +621,8 @@ export const KIND_LOCKED_MESSAGE =
 
 export type ProductPatchInput = {
   name?: string;
+  category?: string;
+  description?: string | null;
   price?: number;
   lowStockAt?: number;
   sellable?: boolean;
@@ -765,6 +776,8 @@ export async function patchProductWithOfflineFallback(
   }
   const normalized = {
     ...(name !== undefined ? { name } : {}),
+    ...(input.category !== undefined ? { category: input.category.trim() || "General" } : {}),
+    ...(input.description !== undefined ? { description: input.description == null ? null : (input.description.trim() || null) } : {}),
     ...(input.price !== undefined ? { price: input.price } : {}),
     ...(input.lowStockAt !== undefined ? { lowStockAt: input.lowStockAt } : {}),
     ...(input.sellable !== undefined ? { sellable: input.sellable } : {}),

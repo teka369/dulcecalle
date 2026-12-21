@@ -95,6 +95,15 @@ export default function MasPage() {
             <Row href="/mas/gastos" leading={<Lead icon="bag" />} title={CASH_COPY.masGastos} />
           </RowGroup>
         </section>
+        {rows.catalogoPublico || rows.estadosWhatsapp ? (
+          <section className="flex flex-col gap-2" aria-label="Compartir">
+            <SectionHead title="Compartir" />
+            <RowGroup label="Compartir">
+              {rows.catalogoPublico ? <Row href="/mas/catalogo-publico" leading={<Lead icon="bag" />} title="Catálogo público" /> : null}
+              {rows.estadosWhatsapp ? <Row href="/mas/estados-whatsapp" leading={<Lead icon="package" />} title="Estados de WhatsApp" /> : null}
+            </RowGroup>
+          </section>
+        ) : null}
         <section className="flex flex-col gap-2" aria-label="Ajustes">
           <SectionHead title="Ajustes" />
           <RowGroup label="Ajustes">

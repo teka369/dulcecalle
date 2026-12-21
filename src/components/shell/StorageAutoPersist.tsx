@@ -7,7 +7,7 @@ import { BRANDING_CHANGED_EVENT } from "@/data/pwa/business-branding";
 import { offlineGateFor } from "@/data/pwa/offline-mode-gate";
 import { autoPersistStorage } from "@/data/pwa/storage-persistence";
 
-const SKIP_PREFIXES = ["/cliente", "/login", "/register"];
+const SKIP_PREFIXES = ["/cliente", "/login", "/register", "/catalogo"];
 
 /**
  * Asks the browser once to protect this site's storage, after sign-in and

@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/Input";
 import type { ShrinkReason } from "@/domain/inventory";
 
 export const ADJUST_REASONS: Array<{ id: ShrinkReason; label: string }> = [
-  { id: "me_lo_comi", label: "Me lo comí" },
+  { id: "adjust", label: "Ajuste" },
   { id: "regalar", label: "Regalo" },
   { id: "perdido", label: "Perdido / dañado" },
 ];
@@ -16,7 +16,7 @@ export const STEP_BTN =
 export type AdjustDraft = { qty: string; reason: ShrinkReason; note: string };
 
 /**
- * B4 «−» confirmation (Ajuste: me lo comí / regalo / perdido), shared by the
+ * B4 «−» confirmation (Ajuste: adjust / regalo / perdido), shared by the
  * VariantPanel matrix and the B4.2 inline chip editor. `max` caps the quantity
  * (the inline editor passes stock − reserved so it never goes below apartados).
  */
@@ -45,6 +45,7 @@ export function AdjustConfirm({
   onConfirm: () => void;
   heldNote?: string | null;
 }) {
+  const needsNote = draft.reason === "perdido" || draft.reason === "adjust";
   return (
     <div role="dialog" aria-label="Confirmar descuento" className="flex flex-col gap-2 rounded-[var(--r-md)] border border-ink p-3" data-testid="adjust-confirm">
       <p className="text-sm font-semibold">
@@ -68,10 +69,15 @@ export function AdjustConfirm({
           </button>
         ))}
       </div>
-      {draft.reason === "perdido" ? (
+      {needsNote ? (
         <label className="text-sm">
           Motivo
-          <Input aria-label="Motivo de la pérdida" value={draft.note} onChange={(e) => onChange({ ...draft, note: e.target.value })} />
+          <Input
+            aria-label={draft.reason === "perdido" ? "Motivo de la pérdida" : "Motivo del ajuste"}
+            placeholder={draft.reason === "adjust" ? "Ej: Conteo físico" : undefined}
+            value={draft.note}
+            onChange={(e) => onChange({ ...draft, note: e.target.value })}
+          />
         </label>
       ) : null}
       {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}

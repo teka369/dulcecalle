@@ -87,6 +87,7 @@ export type RemoteProduct = {
   id: string;
   name: string;
   category: string;
+  description?: string | null;
   price: number;
   avgCost: number;
   stock: number;
@@ -134,6 +135,7 @@ export function mapProduct(raw: Record<string, unknown>): RemoteProduct {
     id: asUuid(raw.id, "product.id"),
     name: String(raw.name ?? ""),
     category: String(raw.category ?? "General"),
+    description: raw.description == null ? null : String(raw.description),
     price: asCopJson(raw.price, "price"),
     avgCost: asCopJson(raw.avgCost, "avgCost"),
     stock: Number(raw.stock),

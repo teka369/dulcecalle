@@ -3,11 +3,19 @@
  * The server is the one that enforces it; the client only hides what is not offered.
  *
  * candy   (Dulcería): the current app, intact.
- * fashion (Ropa y calzado): Inicio / Vender / Inventario / Apartados / Más; clientes in Más; no fiado.
+ * fashion (Ropa y calzado): Inicio / Vender / Inventario / Apartados / Más; clientes in Más; no fiado; no combos/preparar; no «Me lo comí».
  * ledger  (Registro de ingresos): Inicio / Ingresos / Estadísticas / Más; no caja, no inventario, no fiado.
  */
 export type BusinessMode = "candy" | "fashion" | "ledger";
-export type ModeFeature = "credit" | "inventory" | "caja" | "apartados" | "ingresos";
+export type ModeFeature =
+  | "credit"
+  | "inventory"
+  | "preparations"
+  | "consumo"
+  | "caja"
+  | "apartados"
+  | "ingresos"
+  | "fashionOnly";
 
 export function asBusinessMode(v: unknown): BusinessMode | null {
   return v === "candy" || v === "fashion" || v === "ledger" ? v : null;
@@ -16,6 +24,9 @@ export function asBusinessMode(v: unknown): BusinessMode | null {
 export function modeAllows(mode: BusinessMode | null | undefined, feature: ModeFeature): boolean {
   const m = mode ?? "candy";
   if (feature === "credit") return m === "candy";
+  if (feature === "preparations" || feature === "consumo") return m === "candy";
+  if (feature === "apartados" || feature === "fashionOnly") return m === "fashion";
+  if (feature === "ingresos") return m === "ledger";
   return m !== "ledger";
 }
 
@@ -75,6 +86,8 @@ export function masRowsForMode(mode: BusinessMode | null | undefined) {
     ventas: m === "fashion", // fashion's tab is «Vender»; the history lives in Más
     portal: m !== "ledger",
     impuestos: m === "ledger", // B7
+    catalogoPublico: m === "fashion",
+    estadosWhatsapp: m === "fashion",
   };
 }
 
@@ -95,11 +108,18 @@ export function dashboardForMode(mode: BusinessMode | null | undefined) {
  */
 export function blockedFeatureForPath(mode: BusinessMode | null | undefined, pathname: string): ModeFeature | null {
   const m = mode ?? "candy";
-  // B3 (QA answer 5): future-block screens belong to one mode only.
   if ((pathname === "/apartados" || pathname.startsWith("/apartados/")) && m !== "fashion") return "apartados";
   if ((pathname === "/ingresos" || pathname.startsWith("/ingresos/")) && m !== "ledger") return "ingresos";
-  // B7: tax rates belong to the libreta de ingresos.
   if ((pathname === "/mas/impuestos" || pathname.startsWith("/mas/impuestos/")) && m !== "ledger") return "ingresos";
+  if (
+    (pathname === "/mas/catalogo-publico" ||
+      pathname.startsWith("/mas/catalogo-publico/") ||
+      pathname === "/mas/estados-whatsapp" ||
+      pathname.startsWith("/mas/estados-whatsapp/")) &&
+    m !== "fashion"
+  ) {
+    return "fashionOnly";
+  }
   if (m === "candy") return null;
   if (/^\/clientes\/[^/]+\/(abono|deuda-inicial)$/.test(pathname)) return "credit";
   if (m === "ledger") {
@@ -109,6 +129,8 @@ export function blockedFeatureForPath(mode: BusinessMode | null | undefined, pat
     }
     if (pathname === "/mas/caja" || pathname.startsWith("/mas/caja/")) return "caja";
   }
+  if (/^\/inventario\/[^/]+\/preparar$/.test(pathname)) return "preparations";
+  if (/^\/inventario\/[^/]+\/me-lo-comi$/.test(pathname)) return "consumo";
   return null;
 }
 
@@ -120,6 +142,14 @@ export const MODE_UNAVAILABLE_COPY: Record<ModeFeature, { title: string; detail:
   inventory: {
     title: "Este negocio no maneja inventario",
     detail: "El registro de ingresos no usa productos ni existencias.",
+  },
+  preparations: {
+    title: "Este negocio no usa combos ni preparaciones",
+    detail: "Los combos para preparar solo están disponibles en modo Dulcería.",
+  },
+  consumo: {
+    title: "«Me lo comí» no aplica aquí",
+    detail: "Usa «Ajuste» para descontar unidades con explicación.",
   },
   caja: {
     title: "Este negocio no usa caja",
@@ -133,9 +163,12 @@ export const MODE_UNAVAILABLE_COPY: Record<ModeFeature, { title: string; detail:
     title: "Este negocio no usa el registro de ingresos",
     detail: "Los ingresos son para negocios en modo Registro de ingresos.",
   },
+  fashionOnly: {
+    title: "Esta función es para tiendas de ropa y calzado",
+    detail: "El catálogo público y los Estados de WhatsApp están disponibles en modo Ropa y Calzado.",
+  },
 };
 
-/** Honest empty states for screens that belong to later blocks. Nothing fake, no demo data. */
 export const COMING_SOON = {
   apartados: {
     title: "Apartados",

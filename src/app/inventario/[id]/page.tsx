@@ -32,6 +32,7 @@ import { inventoryStore } from "@/store/inventoryStore";
 import { ProductImageManager } from "@/components/product/ProductImageManager";
 import { useBusinessMode } from "@/components/brand/use-business-mode";
 import { VariantPanel } from "@/components/fashion/VariantPanel";
+import { ProductInfoCard } from "@/components/fashion/ProductInfoCard";
 
 const REASON_LABEL: Record<string, string> = {
   surtir: "Surtir",
@@ -60,6 +61,8 @@ export default function ProductoFichaPage() {
   const [editSellable, setEditSellable] = useState(true);
   const [editBusy, setEditBusy] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
+  const [archiveBusy, setArchiveBusy] = useState(false);
+  const [archiveError, setArchiveError] = useState<string | null>(null);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [fromPreparations, setFromPreparations] = useState<RemotePreparation[]>([]);
   const [intoPreparations, setIntoPreparations] = useState<RemotePreparation[]>([]);
@@ -170,10 +173,11 @@ export default function ProductoFichaPage() {
                 })
                 .finally(() => setEditBusy(false));
             };
+  const fashionCard = mode === "fashion";
   const doArchive = () => {
-                if (editBusy) return;
-                setEditBusy(true);
-                setEditError(null);
+                if (archiveBusy) return;
+                setArchiveBusy(true);
+                setArchiveError(null);
                 void inventoryStore
                   .archiveProduct(product.id)
                   .then(() => inventoryStore.getProduct(product.id))
@@ -182,9 +186,9 @@ export default function ProductoFichaPage() {
                     setConfirmArchive(false);
                   })
                   .catch((e: unknown) => {
-                    setEditError(errorText(e, "No se pudo archivar."));
+                    setArchiveError(errorText(e, "No se pudo archivar."));
                   })
-                  .finally(() => setEditBusy(false));
+                  .finally(() => setArchiveBusy(false));
               };
   const hasPreps = fromPreparations.length > 0 || intoPreparations.length > 0;
 
@@ -194,13 +198,15 @@ export default function ProductoFichaPage() {
         size="medium"
         back={{ href: "/inventario", label: "Volver a Inventario", entity: true }}
         action={
-          <HeroPill
-            label={editing ? "Cerrar" : "Editar"}
-            onClick={() => {
-              setEditing((v) => !v);
-              setEditError(null);
-            }}
-          />
+          fashionCard ? undefined : (
+            <HeroPill
+              label={editing ? "Cerrar" : "Editar"}
+              onClick={() => {
+                setEditing((v) => !v);
+                setEditError(null);
+              }}
+            />
+          )
         }
       >
         <div className="mt-4 flex items-center gap-3">
@@ -232,7 +238,7 @@ export default function ProductoFichaPage() {
         {!product.archivedAt ? (
           <div className="mt-4 flex flex-wrap gap-2">
             <HeroPill primary label="Surtir" href={`/inventario/${product.id}/surtir`} />
-            {canPrepareFrom(product) ? <HeroPill label="Preparar" href={`/inventario/${product.id}/preparar`} /> : null}
+            {mode === "candy" && canPrepareFrom(product) ? <HeroPill label="Preparar" href={`/inventario/${product.id}/preparar`} /> : null}
           </div>
         ) : null}
       </HeroBlock>
@@ -259,12 +265,16 @@ export default function ProductoFichaPage() {
           }
         />
 
+        {fashionCard ? <ProductInfoCard product={product} onSaved={(updated) => setProduct(updated)} /> : null}
+
         {!product.archivedAt ? (
           <section className="flex flex-col gap-0">
             <SectionHead title="Ajustes" />
             <QuickTiles
               tiles={[
-                { href: `/inventario/${product.id}/me-lo-comi`, label: "Me lo comí", icon: "bag" },
+                mode === "candy"
+                  ? { href: `/inventario/${product.id}/me-lo-comi`, label: "Me lo comí", icon: "bag" }
+                  : { href: `/inventario/${product.id}/ajuste`, label: "Ajuste", icon: "bag" },
                 { href: `/inventario/${product.id}/regalo`, label: "Regalo", icon: "plus" },
                 { href: `/inventario/${product.id}/perdido`, label: "Perdido / dañado", icon: "alert" },
               ]}
@@ -343,7 +353,7 @@ export default function ProductoFichaPage() {
           )}
         </section>
 
-        {editing ? (
+        {!fashionCard && editing ? (
           <section className="flex flex-col gap-2">
             <SectionHead title="Editar" />
             <div className="rounded-[var(--r-lg)] border border-border bg-surface p-3">
@@ -425,14 +435,14 @@ export default function ProductoFichaPage() {
                   desde aquí.
                 </p>
                 <div className="mt-3 grid grid-cols-2 gap-2">
-                  <Button type="button" variant="secondary" disabled={editBusy} onClick={() => setConfirmArchive(false)}>
+                  <Button type="button" variant="secondary" disabled={archiveBusy} onClick={() => setConfirmArchive(false)}>
                     Cancelar
                   </Button>
-                  <Button type="button" variant="danger" disabled={editBusy} onClick={doArchive}>
+                  <Button type="button" variant="danger" disabled={archiveBusy} onClick={doArchive}>
                     Archivar
                   </Button>
                 </div>
-                {editError && <p className="mt-2 text-sm text-danger">{editError}</p>}
+                {archiveError && <p className="mt-2 text-sm text-danger">{archiveError}</p>}
               </div>
             )}
           </section>

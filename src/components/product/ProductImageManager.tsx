@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { RemoteProductImage } from "@/data/http/mappers";
 import { getPwaAuthSession } from "@/data/http/session";
 import { getPwaApi } from "@/data/pwa/api";
+import { notifyProductImagesChanged } from "@/data/pwa/product-image-map";
 import {
   addProductImages,
   discardPendingMedia,
@@ -167,6 +168,7 @@ export function ProductImageManager({ productId, images, onChanged }: Props) {
     try {
       await getPwaApi().products.removeImage(productId, imageId);
       setConfirmDelete(null);
+      notifyProductImagesChanged();
       onChanged();
     } catch (e) {
       if (!(e instanceof NetworkError)) {

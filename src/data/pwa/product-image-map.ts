@@ -7,6 +7,14 @@ import { primaryImageUrl } from "../media/urls";
 /** productId → primary secureUrl (null = placeholder). */
 export type ProductImageMap = Map<string, string | null>;
 
+export const PRODUCT_IMAGES_CHANGED_EVENT = "dulcecalle:product-images-changed";
+
+export function notifyProductImagesChanged(): void {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(PRODUCT_IMAGES_CHANGED_EVENT));
+  }
+}
+
 /**
  * Resolves CURRENT catalog images for historical rows (sale lines, returns,
  * surtidas) that only carry productId + productName snapshots. Presentation
@@ -37,11 +45,20 @@ export function useProductImageMap(businessId: string | null): ProductImageMap {
       return;
     }
     let live = true;
-    void loadProductImageMap(businessId).then((next) => {
-      if (live) setMap(next);
-    });
+    const reload = () => {
+      void loadProductImageMap(businessId).then((next) => {
+        if (live) setMap(next);
+      });
+    };
+    reload();
+    if (typeof window !== "undefined") {
+      window.addEventListener(PRODUCT_IMAGES_CHANGED_EVENT, reload);
+    }
     return () => {
       live = false;
+      if (typeof window !== "undefined") {
+        window.removeEventListener(PRODUCT_IMAGES_CHANGED_EVENT, reload);
+      }
     };
   }, [businessId]);
   return map;
