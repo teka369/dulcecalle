@@ -203,6 +203,32 @@ describe("offline returns", () => {
     expect(api.sales.createReturn).toHaveBeenCalledTimes(2);
   });
 
+  it("restores the exact size/color variant when a return is confirmed", async () => {
+    const now = Date.now();
+    const variantId = newEntityId();
+    const lineId = newEntityId();
+    const saleId = newEntityId();
+    await getLocalDb().products.put({
+      ...product(PRODUCT, BIZ, 5),
+      variants: [{ id: variantId, productId: PRODUCT, size: "39", color: "Negro", sku: null, stock: 3 }],
+    } as never);
+    await getLocalDb().sales.put({
+      id: saleId, businessId: BIZ, customerId: null, paymentKind: "paid", method: "Efectivo",
+      saleTotal: 2000, amountReceived: 2000, credit: 0, requestId: newEntityId(), note: null,
+      occurredOn: "2026-12-21", createdAt: now, updatedAt: now,
+    });
+    await getLocalDb().saleLines.put({
+      id: lineId, businessId: BIZ, saleId, productId: PRODUCT, variantId, productName: "Tenis negros (39 · Negro)",
+      qty: 2, unitPrice: 1000, unitCost: 400, lineTotal: 2000, createdAt: now,
+    });
+    const requestId = newEntityId();
+    await applyReturnStockOnce(BIZ, requestId, [{ productId: PRODUCT, variantId, qty: 1, unitCost: 400 }]);
+    const productAfter = await getLocalDb().products.get(PRODUCT);
+    expect(productAfter?.stock).toBe(6);
+    expect(productAfter?.variants?.[0]?.stock).toBe(4);
+    const movement = (await getLocalDb().stockMoves.toArray()).find((move) => move.requestId === requestId);
+    expect(movement?.variantId).toBe(variantId);
+  });
   it("does not add stock on reject, 401, network, 5xx or a closed day", async () => {
     const cases = [
       new ApiError("RETURN_EXCEEDS", "de más", 409),
