@@ -254,8 +254,10 @@ describe("registration without external services", () => {
 
     const fashion = await signup("fashion@test.co", { mode: "fashion" });
     expect((await post(fashion, "/v1/products", { name: "Camisa", price: 50000, stock: 3, avgCost: 20000 })).status).toBe(201);
-    const credit = await post(fashion, "/v1/customers/00000000-0000-4000-8000-000000000000/initial-debts", { amount: 500 });
-    expect(credit.body.error.code).toBe("CREDIT_NOT_AVAILABLE_FOR_MODE");
+    const customer = await post(fashion, "/v1/customers", { name: "Cliente moda" });
+    expect(customer.status).toBe(201);
+    const credit = await post(fashion, `/v1/customers/${customer.body.id}/initial-debts`, { amount: 500 });
+    expect(credit.status).toBe(201);
 
     expect((await prisma.business.findUniqueOrThrow({ where: { id: ledger.biz } })).mode).toBe("ledger");
     expect((await prisma.business.findUniqueOrThrow({ where: { id: candy.biz } })).mode).toBe("candy");
