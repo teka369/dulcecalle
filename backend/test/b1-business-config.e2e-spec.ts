@@ -160,6 +160,20 @@ describe("B1: /v1/business config, logo and health/live (tenant-isolated)", () =
       expect(await rowB()).toEqual(before);
     });
 
+    it("owner changes the business palette and it is returned by GET /v1/business", async () => {
+      const updated = await api().patch("/v1/business").set(authA()).send({ themePalette: "ocean" }).expect(200);
+      expect(updated.body.themePalette).toBe("ocean");
+      const reloaded = await api().get("/v1/business").set(authA()).expect(200);
+      expect(reloaded.body.themePalette).toBe("ocean");
+      expect((await rowB()).themePalette).toBe("neutral");
+    });
+
+    it("staff cannot change the business palette and unknown palettes are rejected", async () => {
+      await api().patch("/v1/business").set(authStaff()).send({ themePalette: "rose" }).expect(403);
+      await api().patch("/v1/business").set(authA()).send({ themePalette: "neon" }).expect(400);
+      expect((await rowB()).themePalette).toBe("neutral");
+    });
+
     it("null clears optional fields", async () => {
       const res = await api().patch("/v1/business").set(authA()).send({ displayName: null, contactPhone: null }).expect(200);
       expect(res.body.displayName).toBeNull();
@@ -214,6 +228,7 @@ describe("B1: /v1/business config, logo and health/live (tenant-isolated)", () =
         { name: null },
         { contactPhone: "abc" },
         { modesConfig: [1, 2] },
+        { themePalette: "neon" },
         { modesConfig: { big: "x".repeat(9000) } },
       ]) {
         const res = await api().patch("/v1/business").set(authA()).send(body);
