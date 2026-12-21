@@ -74,8 +74,10 @@ function parseStored(raw: string): CartFields | null {
     if (line.unitPrice != null) {
       if (!Number.isInteger(line.unitPrice) || (line.unitPrice as number) < 0) return null;
     }
+    if (line.variantId != null && (typeof line.variantId !== "string" || line.variantId.length === 0)) return null;
     items.push({
       productId: line.productId,
+      ...(typeof line.variantId === "string" ? { variantId: line.variantId } : {}),
       qty: line.qty as number,
       unitPrice: line.unitPrice == null ? undefined : (line.unitPrice as number),
     });
@@ -170,25 +172,29 @@ export const cartStore = {
     dropStored();
     emit();
   },
-  setQty(productId: string, qty: number, unitPrice?: number) {
-    const existing = state.items.find((i) => i.productId === productId);
-    const next = state.items.filter((i) => i.productId !== productId);
+  setQty(productId: string, qty: number, unitPrice?: number, variantId?: string) {
+    const existing = state.items.find((i) => i.productId === productId && i.variantId === variantId);
+    const next = state.items.filter((i) => !(i.productId === productId && i.variantId === variantId));
     if (qty > 0) {
       next.push({
         productId,
+        ...(variantId ? { variantId } : {}),
         qty,
         unitPrice: unitPrice ?? existing?.unitPrice,
       });
     }
     setFields({ ...state, items: next });
   },
-  setUnitPrice(productId: string, unitPrice: number) {
+  setUnitPrice(productId: string, unitPrice: number, variantId?: string) {
     setFields({
       ...state,
       items: state.items.map((i) =>
-        i.productId === productId ? { ...i, unitPrice } : i,
+        i.productId === productId && i.variantId === variantId ? { ...i, unitPrice } : i,
       ),
     });
+  },
+  replaceItems(items: CartItem[]) {
+    setFields({ ...emptyFields(), items: items.map((item) => ({ ...item })) });
   },
   setPaymentKind(paymentKind: PaymentKind) {
     setFields({
@@ -225,12 +231,12 @@ export function useCart() {
     [snap.items],
   );
 
-  const setQty = useCallback((productId: string, qty: number, unitPrice?: number) => {
-    cartStore.setQty(productId, qty, unitPrice);
+  const setQty = useCallback((productId: string, qty: number, unitPrice?: number, variantId?: string) => {
+    cartStore.setQty(productId, qty, unitPrice, variantId);
   }, []);
 
-  const setUnitPrice = useCallback((productId: string, unitPrice: number) => {
-    cartStore.setUnitPrice(productId, unitPrice);
+  const setUnitPrice = useCallback((productId: string, unitPrice: number, variantId?: string) => {
+    cartStore.setUnitPrice(productId, unitPrice, variantId);
   }, []);
 
   return {
@@ -238,6 +244,7 @@ export function useCart() {
     totalQty,
     setQty,
     setUnitPrice,
+    replaceItems: cartStore.replaceItems,
     clear: cartStore.clear,
     setPaymentKind: cartStore.setPaymentKind,
     setCustomerId: cartStore.setCustomerId,

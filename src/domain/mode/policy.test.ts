@@ -24,17 +24,17 @@ describe("B3 mode policy", () => {
     }
   });
 
-  it("fashion: Inicio / Inventario / Apartados / Más, with the circular Vender action, no fiado", () => {
+  it("fashion: Inicio / Inventario / Apartados / Más, with the circular Vender action and fiado", () => {
     expect(labels("fashion")).toEqual(["Inicio", "Inventario", "Apartados", "Más"]);
     expect(modeShowsFab("fashion")).toBe(true);
     expect(masRowsForMode("fashion").clientes).toBe(true);
     expect(masRowsForMode("fashion").caja).toBe(true);
     expect(masRowsForMode("fashion").impuestos).toBe(false);
-    expect(dashboardForMode("fashion").fiado).toBe(false);
-    expect(modeAllows("fashion", "credit")).toBe(false);
+    expect(dashboardForMode("fashion").fiado).toBe(true);
+    expect(modeAllows("fashion", "credit")).toBe(true);
     expect(modeAllows("fashion", "inventory")).toBe(true);
-    expect(blockedFeatureForPath("fashion", "/clientes/abc/abono")).toBe("credit");
-    expect(blockedFeatureForPath("fashion", "/clientes/abc/deuda-inicial")).toBe("credit");
+    expect(blockedFeatureForPath("fashion", "/clientes/abc/abono")).toBeNull();
+    expect(blockedFeatureForPath("fashion", "/clientes/abc/deuda-inicial")).toBeNull();
     expect(blockedFeatureForPath("fashion", "/inventario/nuevo")).toBeNull();
     expect(blockedFeatureForPath("fashion", "/mas/caja")).toBeNull();
     expect(masRowsForMode("fashion").catalogoPublico).toBe(true);
@@ -46,6 +46,8 @@ describe("B3 mode policy", () => {
     expect(blockedFeatureForPath("candy", "/mas/catalogo-publico")).toBe("fashionOnly");
     expect(blockedFeatureForPath("candy", "/mas/estados-whatsapp")).toBe("fashionOnly");
     expect(blockedFeatureForPath("ledger", "/mas/catalogo-publico")).toBe("fashionOnly");
+    expect(modeAllows("ledger", "credit")).toBe(false);
+    expect(blockedFeatureForPath("ledger", "/clientes/abc/abono")).toBe("credit");
   });
 
   it("ledger: Inicio / Ingresos / Estadísticas / Más; no caja and no inventory anywhere", () => {

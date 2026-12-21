@@ -260,6 +260,8 @@ export type LocalSaleLine = {
   businessId: string;
   saleId: string;
   productId: string;
+  /** B4: retain the sold size/color through offline history and sync. */
+  variantId?: string;
   productName: string;
   qty: number;
   unitPrice: number;
@@ -298,6 +300,8 @@ export type LocalStockMove = {
   id: string;
   businessId: string;
   productId: string;
+  /** Fashion size/color variant affected by this stock movement. */
+  variantId?: string | null;
   delta: number;
   reason: string;
   unitCost: number;

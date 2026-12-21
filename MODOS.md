@@ -7,14 +7,14 @@ Cada negocio tiene un modo que se elige en el registro y no cambia después. El 
 | Modo | Pestañas | Fiado / crédito | Inventario | Caja |
 |---|---|---|---|---|
 | `candy` (Dulcería) | Inicio · Ventas · Clientes · Inventario · Más (+ botón «Nueva venta») | Sí | Sí | Sí |
-| `fashion` (Ropa y calzado) | Inicio · Vender · Inventario · Apartados · Más | No | Sí | Sí |
+| `fashion` (Ropa y calzado) | Inicio · Inventario · Apartados · Más (+ botón circular Vender) | Sí | Sí | Sí |
 | `ledger` (Registro de ingresos) | Inicio · Ingresos · Estadísticas · Más | No | No | No |
 
 `candy` es la app de siempre, sin cambios. Si el dispositivo todavía no sabe el modo (primer arranque sin conexión), se muestra `candy`; el servidor igual rechaza lo que el modo no permite.
 
 ## Lo que rechaza el servidor
 
-- **`fashion` y `ledger`**: ventas fiadas o parciales, usar saldo a favor, abonos, aplicar o devolver saldo, revisar pagos, conciliación de saldo y deudas iniciales. Responde **400 `CREDIT_NOT_AVAILABLE_FOR_MODE`** y no guarda nada.
+- **`ledger`**: ventas fiadas o parciales, usar saldo a favor, abonos, aplicar o devolver saldo, revisar pagos, conciliación de saldo y deudas iniciales. Responde **400 `CREDIT_NOT_AVAILABLE_FOR_MODE`** y no guarda nada.
 - **`ledger`**: crear, editar, archivar, surtir o dar de baja productos, sus fotos, sus movimientos, las preparaciones y crear o editar proveedores. Responde **400 `INVENTORY_NOT_AVAILABLE_FOR_MODE`**. Leer productos y proveedores sigue permitido.
 - **`candy`** y **`ledger`**: apartados (`/v1/layaways*`). Responde **400 `APARTADOS_NOT_AVAILABLE_FOR_MODE`** (B5).
 - **`fashion`**: combos y preparaciones (`POST /v1/preparations`, y crear o cambiar un producto a `kind=combo`). Responde **400 `PREPARATIONS_NOT_AVAILABLE_FOR_MODE`** «Los combos y preparaciones solo están disponibles en modo Dulcería.». En `ledger` esas rutas responden `INVENTORY_NOT_AVAILABLE_FOR_MODE`; las preparaciones solo existen en `candy`.
@@ -24,7 +24,7 @@ Cada negocio tiene un modo que se elige en el registro y no cambia después. El 
 
 ## Más, Inicio y pantallas por modo
 
-- `fashion`: «Clientes» y «Ventas» (el historial) están en Más. Inicio no muestra «Por cobrar» ni «Fiados pendientes». La ficha del cliente no ofrece abonos, deudas anteriores ni saldo a favor.
+- `fashion`: «Clientes» y «Ventas» (el historial) están en Más. Inicio muestra «Por cobrar» y «Fiados pendientes». La ficha del cliente ofrece abonos, deudas anteriores, historial de obligaciones y saldo a favor, con el mismo motor financiero de Dulcería.
 - `ledger`: sin caja ni inventario en la navegación, en Inicio, en Más ni en Estadísticas. Si se entra por URL a una pantalla de caja o inventario, se ve un aviso «Este negocio no …» en lugar del formulario.
 - `/apartados` solo existe en `fashion` y `/ingresos` solo en `ledger`; en otro modo se ve el mismo aviso honesto «Este negocio no …» (solo en la app; los guards del servidor llegan con sus bloques).
 - Pantallas de bloques futuros (**Ingresos**) se muestran solo como un estado vacío honesto que dice qué viene. Sin datos de ejemplo.

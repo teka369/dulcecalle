@@ -3,7 +3,7 @@
  * and the sales/payment services), the client only hides what is not offered.
  *
  * candy   (Dulcería): everything, exactly as before.
- * fashion (Ropa y calzado): no fiado / crédito / saldos / pagos parciales; no combos/preparations.
+ * fashion (Ropa y calzado): fiado, pagos parciales, saldos y cobros; no combos/preparations.
  * ledger  (Registro de ingresos): no fiado and no inventory.
  * B5: apartados only in fashion.
  * B7: libreta de ingresos only in ledger.
@@ -16,7 +16,7 @@ export type ModeFeature = "credit" | "inventory" | "preparations" | "variants" |
 
 export function modeAllows(mode: BusinessMode | null | undefined, feature: ModeFeature): boolean {
   const m = mode ?? "candy";
-  if (feature === "credit") return m === "candy";
+  if (feature === "credit") return m === "candy" || m === "fashion";
   if (feature === "preparations") return m === "candy";
   // B4: creating/editing sizes and colors is a fashion feature.
   if (feature === "variants") return m === "fashion";

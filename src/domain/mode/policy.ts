@@ -3,7 +3,7 @@
  * The server is the one that enforces it; the client only hides what is not offered.
  *
  * candy   (Dulcería): the current app, intact.
- * fashion (Ropa y calzado): Inicio / Inventario / Apartados / Más + circular Vender action; clientes in Más; no fiado; no combos/preparar; no «Me lo comí».
+ * fashion (Ropa y calzado): Inicio / Inventario / Apartados / Más + circular Vender action; clientes, fiados and abonos in Más; no combos/preparar; no «Me lo comí».
  * ledger  (Registro de ingresos): Inicio / Ingresos / Estadísticas / Más; no caja, no inventario, no fiado.
  */
 export type BusinessMode = "candy" | "fashion" | "ledger";
@@ -23,7 +23,7 @@ export function asBusinessMode(v: unknown): BusinessMode | null {
 
 export function modeAllows(mode: BusinessMode | null | undefined, feature: ModeFeature): boolean {
   const m = mode ?? "candy";
-  if (feature === "credit") return m === "candy";
+  if (feature === "credit") return m === "candy" || m === "fashion";
   if (feature === "preparations" || feature === "consumo") return m === "candy";
   if (feature === "apartados" || feature === "fashionOnly") return m === "fashion";
   if (feature === "ingresos") return m === "ledger";
@@ -97,7 +97,7 @@ export function dashboardForMode(mode: BusinessMode | null | undefined) {
   return {
     cajaPill: m !== "ledger",
     inventory: m !== "ledger",
-    fiado: m === "candy",
+    fiado: m !== "ledger",
     sellBanner: m !== "ledger",
   };
 }
@@ -121,7 +121,7 @@ export function blockedFeatureForPath(mode: BusinessMode | null | undefined, pat
     return "fashionOnly";
   }
   if (m === "candy") return null;
-  if (/^\/clientes\/[^/]+\/(abono|deuda-inicial)$/.test(pathname)) return "credit";
+  if (/^\/clientes\/[^/]+\/(abono|deuda-inicial)$/.test(pathname) && m === "ledger") return "credit";
   if (m === "ledger") {
     if (pathname === "/inventario" || pathname.startsWith("/inventario/")) return "inventory";
     if (pathname.startsWith("/ventas/nueva") || pathname.startsWith("/ventas/cobrar") || /^\/ventas\/[^/]+\/devolver$/.test(pathname)) {
@@ -137,7 +137,7 @@ export function blockedFeatureForPath(mode: BusinessMode | null | undefined, pat
 export const MODE_UNAVAILABLE_COPY: Record<ModeFeature, { title: string; detail: string }> = {
   credit: {
     title: "Este negocio no maneja fiado",
-    detail: "En este tipo de negocio las ventas se pagan completas: no hay fiado, abonos ni saldos.",
+    detail: "Este negocio no ofrece ventas a crédito. El fiado, los abonos y los saldos están disponibles en Dulcería y Ropa y Calzado.",
   },
   inventory: {
     title: "Este negocio no maneja inventario",

@@ -230,6 +230,8 @@ export interface Setting {
 
 export interface CartItem {
   productId: string;
+  /** Fashion size/color variant. Candy cart lines omit this. */
+  variantId?: string;
   qty: number;
   /** Price charged on this sale; omit → catalog product.price at confirm. */
   unitPrice?: number;

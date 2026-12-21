@@ -1,16 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { RemoteProduct } from "@/data/http/mappers";
 import { listCachedProducts } from "@/data/pwa/catalog";
-import { createSaleWithOfflineFallback } from "@/data/pwa/offline-sales";
+import { cartStore } from "@/store/cartStore";
+import { navigateOfflineAware } from "@/data/pwa/offline-nav";
+import { useRouter } from "next/navigation";
 import { primaryImageUrl } from "@/data/media/urls";
 import { ProductImageView } from "@/components/product/ProductImageView";
 import { formatCop, mulCop, addCop } from "@/domain/money";
-import { payloadBoundRequestId, type PayloadBoundId } from "@/domain/requestId";
-import { errorText } from "@/domain/ux/user-message";
-import type { PayMethod } from "@/domain/types";
 import {
   filterFashionProducts,
   pickVariant,
@@ -21,7 +20,7 @@ import {
 import { HeroSearch } from "@/components/ui/HeroSearch";
 import { Button } from "@/components/ui/Button";
 import { ColorDot } from "@/components/fashion/ColorDot";
-import { syncStore } from "@/store/syncStore";
+import { evaluateTilePriceDraft } from "@/domain/sale/validate";
 import { useFashionConfig } from "./use-fashion-config";
 import { useOnline } from "@/components/shell/use-online";
 import { withAvailableStock } from "@/domain/layaway";
@@ -35,23 +34,17 @@ type Line = {
   label: string;
   qty: number;
   unitPrice: number;
+  catalogPrice: number;
 };
 
-const METHODS: Array<{ id: PayMethod; label: string }> = [
-  { id: "Efectivo", label: "Efectivo" },
-  { id: "Nequi", label: "Nequi" },
-  { id: "Transferencia", label: "Transferencia" },
-];
-
 /**
- * B4 §6.2 — fast sale per variant (fashion): search → image → size/color → qty →
- * method → confirm. Always a paid sale (no fiado in fashion; the server guards it
- * too). Atomic on the server; the requestId is bound to the payload, so a retry of
- * the same cart never sells twice. Offline it is saved as Pendiente like any sale.
- * B5: what it offers is the AVAILABLE stock (stock − units in active apartados), and
- * «Apartar» (online only) turns the cart into an apartado with an abono inicial.
+ * Fashion quick-cart. Variant selection stays here; settlement goes through the
+ * shared checkout so clothing stores reuse credit, partial payments, customer
+ * balances, receipts and offline sales from the candy workflow.
+ * «Apartar» remains a separate online reservation flow.
  */
 export function FashionQuickSale() {
+  const router = useRouter();
   const cfg = useFashionConfig();
   const [products, setProducts] = useState<RemoteProduct[]>([]);
   const [query, setQuery] = useState("");
@@ -59,13 +52,11 @@ export function FashionQuickSale() {
   const [size, setSize] = useState<string | null>(null);
   const [color, setColor] = useState<string | null>(null);
   const [qty, setQty] = useState(1);
+  const [priceDraft, setPriceDraft] = useState("0");
+  const [priceError, setPriceError] = useState<string | null>(null);
   const [lines, setLines] = useState<Line[]>([]);
-  const [method, setMethod] = useState<PayMethod>("Efectivo");
-  const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
-  const requestIdRef = useRef<PayloadBoundId>(null);
   const online = useOnline();
   const [apartando, setApartando] = useState(false);
 
@@ -92,6 +83,8 @@ export function FashionQuickSale() {
     setError(null);
     setOpen(p);
     setQty(1);
+    setPriceDraft(String(p.price));
+    setPriceError(null);
     const vs = (p.variants ?? []).filter((v) => v.stock > 0);
     const sizes = [...new Set(vs.map((v) => v.size))];
     const s = sizes.length === 1 ? sizes[0]! : null;
@@ -106,55 +99,45 @@ export function FashionQuickSale() {
   const colorOptions = [...new Set(openVariants.filter((v) => v.size === size).map((v) => v.color))];
   const chosen = open && hasVariants ? pickVariant(open, size, color) : null;
   const available = open ? (hasVariants ? (chosen ? chosen.stock - inCart(open.id, chosen.id) : 0) : open.stock - inCart(open.id)) : 0;
-  const canAdd = !!open && available >= qty && qty > 0 && (!hasVariants || !!chosen);
+  const evaluatedPrice = open ? evaluateTilePriceDraft(priceDraft, open.price) : null;
+  const parsedUnitPrice = evaluatedPrice && !evaluatedPrice.invalid ? Number(evaluatedPrice.effectiveDigits) : open?.price ?? 0;
+  const canAdd = !!open && available >= qty && qty > 0 && (!hasVariants || !!chosen)
+    && !evaluatedPrice?.invalid && parsedUnitPrice > 0 && parsedUnitPrice <= (open?.price ?? 0) && !priceError;
 
   function add() {
     if (!open || !canAdd) return;
     const variantId = chosen?.id;
-    const key = `${open.id}:${variantId ?? ""}`;
+    const unitPrice = parsedUnitPrice;
+    const key = open.id + ":" + (variantId ?? "") + ":" + unitPrice;
     setLines((prev) => {
       const found = prev.find((l) => l.key === key);
       if (found) return prev.map((l) => (l.key === key ? { ...l, qty: l.qty + qty } : l));
-      return [...prev, { key, productId: open.id, ...(variantId ? { variantId } : {}), name: open.name, label: chosen ? variantLabel(chosen) : "", qty, unitPrice: open.price }];
+      return [...prev, {
+        key,
+        productId: open.id,
+        ...(variantId ? { variantId } : {}),
+        name: open.name,
+        label: chosen ? variantLabel(chosen) : "",
+        qty,
+        unitPrice,
+        catalogPrice: open.price,
+      }];
     });
     setOpen(null);
   }
-
   const total = lines.reduce((s, l) => addCop(s, mulCop(l.unitPrice, l.qty)), 0);
   const count = lines.reduce((s, l) => s + l.qty, 0);
 
-  async function confirm() {
-    if (busy || lines.length === 0) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const request = {
-        lines: lines.map((l) => ({ productId: l.productId, ...(l.variantId ? { variantId: l.variantId } : {}), qty: l.qty, unitPrice: l.unitPrice })),
-        paymentKind: "paid" as const,
-        amountReceived: total,
-        method,
-      };
-      requestIdRef.current = payloadBoundRequestId(requestIdRef.current, JSON.stringify(request));
-      const result = await createSaleWithOfflineFallback(request, requestIdRef.current.id);
-      requestIdRef.current = null;
-      setDone(
-        result.mode === "online"
-          ? `Venta registrada${result.sale.number ? ` · ${result.sale.number}` : ""} · ${formatCop(total)}`
-          : `Venta guardada aquí (Pendiente) · ${formatCop(total)}`,
-      );
-      if (result.mode === "offline") void syncStore.refresh();
-      setLines([]);
-      setConfirming(false);
-      reload();
-    } catch (e) {
-      // e.g. «Camisa lino (M · Crudo) ya no tiene stock suficiente. Quedó 0.» — the cart stays; «Quitar» on that line.
-      setError(errorText(e, "No se pudo registrar la venta."));
-      reload();
-    } finally {
-      setBusy(false);
-    }
+  function checkout() {
+    if (!lines.length) return;
+    cartStore.replaceItems(lines.map((line) => ({
+      productId: line.productId,
+      ...(line.variantId ? { variantId: line.variantId } : {}),
+      qty: line.qty,
+      unitPrice: line.unitPrice,
+    })));
+    navigateOfflineAware(router, "/ventas/cobrar");
   }
-
   return (
     <div className="flex min-h-dvh flex-col bg-surface pb-40">
       <header className="sticky top-0 z-10 flex flex-col gap-2 border-b border-border bg-surface px-4 pb-3 pt-4">
@@ -212,6 +195,27 @@ export function FashionQuickSale() {
               </button>
             </div>
           </div>
+          <label className="flex flex-col gap-1 text-sm font-medium">
+            Precio de esta venta (COP)
+            <input
+              inputMode="numeric"
+              value={priceDraft}
+              aria-invalid={priceError ? true : undefined}
+              onChange={(event) => {
+                const next = evaluateTilePriceDraft(event.target.value, open.price);
+                setPriceDraft(next.draft);
+                setPriceError(next.invalid ? next.priceError : Number(next.effectiveDigits) > open.price
+                  ? "En esta tienda puedes aplicar descuentos, no aumentar el precio del catálogo."
+                  : null);
+              }}
+              className="h-12 rounded-[var(--r-md)] border border-border bg-bg px-3 text-lg font-semibold tabular-nums"
+              aria-label="Precio de venta de esta unidad"
+            />
+            <span className="text-xs font-normal text-ink-muted">Precio normal: {formatCop(open.price)}. El descuento solo afecta esta venta, no modifica el catálogo.</span>
+            {priceError ? <span role="alert" className="text-xs text-danger">{priceError}</span> : null}
+            {open.avgCost > 0 && parsedUnitPrice < open.avgCost ? <span role="status" className="text-xs text-warning">Este precio está por debajo del costo promedio ({formatCop(open.avgCost)}).</span> : null}
+          </label>
+
           {hasVariants && sizeOptions.some((s) => s != null) ? (
             <div role="radiogroup" aria-label="Talla" className="flex flex-wrap items-center gap-2">
               <span className="w-14 text-sm text-ink-muted">Talla</span>
@@ -275,7 +279,7 @@ export function FashionQuickSale() {
             {(!hasVariants || chosen) ? <span className="text-xs text-ink-muted">Disponible {Math.max(0, available)}</span> : null}
           </div>
           <Button onClick={add} disabled={!canAdd}>
-            {hasVariants && !chosen ? "Elige talla y color" : `Agregar · ${formatCop(mulCop(open.price, qty))}`}
+            {hasVariants && !chosen ? "Elige talla y color" : "Agregar · " + formatCop(mulCop(parsedUnitPrice, qty))}
           </Button>
         </div>
       ) : null}
@@ -290,7 +294,10 @@ export function FashionQuickSale() {
                   {l.label ? ` (${l.label})` : ""}
                 </span>
                 <span className="flex items-center gap-2">
-                  <span className="tabular-nums">{formatCop(mulCop(l.unitPrice, l.qty))}</span>
+                  <span className="flex flex-col items-end tabular-nums">
+                    {l.unitPrice < l.catalogPrice ? <span className="text-[11px] text-ink-muted line-through">{formatCop(mulCop(l.catalogPrice, l.qty))}</span> : null}
+                    <span>{formatCop(mulCop(l.unitPrice, l.qty))}</span>
+                  </span>
                   <button type="button" className="min-h-11 text-xs text-ink-muted underline" onClick={() => setLines((prev) => prev.filter((x) => x.key !== l.key))}>
                     Quitar
                   </button>
@@ -298,34 +305,15 @@ export function FashionQuickSale() {
               </li>
             ))}
           </ul>
-          {confirming ? (
-            <div role="radiogroup" aria-label="Medio de pago" className="flex flex-wrap gap-2">
-              {METHODS.map((m) => (
-                <button key={m.id} type="button" role="radio" aria-checked={method === m.id} onClick={() => setMethod(m.id)} className={`min-h-11 rounded-full border px-3 text-sm ${method === m.id ? "border-ink bg-ink text-surface" : "border-border"}`}>
-                  {m.label}
-                </button>
-              ))}
-            </div>
-          ) : null}
-          {error ? (
-            <p role="alert" className="text-sm text-danger">
-              {error}
-            </p>
-          ) : null}
-          {confirming ? (
-            <Button onClick={() => void confirm()} disabled={busy}>
-              {busy ? "Registrando…" : `Confirmar · ${formatCop(total)} · ${method}`}
-            </Button>
-          ) : (
-            <div className="flex gap-2">
-              <Button className="flex-1" onClick={() => setConfirming(true)}>{`Cobrar · ${count} · ${formatCop(total)}`}</Button>
-              {online ? (
-                <Button variant="secondary" onClick={() => { setError(null); setApartando(true); }}>
-                  Apartar
-                </Button>
-              ) : null}
-            </div>
-          )}
+          {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
+          <div className="flex gap-2">
+            <Button className="flex-1" onClick={checkout}>{"Continuar · " + count + " · " + formatCop(total)}</Button>
+            {online ? (
+              <Button variant="secondary" onClick={() => { setError(null); setApartando(true); }}>
+                Apartar
+              </Button>
+            ) : null}
+          </div>
         </div>
       ) : null}
 

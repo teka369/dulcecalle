@@ -195,6 +195,7 @@ export async function persistServerSale(
           businessId,
           saleId: sale.id,
           productId: line.productId,
+          ...(line.variantId ? { variantId: line.variantId } : {}),
           productName: line.productName,
           qty: line.qty,
           unitPrice: line.unitPrice,
@@ -218,7 +219,7 @@ export async function persistServerSale(
 export async function applyReturnStockOnce(
   businessId: string,
   requestId: string,
-  lines: Array<{ productId: string; qty: number; unitCost: number }>,
+  lines: Array<{ productId: string; variantId?: string | null; qty: number; unitCost: number }>,
 ): Promise<void> {
   const db = getLocalDb();
   await db.transaction("rw", [db.products, db.stockMoves], async () => {
@@ -237,9 +238,15 @@ export async function applyReturnStockOnce(
         .equals([businessId, line.productId])
         .first();
       if (product && product.businessId === businessId) {
+        const nextVariants = line.variantId
+          ? (product.variants ?? []).map((variant) =>
+              variant.id === line.variantId ? { ...variant, stock: variant.stock + line.qty } : variant,
+            )
+          : product.variants;
         await db.products.put({
           ...product,
           stock: product.stock + line.qty,
+          ...(nextVariants ? { variants: nextVariants } : {}),
           updatedAt: now,
         });
       }
@@ -247,6 +254,7 @@ export async function applyReturnStockOnce(
         id: newEntityId(),
         businessId,
         productId: line.productId,
+        ...(line.variantId ? { variantId: line.variantId } : {}),
         delta: line.qty,
         reason: "devolucion",
         unitCost: line.unitCost,
