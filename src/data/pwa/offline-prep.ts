@@ -11,7 +11,7 @@
  */
 import { getPrepPwaApi } from "./api";
 import { NetworkError } from "../errors";
-import { loadLayawaysWithOfflineFallback } from "./offline-layaways";
+import { LAYAWAYS_SNAPSHOT_KIND, loadLayawaysWithOfflineFallback, saveLayawaysSnapshot } from "./offline-layaways";
 import { getLocalDb } from "../local/db";
 import type { PrepReadiness, PrepTaskRecord, PrepTaskStatus } from "../local/types";
 import { assertUuid } from "../local/ids";
@@ -149,7 +149,11 @@ export function prepTaskDefs(): PrepTaskDef[] {
         // Apartados belong to fashion only. A business mode check prevents a
         // candy/ledger preparation from failing on a forbidden endpoint.
         const business = await getPrepPwaApi().business.get();
-        if (business.mode !== "fashion") return;
+        if (business.mode !== "fashion") {
+          // Keep readiness complete for all modes; only fashion receives real Apartados data.
+          await saveLayawaysSnapshot([]);
+          return;
+        }
         await loadLayawaysWithOfflineFallback({
           online: true,
           fetchRows: () => getPrepPwaApi().layaways.list("all"),
@@ -227,6 +231,7 @@ export function requiredSnapshotKinds(): string[] {
     statsSnapshotKind("hoy"),
     statsSnapshotKind("semana"),
     statsSnapshotKind("mes"),
+    LAYAWAYS_SNAPSHOT_KIND,
   ];
 }
 
