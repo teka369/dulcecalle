@@ -34,7 +34,7 @@ describe("registration approval", () => {
     process.env.REGISTRATION_REQUIRE_APPROVAL = "true";
     process.env.REGISTRATION_ADMIN_EMAIL = "revisa@dulce.test";
     process.env.PLATFORM_ADMIN_EMAILS = "admin@dulce.test";
-    process.env.APP_PUBLIC_URL = "https://dulcecalle.vercel.app";
+    process.env.APP_PUBLIC_URL = "https://ventikaa.vercel.app";
     if (process.env.E2E_DATABASE_URL) {
       process.env.DATABASE_URL = process.env.E2E_DATABASE_URL;
     } else {

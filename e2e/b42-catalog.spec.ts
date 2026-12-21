@@ -291,20 +291,23 @@ test.describe("390px", () => {
 test.describe("1440px", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("customer grid: the real app column is 512 px wide on desktop, so 2 photo-first columns (4:5); the detail is a 480 px side panel", async ({ context, page }) => {
+  test("customer grid: the wide column (1152 px) on desktop gives 4 photo-first columns (4:5); the detail is a 480 px side panel", async ({ context, page }) => {
     await setup(context);
     await open(page);
     await page.getByTestId("catalog-view-toggle").click();
     const grid = page.getByTestId("customer-grid");
     await expect(grid).toBeVisible();
     const cards = grid.getByTestId("customer-card");
+    // The fixture has 3 visible products: all in the same row, each one a QUARTER of the grid (4 columns), not a third.
     const [a, b, c] = await Promise.all([0, 1, 2].map(async (i) => (await cards.nth(i).boundingBox())!));
-    expect(Math.abs(a!.y - b!.y)).toBeLessThan(2); // two per row
-    expect(c!.y).toBeGreaterThan(a!.y + a!.height - 1);
+    expect(Math.abs(a!.y - b!.y)).toBeLessThan(2);
+    expect(Math.abs(a!.y - c!.y)).toBeLessThan(2);
+    const gridBox = (await grid.boundingBox())!;
+    expect(a!.width).toBeLessThanOrEqual(gridBox.width / 3.5);
     const photo = (await cards.first().locator("span.aspect-\\[4\\/5\\]").boundingBox())!;
     expect(Math.abs(photo.height / photo.width - 1.25)).toBeLessThan(0.05);
     expect(a!.width).toBeGreaterThanOrEqual(220);
-    expect(((await grid.boundingBox())!).width).toBeLessThanOrEqual(512);
+    expect(((await grid.boundingBox())!).width).toBeLessThanOrEqual(1120);
     await cards.first().click();
     const d = page.getByTestId("customer-detail");
     await expect(d).toBeVisible();

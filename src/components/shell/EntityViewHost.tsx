@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { BOOT_ENTITY_ATTR, bootRestoreTarget } from "@/data/pwa/boot-restore";
 import { coldLoadParentPath, parseEntityHref } from "@/data/pwa/entity-href";
 import { isOffline } from "@/data/pwa/offline-nav";
+import { SHELL_COLUMN } from "@/components/shell/shell-chrome";
 import { EntityIdProvider } from "@/components/shell/entity-route";
 import { entityViewStore, useEntityView } from "@/store/entityViewStore";
 import type { EntityHref } from "@/data/pwa/entity-href";
@@ -102,8 +103,8 @@ export function EntityViewHost() {
   if (!view) return null;
 
   return (
-    <div className="fixed inset-0 z-[75] overflow-y-auto bg-bg" data-testid="entity-view">
-      <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col px-4 pb-28 pt-4" data-testid="entity-view-body">
+    <div className="fixed inset-0 z-[75] overflow-y-auto overflow-x-hidden bg-bg" data-testid="entity-view">
+      <div className={`mx-auto flex min-h-dvh w-full flex-col px-4 pb-28 pt-4 ${SHELL_COLUMN.detail}`} data-testid="entity-view-body">
         <EntityIdProvider id={view.id}>
           <EntityScreen view={view} />
         </EntityIdProvider>

@@ -21,7 +21,7 @@ import { useRejectedCorrection } from "@/components/ui/use-rejected-correction";
 import { ActionBar, ACTION_BAR_SPACE } from "@/components/ui/ActionBar";
 import { StateBlock } from "@/components/ui/StateBlock";
 import { ListErrorState } from "@/components/ui/ListErrorState";
-import { SkeletonHero, SkeletonRows } from "@/components/ui/Skeleton";
+import { SkeletonHero, SkeletonSheet } from "@/components/ui/Skeleton";
 import { Row } from "@/components/ui/Row";
 import { RowGroup } from "@/components/ui/RowGroup";
 import { ActionToast } from "@/components/ui/ActionToast";
@@ -149,9 +149,9 @@ export default function AgregarDeudaAnteriorPage() {
 
   if (!ready) {
     return (
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col">
         <SkeletonHero title="Deuda anterior" />
-        <SkeletonRows rows={3} />
+        <SkeletonSheet rows={3} />
       </div>
     );
   }

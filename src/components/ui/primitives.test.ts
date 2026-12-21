@@ -76,7 +76,11 @@ describe("V2 primitives", () => {
   });
 
   it("Sheet / SectionHead / RowGroup / Row", () => {
-    expect(html(h(Sheet, null, "x"))).toContain("rounded-t-[28px]");
+    const sheet = html(h(Sheet, null, "x"));
+    expect(sheet).toContain("rounded-t-[28px]");
+    for (const c of ["bleed-x", "relative", "-mt-4", "pt-7"]) expect(sheet.split(/[\s"=<>]+/)).toContain(c);
+    expect(sheet).not.toContain("-mt-6");
+    expect(html(h(Sheet, { cols: 2, children: "x" }))).toContain("md:grid-cols-2");
     expect(html(h(SectionHead, { title: "Hoy", link: { href: "/v", label: "Ver" } }))).toMatch(/<h2[^>]*>Hoy<\/h2>/);
     const row = html(h(RowGroup, null, h(Row, { href: "/ventas/1", title: "Venta", trailing: "$ 1" })));
     expect(row).toContain("<ul");

@@ -7,7 +7,7 @@ export type QuickTile = { href: string; label: string; icon: Glyph };
 export function QuickTiles({ tiles }: { tiles: ReadonlyArray<QuickTile> }) {
   const cols = tiles.length === 2 ? "grid-cols-2" : tiles.length >= 4 ? "grid-cols-4" : "grid-cols-3";
   return (
-    <div className={`mt-3 grid ${cols} gap-2`}>
+    <div className={`mt-3 grid ${cols} gap-2 md:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))]`}>
       {tiles.map((item) => (
         <OfflineLink
           key={item.href}

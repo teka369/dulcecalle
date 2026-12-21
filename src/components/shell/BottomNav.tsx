@@ -119,7 +119,7 @@ export function BottomNav({ mode = "candy" }: { mode?: BusinessMode }) {
                   <NavIcon name={item.icon} />
                 </span>
                 <span
-                  className={`max-w-full whitespace-nowrap text-[clamp(8.5px,2.6vw,10px)] leading-none tracking-[-0.02em] ${
+                  className={`max-w-full whitespace-nowrap text-[clamp(8.5px,2.6vw,10px)] md:text-[11px] leading-none tracking-[-0.02em] ${
                     active ? "font-bold" : "font-semibold"
                   }`}
                 >

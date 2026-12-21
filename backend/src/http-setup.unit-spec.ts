@@ -72,27 +72,31 @@ describe("C09-PR5.2 trust proxy by private subnet (T02)", () => {
 describe("CORS allow-list", () => {
   const prod = { NODE_ENV: "production" };
   const dev = { NODE_ENV: "development" };
-  it("allows prod and our team's Vercel previews", () => {
-    expect(originAllowed("https://dulcecalle.vercel.app", prod)).toBe(true);
-    expect(originAllowed("https://dulcecalle-abc123-teka369s-projects.vercel.app", prod)).toBe(true);
-    expect(originAllowed("https://dulcecalle-git-loop-v1-teka369s-projects.vercel.app", prod)).toBe(true);
+  it("allows prod and our team's Vercel previews (ventika and ventikaa projects)", () => {
+    expect(originAllowed("https://ventikaa.vercel.app", prod)).toBe(true);
+    expect(originAllowed("https://ventika-abc123-teka369s-projects.vercel.app", prod)).toBe(true);
+    expect(originAllowed("https://ventika-git-loop-v1-teka369s-projects.vercel.app", prod)).toBe(true);
+    expect(originAllowed("https://ventikaa-abc123-teka369s-projects.vercel.app", prod)).toBe(true);
+    expect(originAllowed("https://ventikaa-git-loop-v1-teka369s-projects.vercel.app", prod)).toBe(true);
   });
-  it("rejects any other Vercel project called dulcecalle-* (third-party accounts)", () => {
-    expect(originAllowed("https://dulcecalle-evil.vercel.app", prod)).toBe(false);
-    expect(originAllowed("https://dulcecalle-x-attacker-projects.vercel.app", prod)).toBe(false);
-    expect(originAllowed("https://dulcecalle-abc-teka369s-projects.vercel.app.evil.com", prod)).toBe(false);
-    expect(originAllowed("http://dulcecalle.vercel.app", prod)).toBe(false);
+  it("rejects any other Vercel project called ventika-* / ventikaa-* (third-party accounts)", () => {
+    expect(originAllowed("https://ventika-evil.vercel.app", prod)).toBe(false);
+    expect(originAllowed("https://ventikaa-evil.vercel.app", prod)).toBe(false);
+    expect(originAllowed("https://ventika-x-attacker-projects.vercel.app", prod)).toBe(false);
+    expect(originAllowed("https://ventika-abc-teka369s-projects.vercel.app.evil.com", prod)).toBe(false);
+    expect(originAllowed("https://ventikaaa-abc-teka369s-projects.vercel.app", prod)).toBe(false);
+    expect(originAllowed("http://ventikaa.vercel.app", prod)).toBe(false);
   });
   it("localhost only outside production", () => {
     expect(originAllowed("http://localhost:8080", prod)).toBe(false);
     expect(originAllowed("http://127.0.0.1:3000", prod)).toBe(false);
     expect(originAllowed("http://localhost:8080", dev)).toBe(true);
   });
-  it("allows the VENTIKA domain (apex and www, https only) and keeps the dulcecalle origins", () => {
+  it("allows the VENTIKA domain (apex and www, https only) next to the official Vercel origin", () => {
     expect(originAllowed("https://ventika.app", prod)).toBe(true);
     expect(originAllowed("https://www.ventika.app", prod)).toBe(true);
-    expect(originAllowed("https://dulcecalle.vercel.app", prod)).toBe(true);
-    expect(originAllowed("https://dulcecalle-abc123-teka369s-projects.vercel.app", prod)).toBe(true);
+    expect(originAllowed("https://ventikaa.vercel.app", prod)).toBe(true);
+    expect(originAllowed("https://ventika-abc123-teka369s-projects.vercel.app", prod)).toBe(true);
     expect(originAllowed("http://ventika.app", prod)).toBe(false);
     expect(originAllowed("https://evil.ventika.app", prod)).toBe(false);
     expect(originAllowed("https://ventika.app.evil.com", prod)).toBe(false);
@@ -108,13 +112,13 @@ describe("CORS allow-list", () => {
   it("CORS_ORIGIN extras still work", () => {
     expect(originAllowed("https://staging.example.com", { NODE_ENV: "production", CORS_ORIGIN: "https://staging.example.com" })).toBe(true);
   });
-  it("preflight from a foreign dulcecalle-* project gets no Access-Control-Allow-Origin", async () => {
+  it("preflight from a foreign ventika-* project gets no Access-Control-Allow-Origin", async () => {
     const app = await tinyApp(true);
     const http = request(app.getHttpServer());
-    const bad = await http.options("/ip").set("Origin", "https://dulcecalle-evil.vercel.app").set("Access-Control-Request-Method", "GET");
+    const bad = await http.options("/ip").set("Origin", "https://ventika-evil.vercel.app").set("Access-Control-Request-Method", "GET");
     expect(bad.headers["access-control-allow-origin"]).toBeUndefined();
-    const good = await http.options("/ip").set("Origin", "https://dulcecalle.vercel.app").set("Access-Control-Request-Method", "GET");
-    expect(good.headers["access-control-allow-origin"]).toBe("https://dulcecalle.vercel.app");
+    const good = await http.options("/ip").set("Origin", "https://ventikaa.vercel.app").set("Access-Control-Request-Method", "GET");
+    expect(good.headers["access-control-allow-origin"]).toBe("https://ventikaa.vercel.app");
     await app.close();
   });
 });

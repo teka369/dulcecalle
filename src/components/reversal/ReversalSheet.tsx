@@ -192,12 +192,12 @@ export function ReversalSheet(props: ReversalSheetProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end bg-black/40" onClick={props.onClose}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 md:items-center" onClick={props.onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="max-h-[92vh] w-full overflow-y-auto rounded-t-[var(--r-lg)] bg-bg p-4"
+        className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-[var(--r-lg)] md:rounded-[var(--r-lg)] bg-bg p-4"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
           if (e.key === "Escape") props.onClose();

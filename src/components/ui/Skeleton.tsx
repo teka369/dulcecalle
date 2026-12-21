@@ -1,4 +1,5 @@
 import { HeroBlock } from "./HeroBlock";
+import { Sheet } from "./Sheet";
 
 const HERO_BAR = "rounded bg-[color-mix(in_srgb,var(--on-hero)_15%,transparent)] motion-safe:animate-pulse";
 
@@ -28,5 +29,14 @@ export function SkeletonRows({ rows = 4 }: { rows?: number }) {
         </div>
       ))}
     </div>
+  );
+}
+
+/** Loading body: the same Sheet (overlap, corners, padding) as the loaded screen, so nothing jumps. */
+export function SkeletonSheet({ rows = 4 }: { rows?: number }) {
+  return (
+    <Sheet>
+      <SkeletonRows rows={rows} />
+    </Sheet>
   );
 }

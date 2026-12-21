@@ -37,7 +37,7 @@ export function ActionBar({ primary, summary, aboveNav = false }: ActionBarProps
     : "bottom-0 pb-[max(0.75rem,env(safe-area-inset-bottom))]";
   return (
     <div className={`fixed inset-x-0 z-40 ${bottom}`}>
-      <div className="mx-auto flex max-w-lg items-center justify-between gap-3 border-t border-border bg-surface/95 px-4 pt-3 backdrop-blur">
+      <div className="mx-auto flex max-w-lg items-center justify-between gap-3 border-t border-border bg-surface/95 px-4 pt-3 backdrop-blur md:max-w-xl md:rounded-[var(--r-lg)] md:border md:pb-3 md:shadow-[var(--shadow-lg)]">
         {summary != null ? <div className="min-w-0 text-sm font-medium tabular-nums text-ink">{summary}</div> : null}
         <button
           type="button"

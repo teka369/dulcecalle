@@ -155,7 +155,7 @@ function CandyNuevaVenta() {
         ) : filtered.length === 0 ? (
           <StateBlock kind="empty" title="No hay productos con ese nombre." />
         ) : (
-          <div className="grid grid-cols-2 gap-3 min-[560px]:grid-cols-3">
+          <div className="grid grid-cols-2 gap-3 min-[560px]:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
             {filtered.map((p) => (
               <ProductTile
                 key={p.id}

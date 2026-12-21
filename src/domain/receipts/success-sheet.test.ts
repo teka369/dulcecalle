@@ -62,8 +62,8 @@ describe("successView", () => {
 
 describe("share helpers", () => {
   it("link text follows SPEC §5.1 and wa.me carries it encoded, without a phone number", () => {
-    const t = linkShareText("DC-000125", "https://dulcecalle.vercel.app/cliente/comprobante/abc_-1");
-    expect(t).toBe("Tu comprobante DC-000125: https://dulcecalle.vercel.app/cliente/comprobante/abc_-1");
+    const t = linkShareText("DC-000125", "https://ventikaa.vercel.app/cliente/comprobante/abc_-1");
+    expect(t).toBe("Tu comprobante DC-000125: https://ventikaa.vercel.app/cliente/comprobante/abc_-1");
     expect(whatsappHref(t)).toBe(`https://wa.me/?text=${encodeURIComponent(t)}`);
   });
 

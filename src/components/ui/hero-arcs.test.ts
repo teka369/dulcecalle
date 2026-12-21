@@ -37,9 +37,20 @@ describe("concentric arcs (Inicio header)", () => {
     expect(block).not.toMatch(/url\(|<svg|data:image/);
   });
 
-  it("uses white lines at 3% (dark) and 4% (light) opacity", () => {
-    expect(css).toMatch(/--hero-arc-line:\s*rgb\(255 255 255 \/ 0\.04\)/);
-    expect(css).toMatch(/\[data-mode="dark"\] \{ --hero-arc-line: rgb\(255 255 255 \/ 0\.03\)/);
+  it("uses white lines at 12% (light) and 10% (dark) opacity, 1.5px stroke, 28/30/32px step", () => {
+    expect(css).toMatch(/--hero-arc-line:\s*rgb\(255 255 255 \/ 0\.12\)/);
+    expect(css).toMatch(/\[data-mode="dark"\] \{ --hero-arc-line: rgb\(255 255 255 \/ 0\.10\)/);
+    const block = arcsBlock();
+    expect(block).toContain("var(--hero-arc-step) - 1.5px");
+    expect(css).toMatch(/--hero-arc-step:\s*28px/);
+    expect(css).toMatch(/min-width: 48rem\) \{ :root \{ --hero-arc-step: 30px/);
+    expect(css).toMatch(/min-width: 80rem\) \{ :root \{ --hero-arc-step: 32px/);
+  });
+
+  it("fades smoothly to nothing (mask reaches transparent) and never reaches the cream zone", () => {
+    const block = arcsBlock();
+    expect(block).toMatch(/#000 0, rgb\(0 0 0 \/ \.85\) 18%, rgb\(0 0 0 \/ \.45\) 38%, rgb\(0 0 0 \/ \.12\) 58%, transparent 76%/);
+    expect(block).toMatch(/height:\s*var\(--hero-arc-size\)/);
   });
 
   it("falls back to nothing (no unmasked rings) and hides in high-contrast modes", () => {
@@ -49,10 +60,21 @@ describe("concentric arcs (Inicio header)", () => {
     expect(block).toMatch(/prefers-contrast: more/);
   });
 
+  it("is hidden in the high-contrast theme", () => {
+    expect(arcsBlock()).toMatch(/\[data-theme="contraste"\] \.hero-block--arcs::before \{ display: none; \}/);
+  });
+
+  it("anchors the origin to the corner of the column (full-bleed hero), not to the viewport", () => {
+    const block = arcsBlock();
+    expect(block).toMatch(/--arc-x:\s*max\(0px, calc\(\(100vw - var\(--col-w/);
+    expect(block).toContain("circle at calc(100% - var(--arc-x)) 0");
+    expect(css).toMatch(/\.bleed-x \{ margin-inline: calc\(50% - 50vw\); padding-inline: calc\(50vw - 50%\); \}/);
+  });
+
   it("stays in the top-right corner of the header: bounded box, no bottom reach", () => {
     const block = arcsBlock();
     expect(block).toMatch(/top:\s*0;\s*right:\s*0/);
-    expect(block).toMatch(/width:\s*min\(52%, 15rem\)/);
+    expect(block).toMatch(/width:\s*calc\(var\(--hero-arc-size\) \+ var\(--arc-x\)\)/);
     expect(block).not.toMatch(/bottom:|height:\s*100%/);
   });
 

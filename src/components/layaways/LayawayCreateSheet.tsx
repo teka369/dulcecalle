@@ -77,7 +77,7 @@ export function LayawayCreateSheet({
   }
 
   return (
-    <div role="dialog" aria-label="Apartar" className="fixed inset-x-0 bottom-0 z-40 flex max-h-[90dvh] flex-col gap-3 overflow-y-auto rounded-t-2xl border-t border-border bg-surface p-4 shadow-lg">
+    <div role="dialog" aria-label="Apartar" className="fixed inset-x-0 bottom-0 z-40 flex md:inset-x-auto md:left-1/2 md:w-[min(32rem,100%)] md:-translate-x-1/2 md:border max-h-[90dvh] flex-col gap-3 overflow-y-auto rounded-t-2xl border-t border-border bg-surface p-4 shadow-lg">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold">Apartar · {formatCop(total)}</h2>
         <button type="button" className="min-h-11 text-sm text-ink-muted underline" onClick={onClose}>

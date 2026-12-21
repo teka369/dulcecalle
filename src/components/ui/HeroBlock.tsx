@@ -87,7 +87,7 @@ export function HeroBlock({
   const hasHead = back != null || title != null || action != null;
   return (
     <section
-      className={`hero-block${arcs ? " hero-block--arcs" : ""} -mx-4 -mt-4 bg-hero px-4 ${PAD[size]} pt-[max(1rem,env(safe-area-inset-top))] text-on-hero lg:mt-0 lg:rounded-t-[28px] lg:pt-6`}
+      className={`hero-block${arcs ? " hero-block--arcs" : ""} bleed-x -mt-4 bg-hero ${PAD[size]} pt-[max(1rem,env(safe-area-inset-top))] text-on-hero md:[&>:not(header)]:max-w-xl`}
       aria-busy={busy || undefined}
     >
       {offline ? (

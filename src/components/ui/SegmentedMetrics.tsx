@@ -50,7 +50,7 @@ function Cell({ icon, label, value, detail, href, tone = "neutral", loading = fa
 
 /** One container, divided cells. Each metric keeps its own label (never merged). */
 export function SegmentedMetrics({ items, label }: { items: MetricItem[]; label: string }) {
-  const cols = items.length >= 4 ? "grid-cols-2 divide-y" : items.length === 2 ? "grid-cols-2" : "grid-cols-3";
+  const cols = items.length >= 4 ? "grid-cols-2 divide-y md:grid-cols-4 md:divide-y-0" : items.length === 2 ? "grid-cols-2" : "grid-cols-3";
   return (
     <div
       className={`grid ${cols} divide-x divide-border overflow-hidden rounded-[var(--r-lg)] border border-border bg-surface`}

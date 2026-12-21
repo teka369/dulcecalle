@@ -19,12 +19,12 @@ export function trustPrivateProxy(addr: string): boolean {
   return isPrivatePeer(addr);
 }
 
-/** Production PWA (technical Vercel domain; never changes). */
-export const PROD_ORIGIN = "https://dulcecalle.vercel.app";
+/** Production PWA (official Vercel domain). */
+export const PROD_ORIGIN = "https://ventikaa.vercel.app";
 /** VENTIKA public domain: apex and www. Exact matches only (no wildcard subdomains). */
 export const VENTIKA_ORIGINS = ["https://ventika.app", "https://www.ventika.app"] as const;
-/** Our team's Vercel previews only (deployment + git-branch URLs). */
-const TEAM_PREVIEW = /^https:\/\/dulcecalle-[a-z0-9-]+-teka369s-projects\.vercel\.app$/i;
+/** Our team's Vercel previews only (deployment + git-branch URLs) for the `ventika` and `ventikaa` projects. */
+const TEAM_PREVIEW = /^https:\/\/ventikaa?-[a-z0-9-]+-teka369s-projects\.vercel\.app$/i;
 const LOCALHOST = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i;
 
 export function originAllowed(origin: string, env: Env = process.env): boolean {

@@ -58,6 +58,16 @@ for (const width of [390, 1440]) {
         await expect(page.getByTestId("sync-pill-inline")).toHaveCount(0);
         await expect(page.locator(".prep-tab")).toHaveCount(0);
         await expect(page.locator("section.hero-block--arcs")).toHaveCount(1);
+        // The Sheet sits ABOVE the hero (it is positioned) and its first card starts below the hero's edge.
+        const sep = await page.evaluate(() => {
+          const hero = document.querySelector("section.hero-block--arcs")!;
+          const sheet = hero.nextElementSibling!;
+          const first = sheet.firstElementChild!.getBoundingClientRect();
+          const probe = document.elementFromPoint(first.left + 12, first.top + 2);
+          return { gap: first.top - hero.getBoundingClientRect().bottom, inSheet: sheet.contains(probe) };
+        });
+        expect(sep.gap, "first card vs hero edge").toBeGreaterThanOrEqual(8);
+        expect(sep.inSheet, "top edge of the first card is not covered by the hero").toBe(true);
         for (const y of [0, 300, 900, 3000]) {
           await page.evaluate((top) => window.scrollTo(0, top), y);
           await page.waitForTimeout(80);

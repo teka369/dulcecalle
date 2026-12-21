@@ -23,14 +23,14 @@ export function DayLegendSheet({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center">
+    <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center">
       <button type="button" aria-label="Cerrar" className="absolute inset-0 bg-ink/40" onClick={onClose} tabIndex={-1} />
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         data-testid="day-legend"
-        className="relative flex max-h-[85dvh] w-full max-w-lg flex-col gap-3 overflow-y-auto rounded-t-[28px] bg-bg p-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+        className="relative flex max-h-[85dvh] w-full max-w-lg flex-col gap-3 overflow-y-auto rounded-t-[28px] md:rounded-[28px] bg-bg p-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
       >
         <div className="flex items-center justify-between">
           <h2 id={titleId} className="text-lg font-semibold text-ink">

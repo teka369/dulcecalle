@@ -6,7 +6,7 @@ import { Fab } from "./Fab";
 import { AuthGate } from "./AuthGate";
 import { EntityViewHost } from "./EntityViewHost";
 import { useEntityView } from "@/store/entityViewStore";
-import { shellHidesChrome, shellHidesFab } from "./shell-chrome";
+import { SHELL_COLUMN, shellHidesChrome, shellHidesFab, shellWidth } from "./shell-chrome";
 import { ModeUnavailable } from "./ModeUnavailable";
 import { useActiveBranding } from "@/components/brand/use-active-branding";
 import { useBusinessMode } from "@/components/brand/use-business-mode";
@@ -29,9 +29,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     : "pb-[calc(8.75rem+env(safe-area-inset-bottom))] pt-4";
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col overflow-x-hidden bg-bg text-ink">
+    <div className="flex min-h-dvh w-full flex-col overflow-x-hidden bg-bg text-ink">
       <AuthGate>
-      <main className={`flex-1 px-4 ${mainPad}`} hidden={overlayOpen} aria-hidden={overlayOpen || undefined}>
+      <main className={`mx-auto w-full flex-1 px-4 ${SHELL_COLUMN[shellWidth(pathname, mode)]} ${mainPad}`} hidden={overlayOpen} aria-hidden={overlayOpen || undefined}>
         {/* One h1 on screen: the page underneath is not rendered while a ficha overlay owns it. */}
         {overlayOpen ? null : blocked ? <ModeUnavailable feature={blocked} /> : children}
       </main>

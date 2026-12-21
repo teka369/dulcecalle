@@ -272,10 +272,11 @@ export function InicioDashboard({
         </div>
       </InicioHero>
 
-      <Sheet>
+      <Sheet cols={2}>
         {/* B7: a ledger business sees its libreta (Hoy / Este mes), never ventas. */}
         {mode === "ledger" ? <LedgerInicioCards /> : null}
         {mode === "ledger" ? null : (
+        <div className="md:col-span-2">
         <SegmentedMetrics
           label="Señales del día"
           items={[
@@ -316,9 +317,10 @@ export function InicioDashboard({
               : []),
           ]}
         />
+        </div>
         )}
 
-        <div>
+        <div className="md:col-span-2">
           <h2 className="text-xs font-semibold uppercase tracking-wide text-ink-muted">Accesos rápidos</h2>
           <QuickTiles tiles={quick} />
         </div>
@@ -326,7 +328,7 @@ export function InicioDashboard({
         {show.sellBanner ? (
         <Link
           href={banner.href}
-          className="flex min-h-16 items-center gap-3 rounded-[var(--r-lg)] bg-hero px-3 py-3 text-on-hero"
+          className="flex min-h-16 items-center gap-3 rounded-[var(--r-lg)] bg-hero px-3 py-3 text-on-hero md:col-span-2 md:max-w-lg"
         >
           <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-hero-accent text-hero">
             <GlyphIcon name={banner.icon} />
@@ -340,7 +342,7 @@ export function InicioDashboard({
         ) : null}
 
         {show.fiado ? (
-        <section className="flex flex-col gap-2" aria-label="Fiados pendientes">
+        <section className="flex flex-col gap-2 md:col-span-1" aria-label="Fiados pendientes">
           <SectionHead title="Fiados pendientes" link={{ href: "/clientes", label: "Ver todos" }} />
           <div className="overflow-hidden rounded-[var(--r-lg)] border border-border bg-surface">
             {snap.debtorCount === 0 ? (
@@ -366,7 +368,7 @@ export function InicioDashboard({
         ) : null}
 
         {show.inventory ? (
-        <section className="flex flex-col gap-2" aria-label="Atención en inventario">
+        <section className="flex flex-col gap-2 md:col-span-1" aria-label="Atención en inventario">
           <SectionHead title="Atención en inventario" link={{ href: "/inventario", label: "Ver inventario" }} />
           <div className="overflow-hidden rounded-[var(--r-lg)] border border-border bg-surface">
             {snap.lowStockCount === 0 ? (
@@ -411,23 +413,36 @@ export function InicioDashboard({
 
 export function InicioSkeleton() {
   const bar = "rounded bg-[color-mix(in_srgb,var(--on-hero)_15%,transparent)] motion-safe:animate-pulse";
+  const mode = useBusinessMode();
+  // Same geometry as the loaded Inicio (header, Hoy, chart, «Ver estadísticas» row, Sheet grid): nothing jumps.
   return (
     <div className="flex flex-col" aria-label="Cargando">
       <InicioHero busy>
-        <div className={`h-7 w-40 ${bar}`} />
-        <div className={`mt-2 h-4 w-28 ${bar}`} />
-        <div className={`mt-7 h-4 w-16 ${bar}`} />
-        <div className={`mt-3 h-12 w-44 ${bar}`} />
-        <div className={`mt-6 h-[72px] w-full ${bar}`} />
+        <div className="flex items-start gap-3">
+          <div className={`size-11 shrink-0 rounded-full ${bar}`} />
+          <div className="min-w-0">
+            <div className={`h-7 w-40 ${bar}`} />
+            <div className={`mt-2 h-4 w-28 ${bar}`} />
+            <div className={`mt-1 h-3 w-24 ${bar}`} />
+          </div>
+        </div>
+        {mode !== "ledger" ? (
+          <>
+            <div className={`mt-7 h-4 w-16 ${bar}`} />
+            <div className={`mt-3 h-12 w-44 ${bar}`} />
+            <div className={`mt-6 h-[72px] w-full ${bar}`} />
+          </>
+        ) : null}
+        <div className="-mb-2 h-11" aria-hidden />
       </InicioHero>
-      <div className="-mx-4 -mt-6 flex flex-col gap-6 rounded-t-[28px] bg-bg px-4 pt-5">
-        <div className="h-[4.5rem] rounded-[var(--r-lg)] bg-surface-2" />
-        <div className="grid grid-cols-3 gap-2">
+      <Sheet cols={2}>
+        <div className="h-[4.5rem] rounded-[var(--r-lg)] bg-surface-2 md:col-span-2" />
+        <div className="grid grid-cols-3 gap-2 md:col-span-2">
           {Array.from({ length: 3 }).map((_, i) => (
             <div key={i} className="h-[5.75rem] rounded-[var(--r-lg)] bg-surface-2" />
           ))}
         </div>
-      </div>
+      </Sheet>
     </div>
   );
 }

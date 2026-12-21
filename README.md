@@ -10,7 +10,7 @@ VENTIKA es una PWA (Next.js App Router + NestJS) para llevar ventas, inventario,
 - **VENTIKA** es el nombre de la plataforma. Aparece en el login, el registro, la ayuda y el material de la plataforma. No representa una tienda específica.
 - **Cada negocio conserva su propio nombre y logo.** Después de entrar a un negocio, sus pantallas, su catálogo compartido y sus comprobantes muestran el nombre y el logo de ESE negocio, no los de VENTIKA.
 - Lineamientos de marca, paleta y archivos del logo: [VENTIKA-BRAND.md](VENTIKA-BRAND.md).
-- Los identificadores técnicos (servicio de Render `dulcecalle-teka369`, dominio de Vercel `dulcecalle.vercel.app`, bases locales `dulcecalle` / `dulcecalle-local`, prefijo `DC` de documentos ya emitidos) conservan el nombre anterior; el repositorio ya se llama `teka369/ventika`. Cambiarlos rompería despliegues y datos existentes.
+- Los identificadores técnicos (servicio de Render `dulcecalle-teka369`, bases locales `dulcecalle` / `dulcecalle-local`, prefijo `DC` de documentos ya emitidos) conservan el nombre anterior; el dominio de producción de la PWA es `ventikaa.vercel.app` y el repositorio ya se llama `teka369/ventika`. Cambiarlos rompería despliegues y datos existentes.
 
 ## Qué puede hacer cada negocio (3 modos)
 
@@ -34,7 +34,7 @@ Los apartados no son una deuda: nunca aparecen en fiado, en «Por cobrar» ni en
 
 ## Stack
 
-- Next.js (App Router) + TypeScript + Tailwind — PWA en [Vercel](https://dulcecalle.vercel.app)
+- Next.js (App Router) + TypeScript + Tailwind — PWA en [Vercel](https://ventikaa.vercel.app)
 - NestJS 11 + Prisma 6 + PostgreSQL 16 — **fuente de verdad del negocio** (Render: `dulcecalle-teka369`)
 - Dexie repositories — **solo tests de dominio** (IDs numéricos). La UI no los usa.
 - Capas UI: pages → store → `HttpRepository` → `/v1`
