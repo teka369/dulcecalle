@@ -300,6 +300,8 @@ export type LocalStockMove = {
   id: string;
   businessId: string;
   productId: string;
+  /** Fashion size/color variant affected by this stock movement. */
+  variantId?: string | null;
   delta: number;
   reason: string;
   unitCost: number;
