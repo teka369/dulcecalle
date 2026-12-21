@@ -2,15 +2,16 @@
 
 import { usePathname } from "next/navigation";
 import { usePrep } from "@/store/prepStore";
+import { prepChipVisible } from "@/data/pwa/prep-visibility";
 import { Badge } from "@/components/ui/Badge";
 import { SectionHead } from "@/components/ui/SectionHead";
 
 const TASK_TONE = { done: "ok", failed: "danger", running: "warning" } as const;
 const TASK_WORD = { done: "Lista", failed: "Error", running: "Preparando" } as const;
 const TAB_TONE: Record<string, string> = {
-  failed: "border-danger/40 text-danger",
-  ready: "border-ok/40 text-ok",
+  failed: "border-danger/30 bg-danger-soft text-danger",
 };
+const TAB_DEFAULT = "border-border bg-surface text-ink";
 
 const GROUP_TITLES = {
   app: "Aplicación",
@@ -32,7 +33,7 @@ function shortFor(phase: string, stale: boolean): string {
   if (phase === "preparing" && stale) return "Actualizando";
   if (phase === "preparing") return "Preparando";
   if (phase === "ready") return "Listo";
-  if (phase === "failed") return "Pendiente";
+  if (phase === "failed") return "Falta preparar";
   return "Offline";
 }
 
@@ -45,12 +46,14 @@ export function PrepIndicator({ inline = false }: { inline?: boolean } = {}) {
   const pathname = usePathname();
   const { phase, stale, tasks, panelOpen, openPanel, closePanel, start } = usePrep();
   if (!inline && pathname === "/") return null;
-  if (phase === "idle") return null;
+  // Normal state (idle / ready): no chip. The panel can still be opened from Más → Datos.
+  const showChip = prepChipVisible(phase);
+  if (!showChip && !panelOpen) return null;
   const label = labelFor(phase, stale);
   const mark = phase === "failed" ? "!" : phase === "ready" ? "✓" : "↻";
   return (
     <>
-      {!panelOpen && inline && (
+      {showChip && !panelOpen && inline && (
         <button
           type="button"
           onClick={openPanel}
@@ -58,21 +61,21 @@ export function PrepIndicator({ inline = false }: { inline?: boolean } = {}) {
           aria-expanded={false}
           aria-controls="prep-panel"
           data-testid="prep-tab-inline"
-          className={`flex min-h-11 max-w-[8rem] items-center gap-1 rounded-[var(--r-pill)] border bg-surface px-3 text-xs font-semibold ${TAB_TONE[phase] ?? "border-border text-ink"}`}
+          className={`flex min-h-11 max-w-[11rem] items-center gap-1 rounded-[var(--r-pill)] border px-3 text-xs font-semibold ${TAB_TONE[phase] ?? TAB_DEFAULT}`}
         >
           <span aria-hidden className="truncate">
             {mark} {shortFor(phase, stale)}
           </span>
         </button>
       )}
-      {!panelOpen && !inline && (
+      {showChip && !panelOpen && !inline && (
         <button
           type="button"
           onClick={openPanel}
           aria-label={label}
           aria-expanded={false}
           aria-controls="prep-panel"
-          className={`prep-tab fixed z-50 flex min-h-11 max-w-[6rem] items-center gap-1 rounded-[var(--r-pill)] border bg-surface px-3 text-xs font-semibold shadow-[var(--shadow-md)] bottom-[calc(5.5rem+env(safe-area-inset-bottom))] ${TAB_TONE[phase] ?? "border-border text-ink"}`}
+          className={`prep-tab fixed z-50 flex min-h-11 max-w-[9rem] items-center gap-1 rounded-[var(--r-pill)] border px-3 text-xs font-semibold shadow-[var(--shadow-md)] bottom-[calc(5.5rem+env(safe-area-inset-bottom))] ${TAB_TONE[phase] ?? TAB_DEFAULT}`}
           style={{ right: "max(calc(0.75rem + env(safe-area-inset-right)), calc((100vw - 32rem) / 2 + 0.75rem))" }}
         >
           {/* Same row as the SyncPill (right slot it leaves free), inside the

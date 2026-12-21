@@ -66,6 +66,8 @@ funcionan sin código especial.
 
 ## Offline y sync
 
+No confundir con la «preparación offline» del dispositivo (descargar lo necesario para trabajar sin conexión), que es automática y silenciosa; ver el README, «Datos: servidor + copia en este teléfono». Esta sección trata de las **Preparaciones** de producción.
+
 `prepararWithOfflineFallback`: online `POST /preparations`; sin conexión,
 una transacción Dexie aplica stock/promedio, guarda la fila + movimientos
 y encola `preparation:create` (idempotente por `requestId`). El sender la

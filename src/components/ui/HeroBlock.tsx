@@ -18,6 +18,11 @@ export type HeroBlockProps = {
   /** Offline band: «Sin conexión · actualizado …» or a custom text when no timestamp exists. */
   offline?: { capturedAt: number } | { text: string } | null;
   busy?: boolean;
+  /**
+   * Opt-in decorative concentric arcs (pure CSS, behind the content). ONLY Inicio's
+   * header uses it (InicioHero); every other HeroBlock stays plain.
+   */
+  arcs?: boolean;
   children?: ReactNode;
 };
 
@@ -67,6 +72,7 @@ export function HeroBlock({
   action,
   offline,
   busy,
+  arcs,
   children,
 }: HeroBlockProps) {
   useEffect(() => {
@@ -81,7 +87,7 @@ export function HeroBlock({
   const hasHead = back != null || title != null || action != null;
   return (
     <section
-      className={`hero-block -mx-4 -mt-4 bg-hero px-4 ${PAD[size]} pt-[max(1rem,env(safe-area-inset-top))] text-on-hero lg:mt-0 lg:rounded-t-[28px] lg:pt-6`}
+      className={`hero-block${arcs ? " hero-block--arcs" : ""} -mx-4 -mt-4 bg-hero px-4 ${PAD[size]} pt-[max(1rem,env(safe-area-inset-top))] text-on-hero lg:mt-0 lg:rounded-t-[28px] lg:pt-6`}
       aria-busy={busy || undefined}
     >
       {offline ? (

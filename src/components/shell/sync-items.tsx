@@ -223,7 +223,7 @@ export function SyncOperationRow({ item, flushing }: { item: EnrichedTrayItem; f
       )}
 
       {(item.status === "failed" || item.orphaned) && !confirming && item.entity === "clientEvent" && (
-        <p className="mt-3 text-sm text-ink-muted">Es un respaldo en el servidor: no se puede descartar. Reintenta cuando haya conexión.</p>
+        <p className="mt-3 text-sm text-ink-muted">Es un aviso que debe llegar a tu cuenta: no se puede descartar. Reintenta cuando haya conexión.</p>
       )}
       {(item.status === "failed" || item.orphaned) && !confirming && (
         <div className={`mt-3 grid gap-2 ${item.canRetry ? "grid-cols-2" : "grid-cols-1"}`}>

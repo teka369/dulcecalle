@@ -56,7 +56,7 @@ describe("orphaned children: Reintentar only when it can work", () => {
     const item = await trayItem(child);
     expect(item.status).toBe("failed");
     expect(item.canRetry).toBe(false);
-    expect(item.orphanNote).toMatch(/Dependía de «Cliente nuevo», que se descartó y nunca llegó al servidor/);
+    expect(item.orphanNote).toMatch(/Dependía de «Cliente nuevo», que se descartó y nunca llegó a tu cuenta/);
     expect(item.orphanNote).toMatch(/Descártalo y vuelve a crearlo/);
   });
 
@@ -70,7 +70,7 @@ describe("orphaned children: Reintentar only when it can work", () => {
     await discardOutboxOperation(BIZ, session);
     const item = await trayItem(child);
     expect(item.canRetry).toBe(false);
-    expect(item.orphanNote).toMatch(/«Apertura de caja».*nunca llegó al servidor/);
+    expect(item.orphanNote).toMatch(/«Apertura de caja».*nunca llegó a tu cuenta/);
   });
 
   it("aporte that does NOT reference the discarded open → Reintentar + Descartar", async () => {
@@ -95,7 +95,7 @@ describe("orphaned children: Reintentar only when it can work", () => {
     const item = await trayItem(child);
     expect(item.orphaned).toBe(true);
     expect(item.canRetry).toBe(false);
-    expect(item.orphanNote).toMatch(/nunca llegó al servidor/);
+    expect(item.orphanNote).toMatch(/nunca llegó a tu cuenta/);
   });
 
   it("legacy orphan that cannot be determined → safe option: only Descartar, and says so", async () => {

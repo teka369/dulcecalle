@@ -305,6 +305,24 @@
   --nav-active-ink: var(--bg);
 }
 
+/* Inicio header only (HeroBlock `arcs`): faint concentric arcs from the top-right corner.
+   Pure CSS, decorative, behind the content, no animation. The area below the header stays clean. */
+:root { --hero-arc-line: rgb(255 255 255 / 0.04); --hero-arc-step: 26px; }
+[data-mode="dark"] { --hero-arc-line: rgb(255 255 255 / 0.03); }
+
+.hero-block--arcs { position: relative; isolation: isolate; overflow: hidden; }
+@supports (mask-image: radial-gradient(#000, transparent)) or (-webkit-mask-image: radial-gradient(#000, transparent)) {
+  .hero-block--arcs::before {
+    content: ""; position: absolute; top: 0; right: 0; z-index: -1; pointer-events: none;
+    width: min(52%, 15rem); aspect-ratio: 1;
+    background: repeating-radial-gradient(circle at 100% 0, transparent 0 calc(var(--hero-arc-step) - 1px),
+                var(--hero-arc-line) calc(var(--hero-arc-step) - 1px) var(--hero-arc-step));
+    -webkit-mask-image: radial-gradient(circle farthest-side at 100% 0, #000 0, rgb(0 0 0 / .65) 30%, rgb(0 0 0 / .2) 60%, transparent 85%);
+            mask-image: radial-gradient(circle farthest-side at 100% 0, #000 0, rgb(0 0 0 / .65) 30%, rgb(0 0 0 / .2) 60%, transparent 85%);
+  }
+}
+@media (forced-colors: active), (prefers-contrast: more) { .hero-block--arcs::before { display: none; } }
+
 /* Closed themes: full scheme, ignore data-mode (declared after dark rules). */
 [data-theme="cacao"],
 [data-mode="dark"][data-theme="cacao"] {

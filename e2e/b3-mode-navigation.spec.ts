@@ -74,8 +74,11 @@ test.describe("390px", () => {
     const fiados = page.getByRole("region", { name: "Fiados pendientes" });
     await expect(fiados.getByRole("link", { name: /Marta Cliente QA/ })).toBeVisible({ timeout: 15_000 });
     await expect(page.locator(".sync-pill")).toHaveCount(0);
+    // Healthy: no chip. With an issue (offline) the chip sits inline in the hero.
+    await expect(page.getByTestId("sync-pill-inline")).toHaveCount(0);
+    await context.setOffline(true);
     const pill = page.getByTestId("sync-pill-inline");
-    await expect(pill).toBeVisible();
+    await expect(pill).toBeVisible({ timeout: 15_000 });
     const overlaps = async () => {
       const a = await pill.boundingBox();
       const b = await fiados.boundingBox();
@@ -86,8 +89,11 @@ test.describe("390px", () => {
       await page.evaluate((top) => window.scrollTo(0, top), y);
       expect(await overlaps()).toBe(false);
     }
-    // Other screens keep the floating pill.
+    // Other screens keep the floating pill (for real issues).
+    await context.setOffline(false);
     await page.goto("/mas");
+    await expect(page.locator(".sync-pill")).toHaveCount(0);
+    await context.setOffline(true);
     await expect(page.locator(".sync-pill")).toHaveCount(1, { timeout: 15_000 });
   });
 });

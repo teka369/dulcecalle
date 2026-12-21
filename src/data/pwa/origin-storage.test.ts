@@ -4,12 +4,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   STORAGE_BACKUP_NOTE,
   STORAGE_NOT_A_BACKUP_BUTTON,
-  STORAGE_PERSISTENT_LIMIT,
+  STORAGE_NOT_A_BACKUP_TITLE,
   formatStorageProbeDetail,
   readOriginStorage,
   requestOriginPersistence,
   storageMissingUsageLine,
-  storagePercentLine,
   storageProtectionCopy,
   storageQuotaLine,
   storageRequestMessage,
@@ -42,8 +41,8 @@ describe("origin storage read", () => {
     expect(snapshot.usage).toBe(124 * 1048576);
     expect(snapshot.quota).toBe(2800 * 1048576);
     expect(snapshot.usagePercent).toBeCloseTo(124 / 2800);
-    expect(storageUsageLine(snapshot)).toBe("Uso aproximado: 124.0 MB");
-    expect(storageQuotaLine(snapshot)).toMatch(/Límite aproximado que el navegador asigna a este sitio/);
+    expect(storageUsageLine(snapshot)).toBe("Espacio usado en este dispositivo: ~124 MB de ~2,7 GB disponibles (aprox.)");
+    expect(storageQuotaLine(snapshot)).toMatch(/el espacio que el dispositivo reserva para la app/);
     expect(storageQuotaLine(snapshot)).not.toMatch(/espacio libre/i);
   });
 
@@ -58,7 +57,7 @@ describe("origin storage read", () => {
     );
     expect(snapshot.persistent).toBe(true);
     expect(persist).not.toHaveBeenCalled();
-    expect(storageProtectionCopy(snapshot).title).toBe("Almacenamiento protegido");
+    expect(storageProtectionCopy(snapshot).title).toBe("Datos protegidos en este dispositivo");
   });
 
   it("records persisted() false", async () => {
@@ -69,7 +68,7 @@ describe("origin storage read", () => {
       }),
     );
     expect(snapshot.persistent).toBe(false);
-    expect(storageProtectionCopy(snapshot).body).toMatch(/puede eliminarlos automáticamente/);
+    expect(storageProtectionCopy(snapshot).body).toMatch(/podría borrarlos solo/);
   });
 
   it("does not invent numbers when the API is missing", async () => {
@@ -83,8 +82,7 @@ describe("origin storage read", () => {
     expect(snapshot.warning).toBe(false);
     expect(storageUsageLine(snapshot)).toBeNull();
     expect(storageQuotaLine(snapshot)).toBeNull();
-    expect(storagePercentLine(snapshot)).toBeNull();
-    expect(storageProtectionCopy(snapshot).body).toMatch(/no permite consultar/);
+    expect(storageProtectionCopy(snapshot).body).toMatch(/no permite activar esta protección/);
   });
 
   it("keeps an honest gap when persisted() throws", async () => {
@@ -100,8 +98,8 @@ describe("origin storage read", () => {
     expect(snapshot.persistent).toBeNull();
     expect(snapshot.error).toBe("persisted");
     expect(snapshot.usage).toBe(2 * 1048576);
-    expect(storageProtectionCopy(snapshot).body).toMatch(/No asumo que estén protegidos/);
-    expect(formatStorageProbeDetail(snapshot)).toBe("2.0 MB de 10.0 MB · protección: no se pudo consultar");
+    expect(storageProtectionCopy(snapshot).body).toMatch(/No lo damos por protegido/);
+    expect(formatStorageProbeDetail(snapshot)).toBe("2 MB de 10 MB · protección: no se pudo consultar");
   });
 
   it("reads usage and quota from estimate()", async () => {
@@ -111,8 +109,7 @@ describe("origin storage read", () => {
         estimate: async () => ({ usage: 5 * 1048576, quota: 20 * 1048576 }),
       }),
     );
-    expect(storageUsageLine(snapshot)).toBe("Uso aproximado: 5.0 MB");
-    expect(storageQuotaLine(snapshot)).toContain("20.0 MB");
+    expect(storageUsageLine(snapshot)).toBe("Espacio usado en este dispositivo: ~5 MB de ~20 MB disponibles (aprox.)");
   });
 
   it("hides numbers when estimate() fails", async () => {
@@ -130,7 +127,7 @@ describe("origin storage read", () => {
     expect(snapshot.quota).toBeNull();
     expect(snapshot.usagePercent).toBeNull();
     expect(storageUsageLine(snapshot)).toBeNull();
-    expect(storageMissingUsageLine(snapshot)).toMatch(/No muestro una cifra/);
+    expect(storageMissingUsageLine(snapshot)).toMatch(/no mostramos una cifra para no inventarla/);
     expect(() => formatStorageProbeDetail(snapshot)).toThrow(/no expone uso de almacenamiento/);
   });
 
@@ -144,9 +141,9 @@ describe("origin storage read", () => {
     expect(missing.usage).toBe(4 * 1048576);
     expect(missing.quota).toBeNull();
     expect(missing.usagePercent).toBeNull();
-    expect(storagePercentLine(missing)).toBeNull();
+    expect(storageUsageLine(missing)).toMatch(/~4 MB \(aprox\.\)$/);
     expect(storageQuotaLine(missing)).toBeNull();
-    expect(formatStorageProbeDetail(missing)).toBe("4.0 MB usados · protección: no");
+    expect(formatStorageProbeDetail(missing)).toBe("4 MB usados · protección: no");
 
     const zero = await readOriginStorage(
       probe({
@@ -192,8 +189,8 @@ describe("origin storage read", () => {
       warning: true,
       error: null,
     };
-    expect(storageWarningLine(high)).toMatch(/Queda poco espacio para este sitio/);
-    expect(storageWarningLine(high)).toMatch(/no el espacio libre del teléfono/);
+    expect(storageWarningLine(high)).toMatch(/Queda poco espacio\. Ya usaste cerca del 80 %/);
+    expect(storageWarningLine(high)).toMatch(/Libera espacio en el dispositivo/);
     expect(storageWarningLine({ ...high, warning: false, usagePercent: 0.2 })).toBeNull();
   });
 });
@@ -221,7 +218,7 @@ describe("origin storage request", () => {
     expect(action.persistResult).toBe(true);
     expect(action.persistent).toBe(true);
     expect(action.error).toBeNull();
-    expect(storageRequestMessage(action)).toMatch(/ha concedido protección/);
+    expect(storageRequestMessage(action)).toMatch(/Protección activada/);
   });
 
   it("persist() false is not an error and does not mean data was deleted", async () => {
@@ -237,8 +234,8 @@ describe("origin storage request", () => {
     expect(action.persistent).toBe(false);
     expect(action.usage).toBe(1);
     const message = storageRequestMessage(action) ?? "";
-    expect(message).toMatch(/no concedió esta protección/);
-    expect(message).toMatch(/siguen disponibles/);
+    expect(message).toMatch(/no activó la protección esta vez/);
+    expect(message).toMatch(/Tus datos siguen aquí/);
     expect(message.toLowerCase()).not.toMatch(/borraron|se perdieron/);
   });
 
@@ -264,7 +261,7 @@ describe("origin storage request", () => {
     expect(action.persistResult).toBeNull();
     expect(action.error).toBe("persist");
     expect(action.usage).toBe(3);
-    expect(storageRequestMessage(action)).toMatch(/No se pudo solicitar la protección/);
+    expect(storageRequestMessage(action)).toMatch(/No pudimos pedir la protección/);
     expect(storageRequestMessage(action)).toMatch(/No se borró nada/);
   });
 
@@ -304,13 +301,16 @@ describe("storage screens stay honest", () => {
       storageProtectionCopy({ ...falseState, persistent: true }).body,
       STORAGE_BACKUP_NOTE,
       STORAGE_NOT_A_BACKUP_BUTTON,
-      STORAGE_PERSISTENT_LIMIT,
+      STORAGE_NOT_A_BACKUP_TITLE,
       storageQuotaLine(falseState) ?? "",
-      storagePercentLine(falseState) ?? "",
     ].join("\n");
-    expect(lines).toMatch(/automáticamente/);
-    expect(STORAGE_BACKUP_NOTE).toMatch(/no es una copia de seguridad/i);
-    expect(STORAGE_BACKUP_NOTE).toMatch(/fase posterior/);
+    expect(lines).toMatch(/solo por falta de espacio/);
+    expect(STORAGE_NOT_A_BACKUP_TITLE).toMatch(/no es una copia de seguridad/i);
+    expect(STORAGE_NOT_A_BACKUP_BUTTON).toMatch(/No es una copia de seguridad/);
+    expect(STORAGE_BACKUP_NOTE).toMatch(/lo que aún no se envió se perdería/);
+    expect(STORAGE_BACKUP_NOTE).toMatch(/sigue en tu cuenta/);
+    // A copy that does not exist yet is not promised.
+    expect(lines).not.toMatch(/fase posterior|próximamente/i);
     expect(lines).not.toMatch(banned);
   });
 
@@ -320,25 +320,31 @@ describe("storage screens stay honest", () => {
     const card = readFileSync(resolve(process.cwd(), "src/components/shell/StorageProtectionCard.tsx"), "utf8");
     const summary = readFileSync(resolve(process.cwd(), "src/components/shell/SyncStatusSummary.tsx"), "utf8");
     const prep = readFileSync(resolve(process.cwd(), "src/data/pwa/offline-prep.ts"), "utf8");
+    const datosPage = readFileSync(resolve(process.cwd(), "src/app/mas/datos/page.tsx"), "utf8");
     expect(page).toContain("StorageProtectionCard");
-    expect(center).toContain("StorageProtectionCard");
+    expect(datosPage).toContain("StorageProtectionCard");
+    // The floating panel has no protection button: it only links to Más → Datos.
+    expect(center).not.toContain("StorageProtectionCard");
+    expect(center).toContain("/mas/datos");
     expect(page).not.toMatch(/\.persist\s*\(/);
     expect(center).not.toMatch(/\.persist\s*\(/);
     expect(page).not.toContain("navigator.storage");
     expect(center).not.toContain("navigator.storage");
     const effect = card.slice(card.indexOf("useEffect(() =>"), card.indexOf("async function onProtect"));
-    expect(effect).toContain("readOriginStorage()");
+    expect(effect).toContain("storagePersistStore.refresh(");
     expect(effect).not.toContain("requestOriginPersistence");
+    expect(effect).not.toContain("requestManually");
     expect(effect).not.toMatch(/\.persist\s*\(/);
     const click = card.slice(card.indexOf("async function onProtect"));
-    expect(click).toContain("requestOriginPersistence()");
+    expect(click).toContain("storagePersistStore.requestManually(");
     expect(click).not.toMatch(/\.persist\s*\(/);
-    expect(card).toMatch(/En el servidor/);
+    expect(card).toMatch(/En tu cuenta/);
+    expect(card).toContain("STORAGE_BACKUP_NOTE");
     expect(card).toMatch(/Guardado solo aquí/);
     expect(card).toMatch(/Protección del dispositivo/);
     expect(card).toMatch(/Copia de seguridad/);
     expect(`${page}\n${center}\n${card}\n${summary}`).not.toMatch(banned);
-    expect(summary).toMatch(/En el servidor/);
+    expect(summary).toMatch(/En tu cuenta/);
     expect(summary).toMatch(/Guardado solo aquí/);
     expect(prep).toContain("readOriginStorage()");
     expect(prep).not.toMatch(/\.persist\s*\(/);
@@ -352,7 +358,8 @@ describe("storage screens stay honest", () => {
     expect(datos).toMatch(/todavía no se han enviado/);
     expect(datos).toMatch(/copia para trabajar sin conexión/);
     expect(datos).toContain('href="/sincronizacion"');
-    expect(datos).toMatch(/Ver almacenamiento de este teléfono/);
+    expect(datos).toMatch(/Sincronización y almacenamiento/);
+    expect(datos).toMatch(/Ver pendientes y detalle/);
     expect(datos).not.toMatch(banned);
   });
 });

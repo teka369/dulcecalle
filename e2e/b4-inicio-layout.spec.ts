@@ -5,7 +5,7 @@ import { warmUp } from "./loop-v1-helpers";
 /**
  * B4 (decision 7): Inicio must look right in candy, fashion and ledger at 390 and 1440 px after the
  * offline-prep tab moved inline: no horizontal overflow, nothing floating over a link/button of the page,
- * the inline pills inside the hero. Screenshots go to /workspace/dc-b1-notes/b4-shots (not committed).
+ * the status chips (only shown for real issues) inside the hero.
  */
 async function layout(page: Page) {
   return page.evaluate(() => {
@@ -53,16 +53,19 @@ for (const width of [390, 1440]) {
         await warmUp(page);
         await page.goto("/");
         await expect(page.getByTestId("inicio-business-name")).toHaveText("Tienda QA", { timeout: 15_000 });
-        await expect(page.getByTestId("sync-pill-inline")).toBeVisible();
-        await expect(page.getByTestId("prep-tab-inline")).toBeVisible({ timeout: 20_000 });
+        // Healthy state: the header stays clean (no «Listo», no «En el servidor») and shows the arcs.
+        await expect(page.getByTestId("prep-tab-inline")).toHaveCount(0, { timeout: 30_000 });
+        await expect(page.getByTestId("sync-pill-inline")).toHaveCount(0);
         await expect(page.locator(".prep-tab")).toHaveCount(0);
+        await expect(page.locator("section.hero-block--arcs")).toHaveCount(1);
         for (const y of [0, 300, 900, 3000]) {
           await page.evaluate((top) => window.scrollTo(0, top), y);
           await page.waitForTimeout(80);
           const l = await layout(page);
           expect(l.overflowX, `overflow at scroll ${y}`).toBeLessThanOrEqual(0);
           expect(l.hits, `overlaps at scroll ${y}`).toEqual([]);
-          for (const p of l.pills) expect(p.inView, p.id).toBe(true);
+          // Chips are absent in the healthy state; if one is ever shown it must sit inside the viewport.
+          for (const p of l.pills) expect(p.inView ?? true, p.id).toBe(true);
         }
         await page.evaluate(() => window.scrollTo(0, 0));
         // Screenshots go to B4_SHOTS_DIR when set (local review), otherwise to the test's own output dir (CI).

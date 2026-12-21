@@ -3,7 +3,7 @@ import { installFakeApi, readiness } from "./fixtures";
 
 /**
  * C01.2 / C011-INV-02 — a server trace (clientEvent) rejected with a 403 is
- * not lost: it is counted as «respaldo pendiente», the Historial row offers
+ * not lost: it is counted as «registro por confirmar», the Historial row offers
  * «Reintentar respaldo», and once the server accepts it the trace is sent.
  */
 const closedDay = (route: import("@playwright/test").Route) =>
@@ -49,14 +49,14 @@ test("403 on the trace: «respaldos pendientes» counter, «Reintentar respaldo�
   await expect.poll(() => attempts.filter((k) => k === "rejected").length, { timeout: 60_000 }).toBeGreaterThanOrEqual(1);
 
   await page.goto("/sincronizacion");
-  await expect(page.getByTestId("backups-pending")).toContainText("1 respaldo pendiente", { timeout: 20_000 });
+  await expect(page.getByTestId("backups-pending")).toContainText("1 registro por confirmar", { timeout: 20_000 });
   const row = page.getByTestId("sync-operations").locator("li", { hasText: "Movimiento de caja" });
   await row.getByRole("button", { name: "Descartar" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Descartar" }).click();
   await expect.poll(() => attempts.filter((k) => k === "discarded").length, { timeout: 60_000 }).toBeGreaterThanOrEqual(1);
 
   await page.reload();
-  await expect(page.getByTestId("backups-pending")).toContainText("2 respaldos pendientes", { timeout: 20_000 });
+  await expect(page.getByTestId("backups-pending")).toContainText("2 registros por confirmar", { timeout: 20_000 });
   const history = page.getByTestId("history-row").first();
   await expect(history.getByTestId("history-backup")).toHaveText("Sin respaldar en el servidor todavía");
   await expect(history.getByTestId("history-backup-failed")).toContainText("No se pudo respaldar: Sin permiso.");

@@ -52,6 +52,9 @@ import {
   lastCompletedSyncLine,
   syncOperationNotes,
   syncPillLabel as pillFromCopy,
+  syncPillAriaLabel,
+  syncPillIsQuiet,
+  syncPillTone,
   syncPlaceCopy,
 } from "@/data/pwa/sync-copy";
 import { __clearLastCompletedSyncForTests, readLastCompletedSync } from "@/data/pwa/last-completed-sync";
@@ -72,7 +75,8 @@ function counts(total = 0, permanent = 0) {
 
 describe("sync UX: pill labels match real states", () => {
   it("shows where the work is, without calling it a backup", () => {
-    expect(syncPillLabel(true, counts(0), null)).toBe("✓ En el servidor");
+    // Calm state: no chip («En el servidor» is no longer shown on Inicio).
+    expect(syncPillLabel(true, counts(0), null)).toBeNull();
     expect(syncPillLabel(true, counts(1), null)).toBe("1 guardada aquí");
     expect(syncPillLabel(true, counts(3), null)).toBe("3 guardadas aquí");
     expect(syncPillLabel(true, counts(5), { completed: 2, total: 5 })).toBe(
@@ -84,13 +88,22 @@ describe("sync UX: pill labels match real states", () => {
     expect(syncPillLabel(false, counts(0), null)).toBe("○ Sin conexión");
     expect(syncPillLabel(true, counts(1), null, true)).toBe("Entra para enviar lo guardado aquí");
     for (const label of [
-      syncPillLabel(true, counts(0), null),
       syncPillLabel(false, counts(2), null),
       syncPillLabel(true, counts(1), null),
     ]) {
-      expect(label.toLowerCase()).not.toMatch(/respald|seguros|copia de seguridad/);
+      expect(label?.toLowerCase()).not.toMatch(/respald|seguros|copia de seguridad/);
     }
-    expect(pillFromCopy(true, counts(0), null)).toBe("✓ En el servidor");
+    expect(pillFromCopy(true, counts(0), null)).toBeNull();
+  });
+
+  it("never hides a real problem behind the calm state", () => {
+    // Anything pending, failing, offline, sending or needing sign-in keeps a visible label.
+    expect(syncPillLabel(true, counts(1), null)).not.toBeNull();
+    expect(syncPillLabel(true, counts(2, 1), null)).not.toBeNull();
+    expect(syncPillLabel(false, counts(0), null)).not.toBeNull();
+    expect(syncPillLabel(true, counts(0), { completed: 0, total: 2 })).not.toBeNull();
+    expect(syncPillLabel(true, counts(0), null, true)).not.toBeNull();
+    expect(syncPillLabel(true, { ...counts(0), backups: 1 }, null)).not.toBeNull();
   });
 });
 
@@ -128,7 +141,7 @@ describe("sync UX: copy never pretends a backup or a finished send", () => {
       counts: counts(2),
     });
     expect(offline.lead).toMatch(/no se ha perdido/i);
-    expect(offline.lead).toMatch(/todavía no está en el servidor/i);
+    expect(offline.lead).toMatch(/todavía no está en tu cuenta/i);
     const attention = syncPlaceCopy({
       online: true,
       authRequired: false,
@@ -164,8 +177,8 @@ describe("sync UX: copy never pretends a backup or a finished send", () => {
     });
     expect(notes.join(" ")).not.toMatch(/requestId/i);
     expect(notes.join(" ")).toMatch(/No se enviará sola/);
-    expect(DISCARD_NOTICE).toMatch(/No deshace nada/);
-    expect(DISCARD_NOTICE).toMatch(/seguir apareciendo/);
+    expect(DISCARD_NOTICE).toMatch(/No deshace lo que ya está en tu cuenta/);
+    expect(DISCARD_NOTICE).toMatch(/Puede seguir viéndose aquí/);
     expect(DISCARD_NOTICE.toLowerCase()).not.toMatch(/requestid/);
   });
 });
@@ -422,5 +435,42 @@ describe("sync UX: store reflects Dexie truth and events", () => {
     expect(await resolveBlockedReason(BIZ, { dependsOn: [parent] })).toBe(
       "Esperando a «Apertura de caja», que el servidor rechazó. Corrígela o descártala.",
     );
+  });
+});
+
+describe("sync chip: tones, quiet window and accessible name", () => {
+  const c = (total: number, over: Partial<ReturnType<typeof counts>> & { backups?: number } = {}) => ({ ...counts(total), ...over });
+
+  it("danger for sign-in and attention, warning for saved-here, neutral for offline and sending", () => {
+    expect(syncPillTone(true, c(1), null, true)).toBe("danger");
+    expect(syncPillTone(true, counts(2, 1), null)).toBe("danger");
+    expect(syncPillTone(true, c(0, { backups: 2 }), null)).toBe("warning");
+    expect(syncPillTone(true, c(3), null)).toBe("warning");
+    expect(syncPillTone(false, c(3), null)).toBe("neutral");
+    expect(syncPillTone(true, c(3), { completed: 1, total: 3 })).toBe("neutral");
+  });
+
+  it("saved-here online without failures is quiet for the first seconds; everything else is immediate", () => {
+    expect(syncPillIsQuiet(true, c(2), null)).toBe(true);
+    expect(syncPillIsQuiet(false, c(2), null)).toBe(false);
+    expect(syncPillIsQuiet(true, c(2), { completed: 0, total: 2 })).toBe(false);
+    expect(syncPillIsQuiet(true, counts(2, 1), null)).toBe(false);
+    expect(syncPillIsQuiet(true, c(2), null, true)).toBe(false);
+    expect(syncPillIsQuiet(true, c(0, { backups: 1 }), null)).toBe(false);
+    expect(syncPillIsQuiet(true, c(0), null)).toBe(false);
+  });
+
+  it("the accessible name drops the decorative glyph", () => {
+    expect(syncPillAriaLabel("! 2 necesitan atención")).toBe("Ver pendientes: 2 necesitan atención");
+    expect(syncPillAriaLabel("↑ Enviando 2 de 5")).toBe("Ver pendientes: Enviando 2 de 5");
+    expect(syncPillAriaLabel("○ Sin conexión")).toBe("Ver pendientes: Sin conexión");
+    expect(syncPillAriaLabel("3 guardadas aquí")).toBe("Ver pendientes: 3 guardadas aquí");
+  });
+
+  it("customer-facing copy says «tu cuenta», not «el servidor»", () => {
+    const copy = syncPlaceCopy({ online: true, authRequired: false, flushing: null, counts: counts(2) });
+    expect(`${copy.server} ${copy.device}`).toMatch(/tu cuenta/);
+    expect(`${copy.lead} ${copy.server} ${copy.device} ${copy.attention}`).not.toMatch(/servidor/i);
+    expect(syncOperationNotes({ status: "pending", localCreatedAt: 1, attempts: 2, nextAttemptAt: null }).join("\n")).toMatch(/Intentos de envío: 2/);
   });
 });
