@@ -15,7 +15,7 @@ installBigIntJson();
 
 /**
  * B3 — server-side mode guards and the Transferencia method.
- * fashion/ledger: no fiado, crédito, saldos or partial payments (400 CREDIT_NOT_AVAILABLE_FOR_MODE).
+ * ledger: no fiado, crédito, saldos or partial payments (400 CREDIT_NOT_AVAILABLE_FOR_MODE). Fashion and candy support credit.
  * ledger: no inventory writes (400 INVENTORY_NOT_AVAILABLE_FOR_MODE). candy: unchanged.
  * Caja expected counts Efectivo only; Nequi keeps its own bucket; Transferencia is in neither.
  */
@@ -85,7 +85,7 @@ describe("B3 mode guards and transfer", () => {
     expect((await post(b, `/v1/products/${b.productId}/surtir`, { qty: 1, unitCost: 400, totalCost: 400, method: "Efectivo" })).status).toBe(201);
   });
 
-  for (const mode of ["fashion", "ledger"] as const) {
+  for (const mode of ["ledger"] as const) {
     it(`${mode}: fiado, parcial, saldo a favor, abonos, deudas iniciales and balances are rejected with CREDIT_NOT_AVAILABLE_FOR_MODE`, async () => {
       const b = await newBiz(mode);
       const salesBefore = await prisma.sale.count({ where: { businessId: b.biz } });
@@ -102,6 +102,53 @@ describe("B3 mode guards and transfer", () => {
       expect(res.body.error.message).toMatch(/no maneja fiado/);
     });
   }
+
+  it("fashion supports fiado, partial sales, discounts, abonos and balance reconciliation", async () => {
+    const b = await newBiz("fashion");
+    const credit = await post(b, "/v1/sales", {
+      lines: [{ productId: b.productId, qty: 2, unitPrice: 900 }],
+      paymentKind: "credit", customerId: b.customerId, amountReceived: 0,
+    });
+    expect(credit.status).toBe(201);
+    expect(credit.body).toMatchObject({ saleTotal: 1800, credit: 1800, amountReceived: 0 });
+    const savedLine = await prisma.saleLine.findFirstOrThrow({ where: { saleId: credit.body.id } });
+    expect(savedLine.unitPrice).toBe(900n);
+    expect((await prisma.customer.findUniqueOrThrow({ where: { id: b.customerId } })).debt).toBe(1800n);
+
+    const partial = await post(b, "/v1/sales", {
+      lines: [{ productId: b.productId, qty: 1, unitPrice: 750 }],
+      paymentKind: "partial", customerId: b.customerId, amountReceived: 250, method: "Nequi",
+    });
+    expect(partial.status).toBe(201);
+    expect(partial.body).toMatchObject({ saleTotal: 750, credit: 500, amountReceived: 250 });
+    expect((await prisma.customer.findUniqueOrThrow({ where: { id: b.customerId } })).debt).toBe(2300n);
+
+    const payment = await post(b, "/v1/customers/" + b.customerId + "/payments", { amount: 300, method: "Efectivo" });
+    expect(payment.status).toBe(201);
+    expect((await prisma.customer.findUniqueOrThrow({ where: { id: b.customerId } })).debt).toBe(2000n);
+
+    const initial = await post(b, "/v1/customers/" + b.customerId + "/initial-debts", { amount: 400 });
+    expect(initial.status).toBe(201);
+    const balance = await get(b, "/v1/customers/" + b.customerId + "/balance-check");
+    expect(balance.status).toBe(200);
+    expect(balance.body.ok).toBe(true);
+    expect(balance.body.stored.debt).toBe(2400);
+  });
+
+  it("fashion allows discounts but rejects a per-sale price above catalog", async () => {
+    const b = await newBiz("fashion");
+    const tooHigh = await post(b, "/v1/sales", {
+      lines: [{ productId: b.productId, qty: 1, unitPrice: 1500 }],
+      paymentKind: "paid", amountReceived: 1500, method: "Efectivo",
+    });
+    expectCode(tooHigh, "VALIDATION");
+    const allowed = await post(b, "/v1/sales", {
+      lines: [{ productId: b.productId, qty: 1, unitPrice: 800 }],
+      paymentKind: "paid", amountReceived: 800, method: "Efectivo",
+    });
+    expect(allowed.status).toBe(201);
+    expect(allowed.body.saleTotal).toBe(800);
+  });
 
   it("fashion keeps inventory and paid sales (cash, Nequi or transfer)", async () => {
     const b = await newBiz("fashion");

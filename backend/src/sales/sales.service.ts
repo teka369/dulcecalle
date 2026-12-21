@@ -327,6 +327,9 @@ export class SalesService {
             hasVariants: withVariants.has(product.id),
           });
           const unitPrice = resolveUnitPrice(product.price, line.unitPrice);
+          if (ctx.mode === "fashion" && line.unitPrice !== undefined && unitPrice > asCop(product.price)) {
+            throw new AppError(ERROR_CODES.VALIDATION, `El precio de venta de "${product.name}" no puede superar su precio de catálogo.`);
+          }
           const unitCost = asCop(product.avgCost);
           const lineTotal = mulCop(unitPrice, line.qty);
           saleTotal = addCop(saleTotal, lineTotal);
