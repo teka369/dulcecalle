@@ -11,7 +11,7 @@ import {
   type CachedBranding,
 } from "@/data/pwa/business-branding";
 import { useHydrated } from "@/components/shell/use-online";
-import { applyPalette, DEFAULT_PALETTE } from "@/theme/storage";
+import { savePalette, DEFAULT_PALETTE } from "@/theme/storage";
 
 /**
  * Active business branding for the store side. SSR and the first client
@@ -34,20 +34,20 @@ export function useActiveBranding(enabled = true): CachedBranding | null {
       const cached = readCachedBranding(getPwaAuthSession().businessId);
       if (alive) {
         setBranding(cached);
-        if (cached?.themePalette) applyPalette(cached.themePalette);
+        if (cached?.themePalette) void savePalette(cached.themePalette);
       }
     };
     sync();
     void refreshActiveBranding(getPwaApi()).then((v) => {
       if (alive && v) {
         setBranding(v);
-        if (v.themePalette) applyPalette(v.themePalette);
+        if (v.themePalette) void savePalette(v.themePalette);
       }
     });
     // Logout: forget the cached name/logo on this device and go generic.
     const onCleared = () => {
       clearCachedBranding();
-      applyPalette(DEFAULT_PALETTE);
+      void savePalette(DEFAULT_PALETTE);
       if (alive) setBranding(null);
     };
     window.addEventListener(BRANDING_CHANGED_EVENT, sync);
