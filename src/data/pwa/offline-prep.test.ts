@@ -35,6 +35,8 @@ const api = {
   production: { list: vi.fn(async () => []) },
   auth: { me: vi.fn(async () => null) },
   stats: { get: vi.fn(async (period: string) => ({ period, ventas: 0, emptyPeriod: true })) },
+  business: { get: vi.fn(async () => ({ mode: "candy" })) },
+  layaways: { list: vi.fn(async () => []) },
 };
 
 vi.mock("./api", () => ({ getPwaApi: () => api, getPrepPwaApi: () => api }));
@@ -149,7 +151,7 @@ await runPreparation(BIZ);
     const stored = installCacheStubs();
     await runPreparation(BIZ);
     expect((await checkReadiness(BIZ)).status).toBe("ready");
-    expect(PREP_VERSION).toBe(12);
+    expect(PREP_VERSION).toBe(13);
     stored.delete("/apartados"); // old device: Apartados document was not part of preparation version 11
     expect((await checkReadiness(BIZ)).status).toBe("stale");
     await runPreparation(BIZ);
@@ -166,6 +168,45 @@ await runPreparation(BIZ);
     expect((await checkReadiness(BIZ)).status).toBe("stale");
     await runPreparation(BIZ);
     expect((await checkReadiness(BIZ)).status).toBe("ready");
+  });
+
+  it("prefetches the Apartados data snapshot during preparation only for fashion businesses", async () => {
+    const layaway = {
+      id: "33333333-3333-4333-8333-333333333333",
+      number: "AP-0001",
+      status: "activo" as const,
+      customerId: null,
+      customerName: "Ana",
+      phone: null,
+      createdBusinessDate: "2026-12-21",
+      colorIndex: 2,
+      dueDate: null,
+      total: 100000,
+      paid: 20000,
+      balance: 80000,
+      refunded: 0,
+      retained: null,
+      retainReason: null,
+      note: null,
+      saleId: null,
+      createdAt: 1,
+      lines: [],
+      payments: [],
+      events: [],
+    };
+    api.business.get.mockResolvedValue({ mode: "fashion" });
+    api.layaways.list.mockResolvedValue([layaway] as never);
+    const ready = await runPreparation(BIZ);
+    expect(ready.status).toBe("ready");
+    expect(api.layaways.list).toHaveBeenCalledWith("all");
+    const snapshot = await getLocalDb().snapshots.get(`${BIZ}::layaways`);
+    expect(snapshot?.payload).toEqual([layaway]);
+
+    await __resetLocalDbForTests();
+    api.business.get.mockResolvedValue({ mode: "candy" });
+    api.layaways.list.mockClear();
+    await runPreparation(BIZ);
+    expect(api.layaways.list).not.toHaveBeenCalled();
   });
 
   it("goes stale when a catalog snapshot disappears", async () => {
@@ -318,8 +359,8 @@ await runPreparation(BIZ);
     const defs = prepTaskDefs();
     expect(defs.filter((d) => d.group === "app")).toHaveLength(22);
     expect(defs.filter((d) => d.group === "catalogos")).toHaveLength(3);
-    expect(defs.filter((d) => d.group === "resumen")).toHaveLength(4);
-    expect(defs).toHaveLength(29);
+    expect(defs.filter((d) => d.group === "resumen")).toHaveLength(5);
+    expect(defs).toHaveLength(30);
     const keys = defs.map((d) => d.key);
     expect(keys).toContain("doc:/apartados");
     expect(keys).toContain("doc:/inventario/proveedores/nuevo");
@@ -335,6 +376,7 @@ await runPreparation(BIZ);
     expect(keys.some((k) => k.includes("deuda-inicial"))).toBe(false);
     expect(keys).toContain("catalog:products");
     expect(keys).toContain("snapshot:dashboard");
+    expect(keys).toContain("snapshot:layaways");
   });
 
   it("verifies static documents only and ignores entity HTML", async () => {
