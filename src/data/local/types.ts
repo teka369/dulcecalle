@@ -260,6 +260,8 @@ export type LocalSaleLine = {
   businessId: string;
   saleId: string;
   productId: string;
+  /** B4: retain the sold size/color through offline history and sync. */
+  variantId?: string;
   productName: string;
   qty: number;
   unitPrice: number;

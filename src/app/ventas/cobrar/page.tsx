@@ -112,7 +112,9 @@ export default function CobrarPage() {
   const lines = useMemo(() => {
     const out: Array<{
       productId: string;
+      variantId?: string;
       name: string;
+      variantLabel: string;
       imageUrl: string | null;
       qty: number;
       unitPrice: number;
@@ -123,9 +125,13 @@ export default function CobrarPage() {
       const p = products.find((x) => x.id === item.productId);
       if (!p) continue;
       const unitPrice = item.unitPrice ?? p.price;
+      const variant = item.variantId ? p.variants?.find((v) => v.id === item.variantId) : undefined;
+      const variantText = variant ? [variant.size, variant.color].filter(Boolean).join(" · ") : "";
       out.push({
         productId: p.id,
+        ...(item.variantId ? { variantId: item.variantId } : {}),
         name: p.name,
+        variantLabel: variantText,
         imageUrl: primaryImageUrl(p.images),
         qty: item.qty,
         unitPrice,
@@ -337,10 +343,10 @@ export default function CobrarPage() {
             <div className="overflow-hidden rounded-[var(--r-lg)] border border-border bg-surface">
               <ul className="divide-y divide-border">
                 {lines.map((l) => (
-                  <li key={l.productId} className="flex min-h-14 items-center gap-3 px-3 py-2">
+                  <li key={l.productId + ":" + (l.variantId ?? "base")} className="flex min-h-14 items-center gap-3 px-3 py-2">
                     <ProductThumbnail secureUrl={l.imageUrl} alt={l.name} size="xs" />
                     <span className="min-w-0 flex-1 truncate text-sm text-ink">
-                      {l.name} ×{l.qty}
+                      {l.name}{l.variantLabel ? " · " + l.variantLabel : ""} ×{l.qty}
                       {l.unitPrice !== l.catalogPrice && (
                         <span className="ml-1 text-ink-muted">({formatCop(l.unitPrice)})</span>
                       )}

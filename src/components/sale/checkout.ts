@@ -15,7 +15,7 @@ export type CheckoutState = {
   abonoInput: string;
 };
 
-export type CheckoutLine = { productId: string; qty: number; unitPrice: number };
+export type CheckoutLine = { productId: string; variantId?: string; qty: number; unitPrice: number };
 
 /** Mirrors cartStore emptyFields(): a fresh cart starts as Pagada + Efectivo. */
 export const CHECKOUT_DEFAULTS: CheckoutState = {
@@ -113,7 +113,7 @@ export function buildSaleRequest(
   const received = receivedFor(s, total);
   const trimmed = note.trim();
   return {
-    lines: lines.map((l) => ({ productId: l.productId, qty: l.qty, unitPrice: l.unitPrice })),
+    lines: lines.map((l) => ({ productId: l.productId, ...(l.variantId ? { variantId: l.variantId } : {}), qty: l.qty, unitPrice: l.unitPrice })),
     paymentKind: s.paymentKind,
     customerId: s.paymentKind === "paid" ? undefined : (s.customerId ?? undefined),
     amountReceived: received,
