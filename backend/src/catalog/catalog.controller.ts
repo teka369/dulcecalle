@@ -156,16 +156,19 @@ export class CatalogController {
     );
   }
 
+  @ModeFeature("customers")
   @Get("customers")
   listCustomers(@CurrentBusiness() ctx: BusinessContext) {
     return this.catalog.listCustomers(ctx);
   }
 
+  @ModeFeature("customers")
   @Get("customers/:id")
   getCustomer(@CurrentBusiness() ctx: BusinessContext, @Param("id", UuidParam) id: string) {
     return this.catalog.getCustomer(ctx, id);
   }
 
+  @ModeFeature("customers")
   @Get("customers/:id/ledger")
   customerLedger(
     @CurrentBusiness() ctx: BusinessContext,
@@ -174,6 +177,7 @@ export class CatalogController {
     return this.catalog.customerLedger(ctx, id);
   }
 
+  @ModeFeature("customers")
   @Post("customers")
   createCustomer(
     @CurrentBusiness() ctx: BusinessContext,
@@ -187,6 +191,7 @@ export class CatalogController {
     );
   }
 
+  @ModeFeature("customers")
   @Patch("customers/:id")
   patchCustomer(
     @CurrentBusiness() ctx: BusinessContext,
@@ -196,6 +201,7 @@ export class CatalogController {
     return this.catalog.patchCustomer(ctx, id, dto);
   }
 
+  @ModeFeature("customers")
   @Post("customers/:id/pin")
   setCustomerPin(
     @CurrentBusiness() ctx: BusinessContext,
