@@ -10,6 +10,7 @@ import { HeroBlock } from "@/components/ui/HeroBlock";
 import { Sheet } from "@/components/ui/Sheet";
 import { useHydrated } from "@/components/shell/use-online";
 import { BrandLogo } from "@/components/account/BrandLogo";
+import { PlatformLogo } from "@/components/brand/PlatformLogo";
 import { useActiveBranding } from "@/components/brand/use-active-branding";
 import { GENERIC_APP_NAME, resolveBranding } from "@/domain/branding/branding";
 
@@ -25,7 +26,7 @@ export default function LoginPage() {
   // The session lives in localStorage; SSR + hydration render signed-out, then the real state.
   const hydrated = useHydrated();
   const authenticated = hydrated && session.authenticated;
-  // B1: generic «Sistema de gestión» until a business is loaded; then its logo + name.
+  // VENTIKA (the platform) until a business is loaded; then its logo + name.
   const brand = resolveBranding(useActiveBranding(authenticated));
 
   // Hidden shortcut (restored from before 6edf276): 10 taps on the logo within 2.5 s → /acceso-tienda.
@@ -48,17 +49,22 @@ export default function LoginPage() {
     <div className="flex flex-col">
       <HeroBlock
         size="tall"
-        title={authenticated ? (brand.kind === "generic" ? "Cuenta" : brand.name) : GENERIC_APP_NAME}
+        title={authenticated ? (brand.kind === "generic" ? "Cuenta" : brand.name) : "Bienvenido"}
         subtitle={authenticated ? undefined : "Entra para administrar tu tienda."}
       >
         <div className="mt-4">
           <button
             type="button"
             onClick={onLogoTap}
-            aria-label={GENERIC_APP_NAME}
+            aria-label={authenticated && brand.kind !== "generic" ? brand.name : GENERIC_APP_NAME}
             className="w-fit rounded-[var(--r-lg)] outline-none focus-visible:ring-2 focus-visible:ring-on-hero"
           >
-            <BrandLogo branding={brand} size={80} decorative />
+            {authenticated ? (
+              <BrandLogo branding={brand} size={80} decorative />
+            ) : (
+              // Signed out: the platform brand. Signed in: the business' own logo (never VENTIKA).
+              <PlatformLogo surface="hero" compactHeight={44} lockupWidth={360} decorative />
+            )}
           </button>
         </div>
       </HeroBlock>

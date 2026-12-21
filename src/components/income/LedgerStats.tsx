@@ -16,9 +16,9 @@ import { ChartCard, Columns, Donut, HBars, StackedMonths, TwoLines } from "./cha
 
 function Kpi({ label, value, prev, testId }: { label: string; value: string; prev: { text: string; dir: string }; testId: string }) {
   return (
-    <div className="rounded-[var(--r-lg)] border border-border bg-surface p-3" data-testid={testId}>
+    <div className="rounded-[var(--r-lg)] border border-border bg-surface p-4 shadow-[var(--shadow-sm)]" data-testid={testId}>
       <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">{label}</p>
-      <p className="mt-1 break-all text-xl font-semibold tabular-nums text-ink">{value}</p>
+      <p className="mt-1 break-all text-xl font-semibold tabular-nums text-ink md:text-[22px]">{value}</p>
       <p className="text-xs text-ink-muted">
         {prev.text} <span className="sr-only">frente al período anterior</span>
         <span aria-hidden> vs anterior</span>

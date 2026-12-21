@@ -1,4 +1,4 @@
-# DulceCalle — Dexie → PostgreSQL migration
+# VENTIKA — Dexie → PostgreSQL migration
 
 **Do not run a migration in this phase.** Do not drop IndexedDB. Do not POST fake sales for old debts.
 

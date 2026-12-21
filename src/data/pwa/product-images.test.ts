@@ -21,7 +21,7 @@ type ScriptedResponse =
   | { kind: "http"; status: number; body: unknown }
   | { kind: "network" };
 
-const sentRequests: Array<{ url: string; fields: Record<string, string> }> = [];
+const sentRequests: Array<{ url: string; fields: Record<string, string>; timeout: number }> = [];
 let script: ScriptedResponse[] = [];
 
 class FakeUpload {
@@ -36,6 +36,7 @@ class FakeXHR {
   status = 0;
   responseText = "";
   upload = new FakeUpload();
+  timeout = 0;
   onload: (() => void) | null = null;
   onerror: (() => void) | null = null;
   onabort: (() => void) | null = null;
@@ -58,7 +59,7 @@ class FakeXHR {
     fd.forEach?.((v, k) => {
       if (typeof v === "string") fields[k] = v;
     });
-    sentRequests.push({ url: this.url, fields });
+    sentRequests.push({ url: this.url, fields, timeout: this.timeout });
     const next = script.shift() ?? { kind: "ok", body: {} };
     queueMicrotask(() => {
       if (this.aborted) return;
@@ -105,6 +106,7 @@ import {
   reorderProductImages,
   setPrimaryImage,
   syncPendingProductImages,
+  UPLOAD_TIMEOUT_MS,
 } from "./product-images";
 
 function photo(name = "foto.jpg", size = 1000): File {
@@ -225,6 +227,8 @@ describe("online upload flow", () => {
     expect(sentRequests[0]?.url).toContain("api.cloudinary.com");
     expect(sentRequests[0]?.fields).not.toHaveProperty("api_secret");
     expect(sentRequests[0]?.fields.api_key).toBe("key123");
+    // a stalled upload ends (and is retried/queued) instead of hanging forever
+    expect(sentRequests[0]?.timeout).toBe(UPLOAD_TIMEOUT_MS);
   });
 
   it("reports 4/5 style partial failure explicitly", async () => {

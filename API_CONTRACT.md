@@ -1,4 +1,4 @@
-# DulceCalle — API contract
+# VENTIKA — API contract
 
 Conceptual REST `/v1`. Business domain implemented through M3: catalog, sales, cash, stats reads, and PWA HTTP (UUID). Settings, memberships admin, wipe, import, and sync remain later.
 Auth (M2): register, login, refresh, logout. JWT is stateless.
@@ -80,7 +80,8 @@ Duplicate request_id is **not** 409: it is 200 with the first result.
 | GET | `/v1/me` | yes | user + memberships |
 | GET | `/v1/businesses` | yes | memberships only |
 | POST | `/v1/businesses` | yes | new business, caller = owner |
-| GET | `/v1/health` | no | |
+| GET | `/v1/health` | no | Readiness: consulta la base de datos (`{ ok: true, db: "up" }`). Es el `healthCheckPath` de Render. |
+| GET | `/v1/health/live` | no | Liveness: `{ status: "ok" }`. Sin JWT ni `X-Business-Id` y **sin acceso a la base de datos**. Lo usa el keepalive de GitHub Actions (07:00–21:00 COT). |
 
 Customer portal (M5). Not a `User`. Business comes from the token, not `X-Business-Id`.
 

@@ -36,3 +36,11 @@ Inter o Manrope para interfaz y comunicación. Preferir pesos 400–700, jerarqu
 
 ## Nota de disponibilidad
 VENTIKA es una propuesta de nombre, no una marca registrada ni una disponibilidad jurídica confirmada. Antes de invertir en registro, dominios o publicidad, realizar búsqueda de antecedentes fonéticos y nominativos en SIPI/SIC para Colombia y en los mercados de operación previstos.
+
+## Implementación en el producto
+
+- **Recursos** en `public/brand/`: `ventika-logo.svg/png`, `ventika-isotipo.svg/png` las variantes para fondo oscuro `ventika-logo-dark.svg`, `ventika-isotipo-dark.svg` y los lockups compactos (sin lema) `ventika-logo-compact.svg` y `ventika-logo-compact-dark.svg` (colores reales en el vector, sin filtros CSS; el wordmark va en contornos, sin `<text>`). Para correos se usa `ventika-logo-email.png` (los clientes de correo no pintan SVG). Los logos se regeneran con `python3 scripts/brand/generate-logos.py`. El componente `PlatformLogo` elige lockup completo (≥ 768 px) o compacto y la variante clara/oscura; solo se usa en pantallas sin sesión. El favicon es `public/favicon.svg` y `public/favicon.ico`.
+- **Iconos PWA** (`public/icons/`: 192, 512, 512 maskable, apple-touch 180, favicon 16/32) se regeneran con `python3 scripts/brand/generate-icons.py` a partir de la geometría del isotipo.
+- **Paleta**: la paleta por defecto (id técnico `neutral`, etiqueta «VENTIKA») usa `#173F3A`, `#C77A55`, `#F4F1EA` y `#315B55` en `src/app/globals.css`; el modo oscuro usa un verde petróleo muy oscuro. Las demás paletas siguen disponibles. Tipografía: Inter (interfaz) y Manrope (marca), ya autoalojadas.
+- **Dónde aparece VENTIKA**: login, registro, login de clientes, acceso de tienda, manifiesto, título y metadatos, correos y la tarjeta compartida cuando no hay negocio. Con una sesión activa, cada pantalla muestra el nombre y logo del negocio (`business.name`, `business.logoUrl`).
+- **No cambia** (identificadores técnicos): repositorio, `dulcecalle` en rutas, variables, claves de almacenamiento, bases IndexedDB, carpetas de Cloudinary, migraciones y el prefijo de documentos `DC`/`SG`.

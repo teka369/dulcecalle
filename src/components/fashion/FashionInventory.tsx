@@ -122,7 +122,9 @@ export function FashionInventory({ products, query, onClearQuery, onChanged }: {
           </button>
         </div>
       ) : showCustomer ? (
-        <div className="grid w-full grid-cols-2 gap-3" data-testid="customer-grid">
+        <div className="@container flex flex-col gap-2">
+        <p className="text-xs leading-4 text-ink-muted" data-testid="customer-legend">Talla · cantidad disponible</p>
+        <div className="grid w-full grid-cols-2 gap-3 @2xl:grid-cols-3 @4xl:grid-cols-4 @4xl:gap-4 @6xl:grid-cols-5" data-testid="customer-grid">
           {customerShown.map((p) => (
             <CustomerCatalogCard
               key={p.id}
@@ -133,6 +135,7 @@ export function FashionInventory({ products, query, onClearQuery, onChanged }: {
               onShare={() => void share.share(p)}
             />
           ))}
+        </div>
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-5">

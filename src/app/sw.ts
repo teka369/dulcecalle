@@ -8,6 +8,12 @@ import {
   NetworkOnly,
   Serwist,
 } from "serwist";
+import {
+  CLOUDINARY_CACHE_NAME,
+  discardOpaqueCachedResponse,
+  isCloudinaryImageUrl,
+  needsReadableResponse,
+} from "@/data/pwa/cloudinary-cache";
 import { DOCUMENTS_MAX_ENTRIES, isBusinessApiRequest, swNavigationRoute } from "@/data/pwa/sw-routing";
 
 declare global {
@@ -52,13 +58,27 @@ const runtimeCaching = [
     handler: new NetworkOnly(),
   },
   {
+    // Cloudinary photos requested with CORS (the share-card canvas uses
+    // crossOrigin="anonymous"): never serve an opaque entry left by a plain
+    // <img>; refetch and store the readable response (see cloudinary-cache.ts).
+    matcher: ({ request, url }: { request: Request; url: URL }) =>
+      isCloudinaryImageUrl(url) && needsReadableResponse(request),
+    handler: new CacheFirst({
+      cacheName: CLOUDINARY_CACHE_NAME,
+      plugins: [
+        discardOpaqueCachedResponse,
+        new CacheableResponsePlugin({ statuses: [200] }),
+        new ExpirationPlugin({ maxEntries: 100, maxAgeSeconds: 30 * 24 * 60 * 60 }),
+      ],
+    }),
+  },
+  {
     // Product photos live on Cloudinary (never business data in the
     // PWA cache, only bytes). Cache-first with tight bounds so catalogs
     // and the customer portal render offline after first view.
-    matcher: ({ url }: { sameOrigin: boolean; url: URL }) =>
-      url.hostname === "res.cloudinary.com",
+    matcher: ({ url }: { sameOrigin: boolean; url: URL }) => isCloudinaryImageUrl(url),
     handler: new CacheFirst({
-      cacheName: "cloudinary-images",
+      cacheName: CLOUDINARY_CACHE_NAME,
       plugins: [
         new CacheableResponsePlugin({ statuses: [0, 200] }),
         // ~100 photos, 30 days max. Eviction is LRU by last use.

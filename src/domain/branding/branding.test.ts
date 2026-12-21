@@ -24,9 +24,9 @@ function memoryStorage() {
 const LOGO = "https://res.cloudinary.com/demo/image/upload/v1/dulcecalle/b1/branding/logo/r1.png";
 
 describe("B1 resolveBranding", () => {
-  it("before a business loads: generic «Sistema de gestión»", () => {
+  it("before a business loads: generic «VENTIKA»", () => {
     expect(resolveBranding(null)).toEqual({ kind: "generic", name: GENERIC_APP_NAME });
-    expect(resolveBranding(undefined)).toEqual({ kind: "generic", name: "Sistema de gestión" });
+    expect(resolveBranding(undefined)).toEqual({ kind: "generic", name: "VENTIKA" });
     expect(resolveBranding({ name: "  ", displayName: null })).toEqual({ kind: "generic", name: GENERIC_APP_NAME });
   });
 
@@ -52,11 +52,11 @@ describe("B1 resolveBranding", () => {
 describe("B1 BrandLogo", () => {
   const html = (el: ReturnType<typeof h>) => renderToStaticMarkup(el);
 
-  it("pre-load renders the generic icon labelled «Sistema de gestión», never Dulce Calle", () => {
+  it("pre-load renders the VENTIKA isotipo labelled «VENTIKA», never Dulce Calle", () => {
     const out = html(h(BrandLogo, { business: null }));
     expect(out).toContain('data-brand-kind="generic"');
     expect(out).toContain('data-testid="generic-app-icon"');
-    expect(out).toContain('aria-label="Sistema de gestión"');
+    expect(out).toContain('aria-label="VENTIKA"');
     expect(out).not.toMatch(/dulce ?calle/i);
   });
 

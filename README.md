@@ -1,6 +1,34 @@
-# DulceCalle
+# VENTIKA
 
-PWA de ventas para dulcería de barrio (Next.js App Router + NestJS).
+**Tu negocio, claro.**
+Plataforma de gestión adaptable para negocios.
+
+VENTIKA es una PWA (Next.js App Router + NestJS) para llevar ventas, inventario, caja y registro de ingresos de un negocio pequeño. Funciona en el celular, también sin conexión.
+
+## VENTIKA y la marca de cada negocio
+
+- **VENTIKA** es el nombre de la plataforma. Aparece en el login, el registro, la ayuda y el material de la plataforma. No representa una tienda específica.
+- **Cada negocio conserva su propio nombre y logo.** Después de entrar a un negocio, sus pantallas, su catálogo compartido y sus comprobantes muestran el nombre y el logo de ESE negocio, no los de VENTIKA.
+- Lineamientos de marca, paleta y archivos del logo: [VENTIKA-BRAND.md](VENTIKA-BRAND.md).
+- Los identificadores técnicos (repositorio `teka369/dulcecalle`, servicio de Render `dulcecalle-teka369`, dominio de Vercel `dulcecalle.vercel.app`, bases locales `dulcecalle` / `dulcecalle-local`, prefijo `DC` de documentos ya emitidos) conservan el nombre anterior. Cambiarlos rompería despliegues y datos existentes.
+
+## Qué puede hacer cada negocio (3 modos)
+
+El modo se elige en el registro y no cambia después. El servidor es quien manda; la app solo esconde lo que el modo no ofrece. Detalle en [MODOS.md](MODOS.md).
+
+| Modo | Para quién | Qué tiene | Documento |
+|---|---|---|---|
+| `candy` (Dulcería) | Dulcerías | Ventas, clientes con fiado, inventario, caja, preparaciones | este README, [PRODUCCION.md](PRODUCCION.md) |
+| `fashion` (Ropa y calzado) | Ropa y calzado | Ventas, inventario con tallas/colores, catálogo (chips «39 - 4»), **apartados sin fiados**, caja | [VARIANTES.md](VARIANTES.md), [CATALOGO.md](CATALOGO.md), [APARTADOS.md](APARTADOS.md) |
+| `ledger` (Libreta, registro de ingresos) | Quien solo necesita anotar ingresos | Ingresos, impuestos, estadísticas y exportación CSV. Sin caja ni inventario | [LIBRETA.md](LIBRETA.md) |
+
+Los apartados no son una deuda: nunca aparecen en fiado, en «Por cobrar» ni en los saldos de los clientes. Los colores diarios de ventas, apartados e ingresos están en [COLORES.md](COLORES.md).
+
+## Registro y entrada
+
+- **Registro directo.** Correo y contraseña (más los datos del negocio): la persona queda dentro de la app en el acto. No hace falta correo (SMTP), verificación ni aprobación de un administrador.
+- **Aprobación opcional.** Solo se activa con `REGISTRATION_REQUIRE_APPROVAL=true` **y** SMTP configurado (`MAIL_HOST` y `MAIL_FROM`). Entonces la persona verifica su correo y un administrador de la plataforma aprueba la cuenta. Ver [REGISTRO.md](REGISTRO.md).
+- **Logos y fotos de producto:** se suben a Cloudinary (firmado desde el servidor). Sin las variables `CLOUDINARY_*` esa función no está disponible y el resto de la app sigue igual. Ver [PRODUCT_IMAGES.md](PRODUCT_IMAGES.md).
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/teka369/dulcecalle)
 
@@ -15,7 +43,7 @@ PWA de ventas para dulcería de barrio (Next.js App Router + NestJS).
 - M6.3: cache de lectura del catálogo (productos/clientes/proveedores) en `dulcecalle-local`. PostgreSQL sigue siendo la autoridad.
 - M6.4: monitor de conectividad + motor genérico de flush del outbox, con dependencias, reintentos y recuperación de `in_flight`. Desde M6.5 las escrituras de negocio funcionan offline (ver «Offline / PWA»).
 
-Hay que entrar con cuenta. El servidor arranca vacío: productos, clientes y fiados se cargan a mano. Un fiado viejo es **deuda anterior**, nunca una venta.
+Hay que entrar con cuenta. El servidor arranca vacío: productos, clientes y fiados (modo dulcería) se cargan a mano. Un fiado viejo es **deuda anterior**, nunca una venta.
 
 El dominio congelado está en [DOMAIN.md](DOMAIN.md). Servidor: [BACKEND_ARCHITECTURE.md](BACKEND_ARCHITECTURE.md) · [DATABASE.md](DATABASE.md) · [API_CONTRACT.md](API_CONTRACT.md) · [MIGRATION.md](MIGRATION.md) · [IDENTITY.md](IDENTITY.md) · [M6.md](M6.md).
 
@@ -41,6 +69,8 @@ Dexie repositories (src/repositories)    ← tests de dominio (++id)
 La lógica de negocio de la UI vive en stores + `src/domain`. Los componentes no escriben IndexedDB.
 
 ## Domain rules (separación dura)
+
+Estas reglas describen la operación de ventas, caja y fiado del modo dulcería (`candy`). En `fashion` y `ledger` no hay fiado ni «Por cobrar»; ver [MODOS.md](MODOS.md).
 
 | Métrica | Significado |
 |---------|-------------|
@@ -111,7 +141,7 @@ Productos ya existentes (demo seed / datos pre-P0.5) pueden tener stock sin `ini
 
 ### Deuda anterior (deuda inicial)
 
-Lo que un cliente **ya debía** antes de usar DulceCalle. No es una venta.
+Lo que un cliente **ya debía** antes de usar VENTIKA. No es una venta.
 
 Cliente → **Agregar deuda anterior**.
 
@@ -158,6 +188,17 @@ Pantalla **Más → Estadísticas**. Períodos: Hoy · Semana (últimos 7 días)
 | **Ganancia aprox** | `sum(lineTotal − qty×unitCost)` del período (snapshots) | Cierre de caja |
 
 **No** se muestran Esperado/Contado/Diferencia en Stats — solo enlace **Ir a Caja**. Lecturas vía `GET /v1/stats`.
+
+## Disponibilidad (plan gratuito)
+
+El backend corre en el plan gratuito de Render: **se duerme tras ~15 minutos sin tráfico** y la primera petición después de dormir puede tardar entre 30 y 60 segundos.
+
+Para reducir esas esperas en horario de atención, el workflow `.github/workflows/render-keepalive.yml` hace una petición `GET` a `/v1/health/live` cada 10 minutos, **de 07:00 a 21:00 (hora de Colombia, COT), todos los días**:
+
+- `/v1/health/live` es público, no usa JWT y **no toca la base de datos**; no mantiene despierto el cómputo de PostgreSQL. `/v1/health` (el que usa Render como `healthCheckPath`) sí consulta la base.
+- Necesita la variable de repositorio `RENDER_HEALTH_URL` (`https://<servicio>.onrender.com/v1/health/live`). Sin ella, el workflow se salta sin error.
+- Los workflows programados de GitHub son «mejor esfuerzo»: pueden llegar tarde o saltarse. Es una mitigación, no una garantía.
+- **VENTIKA no promete disponibilidad 100 % permanente en el plan gratuito.** Fuera de 07:00–21:00 COT, o si un ping falla, el servidor puede estar dormido y tardar en responder. Con conexión lenta o sin ella, la app sigue guardando en el teléfono y envía al volver (ver «Offline / PWA»).
 
 ## Scripts
 

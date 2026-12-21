@@ -97,7 +97,7 @@ Covered by `backend/src/catalog/media.unit-spec.ts` (mocked Prisma + fetch).
   retry with the same key reuses the same asset instead of creating another.
   There is no background sweeper (no workers/Redis by design); the retry path
   is the reconciliation path.
-- DB row exists + asset deleted externally → renders the Dulce Calle
+- DB row exists + asset deleted externally → renders the generic
   placeholder (`ProductImageView` error fallback); deleting the row then
   converges via the `not found` branch above.
 
@@ -139,6 +139,11 @@ never fake success:
 - SW (`src/app/sw.ts`): `CacheFirst` for `res.cloudinary.com` only
   (`maxEntries: 100`, `maxAgeSeconds: 30d`, statuses `[0, 200]`). No business
   data in Cache Storage; `/api/*` stays `NetworkOnly`.
+- Las peticiones CORS (`crossOrigin="anonymous"`, p. ej. el logo en la tarjeta
+  JPEG de «Compartir») nunca reciben una copia *opaca* guardada por un `<img>`
+  normal: se vuelve a pedir y se guarda la respuesta legible
+  (`src/data/pwa/cloudinary-cache.ts`). Antes, el logo desaparecía de la tarjeta
+  compartida si ya se había visto en pantalla.
 
 ## Delivery
 
@@ -150,7 +155,7 @@ never double-transformed:
 - `detail`: `w_1200,c_limit,q_auto,f_auto` (gallery)
 
 `ProductImageView` (admin + portal): lazy by default, loading shimmer,
-official `DulceCalle.png` placeholder on missing/error, never a raw URL or
+generic placeholder (`/brand/placeholder.svg`, or the product's initials when `placeholderText` is set) on missing/error, never a raw URL or
 broken icon. `ProductImageManager` (admin detail + create flow): picker with
 drag&drop, previews, per-file progress/error/retry, portada/move/delete with
 confirm, pending-upload list with discard.
@@ -175,9 +180,22 @@ CLOUDINARY_API_KEY=
 CLOUDINARY_API_SECRET=
 ```
 
-All three required; image endpoints return `Imágenes no configuradas en el
-servidor.` without them. Never use `NEXT_PUBLIC_*` for any of these. Values
+All three required; without them every product-image endpoint (`image-signature`,
+`images`, delete) answers **503 `MEDIA_NOT_CONFIGURED`** — the same as the
+logo (`logo-signature`) — never a 500 `INTERNAL`. The rest of the app keeps working. Never use `NEXT_PUBLIC_*` for any of these. Values
 come from Cloudinary Console → Settings → API Keys.
+
+## Validación en el servidor al registrar una foto
+
+`POST /products/:id/images` no confía en lo que manda el navegador:
+
+- el `publicId` debe ser `dulcecalle/{negocio}/products/{producto}/{requestId}` del negocio y producto de la ruta (otro negocio → 422);
+- `secureUrl` debe ser exactamente la URL de entrega de ESE `publicId` en la nube configurada (https, sin query ni fragmento, sin transformaciones ni `..`); se guarda la URL canónica validada, nunca el texto crudo;
+- `format` ∈ jpg/jpeg/png/webp y `bytes` ≤ 5 MB cuando vienen;
+- máximo 8 fotos por producto (mismo límite que el cliente).
+
+El logo del negocio sigue la misma regla estricta (solo el dueño; `dulcecalle/{negocio}/branding/logo/…`).
+La subida desde el navegador termina a los 120 s (se encola como sin conexión) y la tarjeta de «Compartir» deja de esperar una foto o logo a los 10 s y se dibuja sin ellos.
 
 ## Migrations
 

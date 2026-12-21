@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 test("login: 10 quick taps on the logo open /acceso-tienda; 9 do not", async ({ page }) => {
   await page.goto("/login");
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-  const logo = page.getByRole("button", { name: "Sistema de gestión", exact: true });
+  const logo = page.getByRole("button", { name: "VENTIKA", exact: true });
   await expect(logo).toBeVisible();
   for (let i = 0; i < 9; i++) await logo.click();
   await page.waitForTimeout(300);

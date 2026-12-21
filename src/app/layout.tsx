@@ -10,7 +10,7 @@ import { SyncPill } from "@/components/shell/SyncPill";
 import { ThemeProvider } from "@/components/theme/ThemeProvider";
 import { bootScriptSource } from "@/data/pwa/boot-restore";
 import { bootEntityPatternSources } from "@/data/pwa/entity-href";
-import { GENERIC_APP_DESCRIPTION, GENERIC_APP_NAME } from "@/domain/branding/branding";
+import { APP_TAGLINE, GENERIC_APP_DESCRIPTION, PLATFORM_NAME } from "@/domain/branding/branding";
 import "./globals.css";
 
 const BOOT_SCRIPT = bootScriptSource(bootEntityPatternSources());
@@ -34,17 +34,19 @@ const manrope = localFont({
 });
 
 export const metadata: Metadata = {
-  title: GENERIC_APP_NAME,
+  title: `${PLATFORM_NAME} · ${APP_TAGLINE}`,
   description: GENERIC_APP_DESCRIPTION,
-  applicationName: GENERIC_APP_NAME,
+  applicationName: PLATFORM_NAME,
   appleWebApp: {
     capable: true,
-    title: GENERIC_APP_NAME,
+    title: PLATFORM_NAME,
     statusBarStyle: "default",
   },
   manifest: "/manifest.webmanifest",
   icons: {
     icon: [
+      { url: "/favicon.svg", type: "image/svg+xml" },
+      { url: "/favicon.ico", sizes: "any" },
       { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
       { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
     ],
@@ -53,7 +55,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#F7F7F5",
+  themeColor: "#F4F1EA",
   width: "device-width",
   initialScale: 1,
 };

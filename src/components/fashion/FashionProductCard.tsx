@@ -34,20 +34,20 @@ export function FashionProductCard({
   const status = productStockStatus(view, threshold);
   const colors = colorsOf(product);
   return (
-    <div className="flex flex-col gap-1.5 rounded-[var(--r-md)] border border-border bg-surface p-2" data-testid="fashion-card">
+    <div className="flex flex-col gap-1.5 rounded-[var(--r-md)] border border-border bg-surface p-2.5 shadow-[var(--shadow-sm)]" data-testid="fashion-card">
       <Link href={href} className="flex flex-col gap-1.5 rounded-[var(--r-sm)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
       <div className="relative">
         <ProductImageView secureUrl={primaryImageUrl(product.images)} alt={product.name} variant="card" className="aspect-[4/5] w-full" />
         {status !== "ok" ? (
           <span
-            className={`absolute right-1.5 top-1.5 rounded-full px-2 py-0.5 text-xs font-semibold ${status === "out" ? "bg-danger text-white" : "bg-warning text-ink"}`}
+            className={`absolute right-1.5 top-1.5 rounded-full px-2 py-0.5 text-xs font-semibold leading-4 ${status === "out" ? "bg-danger text-white" : "border border-[color-mix(in_srgb,var(--warning)_40%,transparent)] bg-warning-soft text-warning"}`}
           >
             {status === "out" ? "✕ Agotado" : "⚠ Bajo"}
           </span>
         ) : null}
       </div>
       <span className="line-clamp-2 text-sm font-semibold text-ink">{product.name}</span>
-      <span className="text-sm tabular-nums text-ink">{formatCop(product.price)}</span>
+      <span className="text-sm font-semibold tabular-nums text-ink">{formatCop(product.price)}</span>
       </Link>
       <AdminSizeChips product={product} threshold={threshold} presets={presets} onChanged={onChanged} />
       <div className="flex items-center justify-between gap-2 text-xs text-ink-muted">

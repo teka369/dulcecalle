@@ -44,13 +44,14 @@ describe("B1.1 default theme is the neutral palette", () => {
     const css = read("src/app/globals.css");
     expect(css).toMatch(/\[data-theme="neutral"\],\s*:root:not\(\[data-theme\]\)\s*\{/);
     expect(css).not.toMatch(/:root,\s*\[data-theme="amber"\]/);
-    expect(css).toContain("--cta: #2f4b8a");
-    expect(css).toContain("--bg: #f7f7f5");
+    // VENTIKA brand tokens (VENTIKA-BRAND.md): petrol CTA, ivory background.
+    expect(css).toContain("--cta: #173f3a");
+    expect(css).toContain("--bg: #f4f1ea");
     expect(css).toContain("--border-strong");
   });
 
   it("neutral is open (supports light/dark) and has a swatch + label", () => {
-    expect(PALETTE_META.neutral.label).toBe("Neutro");
+    expect(PALETTE_META.neutral.label).toBe("VENTIKA");
     expect(isClosedPalette("neutral")).toBe(false);
   });
 });

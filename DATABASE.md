@@ -1,4 +1,4 @@
-# DulceCalle — Database
+# VENTIKA — Database
 
 Conceptual PostgreSQL model. **Do not create these tables yet.**
 Rules: [DOMAIN.md](DOMAIN.md). Architecture: [BACKEND_ARCHITECTURE.md](BACKEND_ARCHITECTURE.md).
@@ -27,7 +27,7 @@ Every business table: `business_id UUID NOT NULL REFERENCES businesses(id)` — 
 | Column | Type | Notes |
 |--------|------|--------|
 | id | UUID PK | |
-| name | TEXT NOT NULL | e.g. DulceCalle |
+| name | TEXT NOT NULL | The business's own name (each business keeps its own brand; not the platform name), e.g. «Mi negocio» |
 | timezone | TEXT NOT NULL DEFAULT `'America/Bogota'` | **never** use server TZ |
 | created_at | timestamptz | |
 

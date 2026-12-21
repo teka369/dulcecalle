@@ -1,5 +1,7 @@
 # Modos de negocio (B3)
 
+VENTIKA es la plataforma; cada negocio tiene su propio nombre y logo, y también su propio modo.
+
 Cada negocio tiene un modo que se elige en el registro y no cambia después. El modo decide qué navegación ve la persona y qué operaciones acepta el servidor. **El servidor es quien manda**: la app solo esconde lo que el modo no ofrece.
 
 | Modo | Pestañas | Fiado / crédito | Inventario | Caja |

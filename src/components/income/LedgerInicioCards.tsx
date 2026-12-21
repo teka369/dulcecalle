@@ -13,9 +13,9 @@ function Card({ title, t, testId }: { title: string; t: RemoteIncomeTotals | nul
   const v = (n: number) => (t && t !== "error" ? formatCop(n) : "—");
   const tt = t && t !== "error" ? t : null;
   return (
-    <section className="rounded-[var(--r-lg)] border border-border bg-surface p-3" aria-label={title} data-testid={testId}>
+    <section className="rounded-[var(--r-lg)] border border-border bg-surface p-4 shadow-[var(--shadow-sm)]" aria-label={title} data-testid={testId}>
       <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">{title}</p>
-      <p className="mt-1 break-all text-2xl font-semibold tabular-nums text-ink">
+      <p className="mt-1 break-all text-xl font-semibold tabular-nums text-ink md:text-[22px]">
         {v(tt?.netCOP ?? 0)} <span className="text-sm font-normal text-ink-muted">neto</span>
       </p>
       <p className="text-sm tabular-nums text-ink-muted">

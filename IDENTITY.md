@@ -1,4 +1,4 @@
-# DulceCalle — Identity & compatibility bridge (Fase 6.7)
+# VENTIKA — Identity & compatibility bridge (Fase 6.7)
 
 Audit only. **Do not run an import.** The owner re-enters products, customers and fiados by hand (deudas as **deuda anterior**, never as sales).
 
