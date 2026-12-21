@@ -100,7 +100,9 @@ test("fashion fast sale at 390px: product → size → checkout → method → R
   await expect(page.getByRole("radio", { name: "Fiada" })).toBeVisible();
   await page.getByRole("radio", { name: "Nequi" }).click();
   await page.getByRole("button", { name: "Registrar" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Venta registrada" })).toBeVisible({ timeout: 15_000 });
+  const success = page.getByRole("dialog", { name: "Listo · SG-000123" });
+  await expect(success).toBeVisible({ timeout: 15_000 });
+  await expect(success).toContainText("Camisa lino QA (M · Crudo)");
   expect(posts).toHaveLength(1);
   expect(posts[0]).toMatchObject({
     paymentKind: "paid",
