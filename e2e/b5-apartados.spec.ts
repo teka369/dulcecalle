@@ -238,6 +238,6 @@ test.describe("390px", () => {
     await page.goto("/inventario");
     const card = page.getByTestId("fashion-card").filter({ hasText: "Camisa lino QA" });
     await expect(card).toContainText("Disponible 1 · 2 apartadas", { timeout: 15_000 });
-    await expect(card).toContainText("S·0");
+    await expect(card).toContainText("S - 2 (2 apartados) · sin disponible");
   });
 });

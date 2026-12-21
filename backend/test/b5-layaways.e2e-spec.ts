@@ -563,6 +563,46 @@ describe("B5 apartados", () => {
     expect(out2.map((x) => [x.method, Number(x.amount)])).toEqual([["Nequi", 100_000]]);
   });
 
+  it("B4.2 refund-preview (dry-run): same split as the real return, ordinary sales have one part, validation and isolation", async () => {
+    const b = await newBiz("fashion");
+    const { productId, s, m } = await shirt(b);
+    const body = { customerName: "Laura Gómez", lines: [{ productId, variantId: s, qty: 2, unitPrice: 50_000 }], deposit: { amount: 30_000, method: "Efectivo" } };
+    const l = (await post(b, "/v1/layaways", body)).body;
+    await post(b, `/v1/layaways/${l.id}/payments`, { amount: 45_000, method: "Nequi" });
+    await post(b, `/v1/layaways/${l.id}/payments`, { amount: 25_000, method: "Transferencia" });
+    const d = (await post(b, `/v1/layaways/${l.id}/deliver`, {})).body;
+    const sale = (await get(b, `/v1/sales/${d.sale.id}`)).body;
+    const url = `/v1/sales/${d.sale.id}/refund-preview`;
+    // read-only: asking twice changes nothing
+    const before = await prisma.cashMove.count({ where: { businessId: b.biz } });
+    const p1 = await get(b, `${url}?amount=50000`);
+    expect((await get(b, `${url}?amount=50000`)).body).toEqual(p1.body);
+    expect(await prisma.cashMove.count({ where: { businessId: b.biz } })).toBe(before);
+    // the real return does exactly what the preview said
+    const ret = await post(b, `/v1/sales/${d.sale.id}/returns`, { lines: [{ saleLineId: sale.lines[0].id, qty: 1 }] });
+    expect(ret.body.refunds).toEqual(p1.body.parts);
+    // after that return the preview uses what each method has LEFT (never above it)
+    const left = await get(b, `${url}?amount=30000`);
+    const sum = (left.body.parts as Array<{ amount: number }>).reduce((a, x) => a + x.amount, 0);
+    expect(sum).toBe(30_000);
+    const nequiLeft = (left.body.parts as Array<{ method: string; amount: number }>).find((x) => x.method === "Nequi");
+    expect(nequiLeft).toBeUndefined();
+    for (const part of left.body.parts as Array<{ method: string; amount: number }>) {
+      expect(part.method === "Efectivo" ? part.amount <= 25_000 : part.method === "Transferencia" && part.amount <= 25_000).toBe(true);
+    }
+    // an ordinary sale: a single part by the sale's method
+    const plain = await post(b, "/v1/sales", { lines: [{ productId, variantId: m, qty: 1 }], paymentKind: "paid", amountReceived: 100_000, method: "Nequi" });
+    expect(plain.status).toBe(201);
+    expect((await get(b, `/v1/sales/${plain.body.id}/refund-preview?amount=50000`)).body).toEqual({ amount: 50_000, method: "Nequi", parts: [{ method: "Nequi", amount: 50_000 }] });
+    // invalid amounts are 400; unknown sale 404; another business cannot see it
+    for (const bad of ["", "?amount=", "?amount=0", "?amount=-5", "?amount=1.5", "?amount=abc"]) {
+      expect({ bad, status: (await get(b, `${url}${bad}`)).status }).toEqual({ bad, status: 400 });
+    }
+    expectErr(await get(b, `/v1/sales/${randomUUID()}/refund-preview?amount=1000`), 404, "NOT_FOUND");
+    const other = await newBiz("fashion");
+    expectErr(await get(other, `${url}?amount=1000`), 404, "NOT_FOUND");
+  });
+
   it("BUG-60-1: a partial return on a mixed apartado sale is refunded by the original methods (never above each net); the void then leaves every method at 0", async () => {
     const b = await newBiz("fashion");
     const { productId, s } = await shirt(b);
@@ -573,6 +613,11 @@ describe("B5 apartados", () => {
     const d = (await post(b, `/v1/layaways/${l.id}/deliver`, {})).body;
     const sale = (await get(b, `/v1/sales/${d.sale.id}`)).body;
     expect(sale.method).toBe("Nequi");
+    // B4.2 (B7 Q4): the preview before confirming gives exactly the split the return will use.
+    const prev = await get(b, "/v1/sales/" + d.sale.id + "/refund-preview?amount=50000");
+    expect(prev.status).toBe(200);
+    expect(prev.body).toEqual({ amount: 50_000, method: "Nequi", parts: [{ method: "Nequi", amount: 45_000 }, { method: "Efectivo", amount: 5_000 }] });
+    expect((await get(b, "/v1/sales/" + d.sale.id + "/refund-preview?amount=0")).status).toBe(400);
     const ret = await post(b, `/v1/sales/${d.sale.id}/returns`, { lines: [{ saleLineId: sale.lines[0].id, qty: 1 }] });
     expect(ret.status).toBe(201);
     // BUG-61-1: the breakdown is persisted and returned; sale_returns.method keeps the first part.

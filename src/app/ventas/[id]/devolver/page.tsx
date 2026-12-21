@@ -4,6 +4,8 @@ import { errorText } from "@/domain/ux/user-message";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatCop, mulCop } from "@/domain/money";
+import { refundLabel } from "@/domain/sale/refund-label";
+import { getPwaApi } from "@/data/pwa/api";
 import { newRequestId } from "@/domain/requestId";
 import { RETURN_ERRORS, RETURN_TOAST, splitReturnSettlement } from "@/domain/sale/returns";
 import { loadCustomerMoneyState, type CustomerMoneyState } from "@/data/pwa/customer-allocations";
@@ -121,6 +123,28 @@ export default function DevolverVentaPage() {
       remainder: hasCustomer ? remainder : "refund",
     });
   }, [data, previewValue, money, hasCustomer, remainder]);
+  // B4.2 (B7 Q4): before confirming, ask the server how the refund would be split by
+  // method (same calculation as the return; a mixed apartado sale refunds by its abonos).
+  const refundToPreview = !settlement ? 0 : hasCustomer ? settlement.rest : settlement.refundAmount;
+  const saleIdForPreview = data?.source === "server" ? data.sale.id : null;
+  const [refundSplit, setRefundSplit] = useState<{ key: string; parts: Array<{ method: string; amount: number }> } | null>(null);
+  useEffect(() => {
+    if (!saleIdForPreview || refundToPreview <= 0) return;
+    let live = true;
+    const key = saleIdForPreview + ":" + refundToPreview;
+    getPwaApi()
+      .sales.refundPreview(saleIdForPreview, refundToPreview)
+      .then((r) => {
+        if (live) setRefundSplit({ key, parts: r.parts });
+      })
+      .catch(() => {
+        if (live) setRefundSplit(null);
+      });
+    return () => {
+      live = false;
+    };
+  }, [saleIdForPreview, refundToPreview]);
+  const splitParts = refundSplit && saleIdForPreview && refundSplit.key === saleIdForPreview + ":" + refundToPreview ? refundSplit.parts : null;
   const ownReduced = settlement?.lines.find((l) => l.kind === "sale" && l.id === data?.sale.id)?.amount ?? 0;
   const otherReduced = (settlement?.debtReduced ?? 0) - ownReduced;
 
@@ -332,6 +356,9 @@ export default function DevolverVentaPage() {
                   title={`Se devuelve ${formatCop(previewValue)}`}
                   meta="El inventario sube cuando el servidor confirme la devolución."
                 />
+                {splitParts && splitParts.length > 1 && (!hasCustomer || remainder === "refund") ? (
+                  <Row title="Reembolso por método" meta={refundLabel({ refundAmount: refundToPreview, method: null, refunds: splitParts })} />
+                ) : null}
                 {hasCustomer && settlement ? (
                   <>
                     <Row title="Baja esta compra" trailing={<span className="tabular-nums">{formatCop(ownReduced)}</span>} />
@@ -363,7 +390,9 @@ export default function DevolverVentaPage() {
                     checked={remainder === "refund"}
                     onChange={() => setRemainder("refund")}
                   />
-                  {`En ${data.sale.method ?? "Efectivo"} (método de la venta)`}
+                  {splitParts && splitParts.length > 1
+                    ? `En ${splitParts.map((p) => `${formatCop(p.amount)} ${p.method}`).join(" + ")} (según los abonos)`
+                    : `En ${splitParts?.[0]?.method ?? data.sale.method ?? "Efectivo"} (método de la venta)`}
                 </label>
               </fieldset>
             ) : null}
