@@ -205,4 +205,26 @@ describe("media routes wiring (AppModule)", () => {
       prismaMock.product.findFirst = async () => null;
     }
   });
+
+  it("image-signature without CLOUDINARY_* answers 503 MEDIA_NOT_CONFIGURED, not 500 INTERNAL", async () => {
+    const OLD = { ...process.env };
+    delete process.env.CLOUDINARY_CLOUD_NAME;
+    delete process.env.CLOUDINARY_API_KEY;
+    delete process.env.CLOUDINARY_API_SECRET;
+    prismaMock.product.findFirst = async () => ({ id: PROD }) as never;
+    try {
+      const res = await request(app.getHttpServer())
+        .post(`/v1/products/${PROD}/image-signature`)
+        .set("Authorization", `Bearer ${token()}`)
+        .set("X-Business-Id", BIZ)
+        .set("Idempotency-Key", REQ)
+        .send({ requestId: REQ });
+      expect(res.status).toBe(503);
+      expect(res.body.error.code).toBe("MEDIA_NOT_CONFIGURED");
+      expect(JSON.stringify(res.body)).not.toContain("INTERNAL");
+    } finally {
+      process.env = { ...OLD };
+      prismaMock.product.findFirst = async () => null;
+    }
+  });
 });

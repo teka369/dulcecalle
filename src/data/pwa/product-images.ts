@@ -63,6 +63,9 @@ export function parseUploadResponse(raw: unknown): CloudinaryUploadResult {
   };
 }
 
+/** A stalled upload must end (and be queued/retried) instead of spinning forever. */
+export const UPLOAD_TIMEOUT_MS = 120_000;
+
 /**
  * Browser → Cloudinary direct upload with progress. No secrets involved:
  * only the server-minted signature fields travel with the file.
@@ -77,6 +80,7 @@ export function uploadToCloudinary(
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", uploadUrl);
+    xhr.timeout = UPLOAD_TIMEOUT_MS;
     if (signal?.aborted) {
       reject(new DOMException("Aborted", "AbortError"));
       return;

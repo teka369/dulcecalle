@@ -103,6 +103,11 @@ export function parseLogoPublicId(publicId: string): {
 }
 
 const LOGO_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp"]);
+/** Product photos: what the client validates (JPG/PNG/WebP), as Cloudinary reports them. */
+const PRODUCT_IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp"]);
+/** Server-side mirror of the client limits (src/data/media/validate.ts). */
+export const MAX_IMAGES_PER_PRODUCT = 8;
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 /**
  * OBS-2 — the stored logo URL must be exactly this cloud's delivery URL of
@@ -123,6 +128,24 @@ export function isLogoDeliveryUrl(secureUrl: string, cloudName: string, publicId
  * exactly what was validated.
  */
 export function canonicalLogoDeliveryUrl(secureUrl: string, cloudName: string, publicId: string): string | null {
+  return canonicalDeliveryUrl(secureUrl, cloudName, publicId, LOGO_EXTENSIONS);
+}
+
+/**
+ * Same strict rule for product photos: the stored URL must be this cloud's
+ * delivery URL of the validated public_id (no query, no transformation, no
+ * traversal), so a photo row can never point at another business' asset.
+ */
+export function canonicalProductImageUrl(secureUrl: string, cloudName: string, publicId: string): string | null {
+  return canonicalDeliveryUrl(secureUrl, cloudName, publicId, PRODUCT_IMAGE_EXTENSIONS);
+}
+
+function canonicalDeliveryUrl(
+  secureUrl: string,
+  cloudName: string,
+  publicId: string,
+  extensions: ReadonlySet<string>,
+): string | null {
   if (typeof secureUrl !== "string" || secureUrl.includes("?") || secureUrl.includes("#")) return null;
   if (secureUrl.includes("..") || /%2e/i.test(secureUrl) || secureUrl.includes("\\")) return null;
   let url: URL;
@@ -141,7 +164,7 @@ export function canonicalLogoDeliveryUrl(secureUrl: string, cloudName: string, p
   if (version) rest = rest.slice(version[0].length);
   if (rest === publicId) return url.href;
   if (!rest.startsWith(`${publicId}.`)) return null;
-  return LOGO_EXTENSIONS.has(rest.slice(publicId.length + 1).toLowerCase()) ? url.href : null;
+  return extensions.has(rest.slice(publicId.length + 1).toLowerCase()) ? url.href : null;
 }
 
 /** Delivery URL builder: inserts one transformation set after /upload/. */
@@ -208,11 +231,15 @@ export class MediaService {
     @Inject(CLOUDINARY_FETCH) private readonly fetchImpl: FetchImpl = fetch,
   ) {}
 
+  /**
+   * Product photos: missing CLOUDINARY_* is an explicit 503 MEDIA_NOT_CONFIGURED
+   * (same as the logo), never a 500 INTERNAL.
+   */
   private config(): CloudinaryConfig {
     const config = readCloudinaryConfig();
     if (!config) {
       throw new AppError(
-        ERROR_CODES.INTERNAL,
+        ERROR_CODES.MEDIA_NOT_CONFIGURED,
         "Imágenes no configuradas en el servidor.",
       );
     }
@@ -351,15 +378,18 @@ export class MediaService {
         "Identificador de imagen inválido.",
       );
     }
-    const expectedPrefix = `https://res.cloudinary.com/${config.cloudName}/image/upload/`;
-    if (
-      !dto.secureUrl.startsWith(expectedPrefix) ||
-      !dto.secureUrl.includes(dto.publicId)
-    ) {
+    const secureUrl = canonicalProductImageUrl(dto.secureUrl, config.cloudName, dto.publicId.trim());
+    if (!secureUrl) {
       throw new AppError(
         ERROR_CODES.VALIDATION,
         "URL de imagen inválida.",
       );
+    }
+    if (dto.format !== undefined && !PRODUCT_IMAGE_EXTENSIONS.has(dto.format.toLowerCase())) {
+      throw new AppError(ERROR_CODES.VALIDATION, "Solo se permiten fotos JPG, PNG o WebP.");
+    }
+    if (dto.bytes !== undefined && dto.bytes > MAX_IMAGE_BYTES) {
+      throw new AppError(ERROR_CODES.VALIDATION, "Cada foto debe pesar 5 MB o menos.");
     }
 
     const existing = await this.prisma.productImage.findUnique({
@@ -374,6 +404,12 @@ export class MediaService {
         const count = await tx.productImage.count({
           where: { businessId: ctx.businessId, productId },
         });
+        if (count >= MAX_IMAGES_PER_PRODUCT) {
+          throw new AppError(
+            ERROR_CODES.VALIDATION,
+            `Un producto acepta máximo ${MAX_IMAGES_PER_PRODUCT} fotos.`,
+          );
+        }
         const makePrimary = count === 0 || dto.isPrimary === true;
         if (dto.isPrimary === true) {
           await tx.productImage.updateMany({
@@ -387,7 +423,7 @@ export class MediaService {
             businessId: ctx.businessId,
             productId,
             publicId: dto.publicId,
-            secureUrl: dto.secureUrl,
+            secureUrl,
             version: dto.version ?? null,
             width: dto.width ?? null,
             height: dto.height ?? null,
