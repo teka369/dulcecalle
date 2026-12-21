@@ -5,6 +5,7 @@
  */
 import type { BusinessMode } from "@/data/http/repository";
 import { MODE_LABELS, PHONE_RE } from "@/domain/branding/business-profile";
+import { DEFAULT_PALETTE, PALETTE_IDS, type PaletteId } from "@/theme/palettes";
 
 export const DEFAULT_TIMEZONE = "America/Bogota";
 
@@ -33,6 +34,7 @@ export type RegisterFormValues = {
   confirmPassword: string;
   storeName: string;
   mode: BusinessMode | "";
+  themePalette: PaletteId;
   timezone: string;
   contactPhone: string;
 };
@@ -47,6 +49,7 @@ export function registerFormError(v: RegisterFormValues): string | null {
   if (store.length < 2) return "Escribe el nombre de la tienda.";
   if (store.length > 80) return "El nombre de la tienda es muy largo.";
   if (!v.mode) return "Elige el tipo de negocio.";
+  if (!(PALETTE_IDS as readonly string[]).includes(v.themePalette)) return "Elige un color válido para la tienda.";
   if (!TIMEZONE_OPTIONS.some((t) => t.id === v.timezone)) return "Elige la zona horaria.";
   const phone = v.contactPhone.trim();
   if (phone && !PHONE_RE.test(phone)) return "El teléfono no es válido.";
@@ -62,6 +65,7 @@ export function registerPayload(v: RegisterFormValues) {
     confirmPassword: v.confirmPassword,
     storeName: v.storeName.trim(),
     mode: v.mode as BusinessMode,
+    themePalette: v.themePalette ?? DEFAULT_PALETTE,
     timezone: v.timezone,
     ...(phone ? { contactPhone: phone } : {}),
   };

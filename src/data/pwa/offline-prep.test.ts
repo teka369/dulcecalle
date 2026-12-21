@@ -35,6 +35,8 @@ const api = {
   production: { list: vi.fn(async () => []) },
   auth: { me: vi.fn(async () => null) },
   stats: { get: vi.fn(async (period: string) => ({ period, ventas: 0, emptyPeriod: true })) },
+  business: { get: vi.fn(async () => ({ mode: "candy" })) },
+  layaways: { list: vi.fn(async () => []) },
 };
 
 vi.mock("./api", () => ({ getPwaApi: () => api, getPrepPwaApi: () => api }));
@@ -145,27 +147,73 @@ await runPreparation(BIZ);
     expect((await checkReadiness(OTHER_BIZ)).status).toBe("not_ready");
   });
 
-  it("an existing device prepared before /mas/caja/gestionar was required reads stale, re-prepares, ready (PREP_VERSION unchanged)", async () => {
+  it("an existing device prepared before Apartados was added reads stale and re-prepares the Apartados document", async () => {
     const stored = installCacheStubs();
     await runPreparation(BIZ);
     expect((await checkReadiness(BIZ)).status).toBe("ready");
-    expect(PREP_VERSION).toBe(11);
-    stored.delete("/mas/caja/gestionar"); // old device: doc never cached
+    expect(PREP_VERSION).toBe(13);
+    stored.delete("/apartados"); // old device: Apartados document was not part of preparation version 11
     expect((await checkReadiness(BIZ)).status).toBe("stale");
     await runPreparation(BIZ);
-    expect(stored.has("/mas/caja/gestionar")).toBe(true);
+    expect(stored.has("/apartados")).toBe(true);
     expect((await checkReadiness(BIZ)).status).toBe("ready");
   });
 
   it("loop/v1 paged history: a device prepared at PREP_VERSION 9 (history cut at 200 by the paged server) reads stale and re-prepares", async () => {
     await runPreparation(BIZ);
-    expect(PREP_VERSION).toBe(11);
+    expect(PREP_VERSION).toBe(13);
     const db = getLocalDb();
     const row = (await db.prepState.get("readiness::" + BIZ))!;
     await db.prepState.put({ ...row, prepVersion: 9 });
     expect((await checkReadiness(BIZ)).status).toBe("stale");
     await runPreparation(BIZ);
     expect((await checkReadiness(BIZ)).status).toBe("ready");
+  });
+
+  it("prefetches the Apartados data snapshot during preparation only for fashion businesses", async () => {
+    const layaway = {
+      id: "33333333-3333-4333-8333-333333333333",
+      number: "AP-0001",
+      status: "activo" as const,
+      customerId: null,
+      customerName: "Ana",
+      phone: null,
+      createdBusinessDate: "2026-12-21",
+      colorIndex: 2,
+      dueDate: null,
+      total: 100000,
+      paid: 20000,
+      balance: 80000,
+      refunded: 0,
+      retained: null,
+      retainReason: null,
+      note: null,
+      saleId: null,
+      createdAt: 1,
+      lines: [],
+      payments: [],
+      events: [],
+    };
+    api.business.get.mockResolvedValue({ mode: "fashion" });
+    api.layaways.list.mockResolvedValue([layaway] as never);
+    const ready = await runPreparation(BIZ);
+    expect(ready.status).toBe("ready");
+    expect(api.layaways.list).toHaveBeenCalledWith("all");
+    const snapshot = await getLocalDb().snapshots.get(`${BIZ}::layaways`);
+    expect(snapshot?.payload).toEqual([layaway]);
+
+    await __resetLocalDbForTests();
+    api.business.get.mockResolvedValue({ mode: "candy" });
+    api.layaways.list.mockClear();
+    await runPreparation(BIZ);
+    expect(api.layaways.list).not.toHaveBeenCalled();
+  });
+
+  it("marks readiness stale if the Apartados snapshot is missing", async () => {
+    await runPreparation(BIZ);
+    expect((await checkReadiness(BIZ)).status).toBe("ready");
+    await getLocalDb().snapshots.delete(`${BIZ}::layaways`);
+    expect((await checkReadiness(BIZ)).status).toBe("stale");
   });
 
   it("goes stale when a catalog snapshot disappears", async () => {
@@ -316,11 +364,12 @@ await runPreparation(BIZ);
 
   it("task list covers documents, catalogs and summaries", () => {
     const defs = prepTaskDefs();
-    expect(defs.filter((d) => d.group === "app")).toHaveLength(21);
+    expect(defs.filter((d) => d.group === "app")).toHaveLength(22);
     expect(defs.filter((d) => d.group === "catalogos")).toHaveLength(3);
-    expect(defs.filter((d) => d.group === "resumen")).toHaveLength(4);
-    expect(defs).toHaveLength(28);
+    expect(defs.filter((d) => d.group === "resumen")).toHaveLength(5);
+    expect(defs).toHaveLength(30);
     const keys = defs.map((d) => d.key);
+    expect(keys).toContain("doc:/apartados");
     expect(keys).toContain("doc:/inventario/proveedores/nuevo");
     expect(keys).not.toContain("doc:/inventario/proveedores");
     expect(keys).toContain("doc:/mas/estadisticas");
@@ -334,6 +383,7 @@ await runPreparation(BIZ);
     expect(keys.some((k) => k.includes("deuda-inicial"))).toBe(false);
     expect(keys).toContain("catalog:products");
     expect(keys).toContain("snapshot:dashboard");
+    expect(keys).toContain("snapshot:layaways");
   });
 
   it("verifies static documents only and ignores entity HTML", async () => {

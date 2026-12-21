@@ -188,6 +188,8 @@ model Business {
 
   /// B1: identity + mode live on Business (Setting is wiped by the data reset).
   mode         BusinessMode @default(candy)
+  /// Business-wide default UI palette, shared across its members and devices.
+  themePalette String       @default("neutral") @map("theme_palette")
   displayName  String?      @map("display_name")
   logoUrl      String?      @map("logo_url")
   logoPublicId String?      @map("logo_public_id")
@@ -1048,6 +1050,8 @@ model RegistrationRequest {
   /// B2 — the business that approval creates (name, mode, timezone, phone).
   storeName           String             @map("store_name")
   mode                BusinessMode
+  /// Palette chosen at signup; copied to Business when the owner account is provisioned.
+  themePalette        String             @default("neutral") @map("theme_palette")
   timezone            String             @default("America/Bogota")
   contactPhone        String?            @map("contact_phone")
   email               String             @unique

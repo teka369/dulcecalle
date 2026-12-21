@@ -40,7 +40,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="pointer-events-none fixed inset-x-0 z-40 px-1.5 bottom-[max(0.75rem,env(safe-area-inset-bottom))] min-[380px]:px-3">
           <div className="pointer-events-auto mx-auto flex w-full max-w-lg items-center gap-1.5 min-[380px]:gap-2">
             <BottomNav mode={mode} />
-            {!hideFab && <Fab />}
+            {!hideFab && <Fab mode={mode} />}
           </div>
         </div>
       )}

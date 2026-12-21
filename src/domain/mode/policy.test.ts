@@ -24,8 +24,9 @@ describe("B3 mode policy", () => {
     }
   });
 
-  it("fashion: Inicio / Vender / Inventario / Apartados / Más, clientes in Más, no fiado", () => {
-    expect(labels("fashion")).toEqual(["Inicio", "Vender", "Inventario", "Apartados", "Más"]);
+  it("fashion: Inicio / Inventario / Apartados / Más, with the circular Vender action, no fiado", () => {
+    expect(labels("fashion")).toEqual(["Inicio", "Inventario", "Apartados", "Más"]);
+    expect(modeShowsFab("fashion")).toBe(true);
     expect(masRowsForMode("fashion").clientes).toBe(true);
     expect(masRowsForMode("fashion").caja).toBe(true);
     expect(masRowsForMode("fashion").impuestos).toBe(false);

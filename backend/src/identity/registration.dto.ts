@@ -1,4 +1,5 @@
 import { IsEmail, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength } from "class-validator";
+import { THEME_PALETTE_IDS } from "../shared/theme-palette";
 
 export const BUSINESS_MODES = ["candy", "fashion", "ledger"] as const;
 
@@ -38,6 +39,11 @@ export class SubmitRegistrationDto {
 
   @IsIn(BUSINESS_MODES, { message: "Elige el tipo de negocio." })
   mode!: (typeof BUSINESS_MODES)[number];
+
+  /** Business-wide UI palette; defaults to VENTIKA neutral for older clients. */
+  @IsOptional()
+  @IsIn(THEME_PALETTE_IDS)
+  themePalette?: (typeof THEME_PALETTE_IDS)[number];
 
   /** IANA zone, default America/Bogota. Chosen only here; read-only afterwards. */
   @IsOptional()

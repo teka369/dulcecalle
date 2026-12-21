@@ -11,6 +11,7 @@
  */
 import { getPrepPwaApi } from "./api";
 import { NetworkError } from "../errors";
+import { LAYAWAYS_SNAPSHOT_KIND, loadLayawaysWithOfflineFallback, saveLayawaysSnapshot } from "./offline-layaways";
 import { getLocalDb } from "../local/db";
 import type { PrepReadiness, PrepTaskRecord, PrepTaskStatus } from "../local/types";
 import { assertUuid } from "../local/ids";
@@ -36,7 +37,7 @@ import {
 } from "./offline-history";
 
 // 10: loop/v1 paged history lists (devices prepared at 9 re-download history).
-export const PREP_VERSION = 11;
+export const PREP_VERSION = 13; // 13: prefetch Apartados data for fashion businesses as well as its screen.
 export const PREP_DOCUMENT_CACHE = "documents";
 const DOC_FETCH_TIMEOUT_MS = 10_000;
 
@@ -85,6 +86,7 @@ export function prepTaskDefs(): PrepTaskDef[] {
     { path: "/", label: "Pantalla Inicio" },
     { path: "/ventas", label: "Pantalla Ventas" },
     { path: "/ventas/nueva", label: "Pantalla Nueva venta" },
+    { path: "/apartados", label: "Pantalla Apartados" },
     { path: "/ventas/cobrar", label: "Pantalla Cobrar" },
     { path: "/clientes", label: "Pantalla Clientes" },
     { path: "/clientes/nuevo", label: "Pantalla Nuevo cliente" },
@@ -137,6 +139,25 @@ export function prepTaskDefs(): PrepTaskDef[] {
       label: "Catálogo de proveedores",
       run: async () => {
         await listCachedSuppliers(getPrepPwaApi());
+      },
+    },
+    {
+      key: "snapshot:layaways",
+      group: "resumen" as const,
+      label: "Apartados",
+      run: async () => {
+        // Apartados belong to fashion only. A business mode check prevents a
+        // candy/ledger preparation from failing on a forbidden endpoint.
+        const business = await getPrepPwaApi().business.get();
+        if (business.mode !== "fashion") {
+          // Keep readiness complete for all modes; only fashion receives real Apartados data.
+          await saveLayawaysSnapshot([]);
+          return;
+        }
+        await loadLayawaysWithOfflineFallback({
+          online: true,
+          fetchRows: () => getPrepPwaApi().layaways.list("all"),
+        });
       },
     },
     {
@@ -210,6 +231,7 @@ export function requiredSnapshotKinds(): string[] {
     statsSnapshotKind("hoy"),
     statsSnapshotKind("semana"),
     statsSnapshotKind("mes"),
+    LAYAWAYS_SNAPSHOT_KIND,
   ];
 }
 

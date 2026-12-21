@@ -33,11 +33,13 @@ type Panel = "none" | "pay" | "deliver" | "cancel1" | "cancel2";
 export function LayawayDetail({
   layaway,
   online,
+  capturedAt = null,
   onBack,
   onChange,
 }: {
   layaway: RemoteLayaway;
   online: boolean;
+  capturedAt?: number | null;
   onBack: () => void;
   onChange: (l: RemoteLayaway) => void;
 }) {
@@ -115,7 +117,7 @@ export function LayawayDetail({
       <button type="button" className="min-h-11 self-start text-sm font-semibold underline" onClick={onBack}>
         ← Apartados
       </button>
-      {!online ? <OfflineLayawayNotice /> : null}
+      {!online ? <OfflineLayawayNotice capturedAt={capturedAt} /> : null}
       <header className="flex flex-col gap-1">
         <span className="flex items-center gap-2">
           <DayChip businessDate={l.createdBusinessDate} />

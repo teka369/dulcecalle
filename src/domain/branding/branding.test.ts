@@ -82,7 +82,7 @@ describe("B1 branding cache (per business)", () => {
     const s = memoryStorage();
     vi.stubGlobal("window", { dispatchEvent: () => true });
     writeCachedBranding({ businessId: "b1", name: "Uno", displayName: null, logoUrl: LOGO }, s);
-    expect(readCachedBranding("b1", s)).toEqual({ businessId: "b1", name: "Uno", displayName: null, logoUrl: LOGO, mode: null });
+    expect(readCachedBranding("b1", s)).toEqual({ businessId: "b1", name: "Uno", displayName: null, logoUrl: LOGO, mode: null, themePalette: "neutral", role: null });
     // B3: the business mode rides with the same per-business cache.
     writeCachedBranding({ businessId: "b1", name: "Uno", displayName: null, logoUrl: LOGO, mode: "fashion" }, s);
     expect(readCachedBranding("b1", s)?.mode).toBe("fashion");

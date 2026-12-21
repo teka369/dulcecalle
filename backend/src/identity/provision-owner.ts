@@ -2,6 +2,7 @@ import { randomUUID } from "crypto";
 import type { BusinessMode, Prisma } from "@prisma/client";
 import { DEFAULT_TZ } from "../shared/clock";
 import { AppError, ERROR_CODES, MESSAGES } from "../shared/errors";
+import { DEFAULT_THEME_PALETTE, type ThemePaletteId } from "../shared/theme-palette";
 
 type Writer = Prisma.TransactionClient;
 
@@ -10,6 +11,7 @@ export type OwnerAccountInput = {
   passwordHash: string;
   businessName: string;
   mode?: BusinessMode;
+  themePalette?: ThemePaletteId;
   timezone?: string;
   contactPhone?: string | null;
   /** New businesses get the DB default ('SG'). Only legacy fixtures pass 'DC'. */
@@ -38,6 +40,7 @@ export async function createOwnerAccount(db: Writer, input: OwnerAccountInput) {
       name,
       timezone,
       mode: input.mode ?? "candy",
+      themePalette: input.themePalette ?? DEFAULT_THEME_PALETTE,
       contactPhone: input.contactPhone?.trim() || null,
       ...(input.docPrefix ? { docPrefix: input.docPrefix } : {}),
       modesConfig: {},
@@ -52,5 +55,5 @@ export async function createOwnerAccount(db: Writer, input: OwnerAccountInput) {
       role: "owner",
     },
   });
-  return { userId, businessId, name, timezone, mode: business.mode, docPrefix: business.docPrefix };
+  return { userId, businessId, name, timezone, mode: business.mode, themePalette: business.themePalette, docPrefix: business.docPrefix };
 }

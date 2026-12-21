@@ -28,6 +28,7 @@ const api = {
   production: { list: vi.fn(async () => []) },
   auth: { me: vi.fn(async () => null) },
   stats: { get: vi.fn(async (period: string) => ({ period, ventas: 0, emptyPeriod: true })) },
+  business: { get: vi.fn(async () => ({ mode: "candy" })) },
 };
 
 vi.mock("@/data/pwa/api", () => ({ getPwaApi: () => api, getPrepPwaApi: () => api }));
@@ -37,6 +38,7 @@ const fetchSpy = vi.fn(async () => new Response("x", { status: 200 }));
 function seedMode(mode: string | null) {
   const store = new Map<string, string>();
   if (mode) store.set(BRANDING_STORAGE_KEY, JSON.stringify({ businessId: BIZ, mode }));
+  if (mode) api.business.get.mockResolvedValue({ mode });
   vi.stubGlobal("localStorage", {
     getItem: (k: string) => store.get(k) ?? null,
     setItem: (k: string, v: string) => void store.set(k, v),

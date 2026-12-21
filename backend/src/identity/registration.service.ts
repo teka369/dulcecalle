@@ -35,9 +35,10 @@ import { assertTurnstile } from "./turnstile";
 import { canonicalTimezone } from "../shared/timezone";
 import { DEFAULT_TZ } from "../shared/clock";
 import type { BusinessMode } from "@prisma/client";
+import { DEFAULT_THEME_PALETTE, isThemePaletteId, type ThemePaletteId } from "../shared/theme-palette";
 
 /** B2 — the business the approval will create (fixed at registration). */
-type BusinessDraft = { storeName: string; mode: BusinessMode; timezone: string; contactPhone: string | null };
+type BusinessDraft = { storeName: string; mode: BusinessMode; themePalette: ThemePaletteId; timezone: string; contactPhone: string | null };
 
 const DUMMY_HASH = bcrypt.hashSync("registration-dummy-password", 12);
 
@@ -52,6 +53,7 @@ type SubmitInput = {
   turnstileToken?: string;
   storeName: string;
   mode: BusinessMode;
+  themePalette?: ThemePaletteId;
   timezone?: string;
   contactPhone?: string;
 };
@@ -127,6 +129,7 @@ export class RegistrationService {
           passwordHash,
           businessName: draft.storeName,
           mode: draft.mode,
+          themePalette: draft.themePalette,
           timezone: draft.timezone,
           contactPhone: draft.contactPhone,
           docPrefix: "SG",
@@ -167,6 +170,7 @@ export class RegistrationService {
         id: created.businessId,
         name: created.name,
         mode: created.mode,
+        themePalette: created.themePalette,
         timezone: created.timezone,
       },
       accessToken: issued.accessToken,
@@ -180,10 +184,12 @@ export class RegistrationService {
     if (!["candy", "fashion", "ledger"].includes(dto.mode)) {
       throw new AppError(ERROR_CODES.VALIDATION, "Elige el tipo de negocio.");
     }
+    const themePalette = dto.themePalette ?? DEFAULT_THEME_PALETTE;
+    if (!isThemePaletteId(themePalette)) throw new AppError(ERROR_CODES.VALIDATION, "Elige una paleta de color válida.");
     // Stored in the canonical IANA spelling (america/bogota → America/Bogota) or 400.
     const timezone = canonicalTimezone(dto.timezone?.trim() || DEFAULT_TZ);
     if (!timezone) throw new AppError(ERROR_CODES.VALIDATION, "Zona horaria inválida.");
-    return { storeName, mode: dto.mode, timezone, contactPhone: dto.contactPhone?.trim() || null };
+    return { storeName, mode: dto.mode, themePalette, timezone, contactPhone: dto.contactPhone?.trim() || null };
   }
 
   /** Real SMTP state for the admin panel (never simulated). */
@@ -388,6 +394,7 @@ export class RegistrationService {
           passwordHash: existing.passwordHash,
           businessName: existing.storeName,
           mode: existing.mode,
+          themePalette: existing.themePalette as ThemePaletteId,
           timezone: existing.timezone,
           contactPhone: existing.contactPhone,
           docPrefix: "SG",
@@ -498,6 +505,7 @@ export class RegistrationService {
     name: true,
     storeName: true,
     mode: true,
+    themePalette: true,
     timezone: true,
     contactPhone: true,
     email: true,
@@ -517,6 +525,7 @@ export class RegistrationService {
     name: string;
     storeName: string;
     mode: BusinessMode;
+    themePalette: string;
     timezone: string;
     contactPhone: string | null;
     email: string;
@@ -535,6 +544,7 @@ export class RegistrationService {
       name: row.name,
       storeName: row.storeName,
       mode: row.mode,
+      themePalette: row.themePalette,
       timezone: row.timezone,
       contactPhone: row.contactPhone,
       email: row.email,
@@ -637,6 +647,7 @@ export class RegistrationService {
       name: row.name,
       storeName: row.storeName,
       mode: row.mode,
+      themePalette: row.themePalette,
       timezone: row.timezone,
       contactPhone: row.contactPhone,
       passwordHash: row.passwordHash,

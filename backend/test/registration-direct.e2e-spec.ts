@@ -113,7 +113,7 @@ describe("registration without external services", () => {
     const s = await signup("nueva@test.co", { storeName: "  Mi Tienda ", timezone: "america/lima", contactPhone: "+57 300 123 4567" });
     expect(s.res.body.status).toBe("ACTIVE");
     expect(s.res.body.user.email).toBe("nueva@test.co");
-    expect(s.res.body.business).toMatchObject({ name: "Mi Tienda", mode: "fashion", timezone: "America/Lima" });
+    expect(s.res.body.business).toMatchObject({ name: "Mi Tienda", mode: "fashion", themePalette: "neutral", timezone: "America/Lima" });
     expect(s.token).toBeTruthy();
     expect(s.refresh).toBeTruthy();
 
@@ -122,6 +122,7 @@ describe("registration without external services", () => {
     expect(business).toMatchObject({
       name: "Mi Tienda",
       mode: "fashion",
+      themePalette: "neutral",
       timezone: "America/Lima",
       docPrefix: "SG",
       contactPhone: "+57 300 123 4567",
@@ -194,6 +195,19 @@ describe("registration without external services", () => {
       .send(body("captcha@test.co", { turnstileToken: "cualquier-cosa" }))
       .expect(201);
     expect(res.body.status).toBe("ACTIVE");
+  });
+
+  it("persists a valid palette chosen at registration on the business", async () => {
+    const selected = await signup("palette@test.co", { themePalette: "ocean" });
+    const business = await prisma.business.findUniqueOrThrow({ where: { id: selected.biz } });
+    expect(business.themePalette).toBe("ocean");
+    expect(selected.res.body.business.themePalette).toBe("ocean");
+    const cfg = await api().get("/v1/business").set(auth(selected)).expect(200);
+    expect(cfg.body.themePalette).toBe("ocean");
+  });
+
+  it("rejects an unknown registration palette instead of silently accepting it", async () => {
+    await api().post("/v1/auth/register").send(body("palette-invalid@test.co", { themePalette: "neon" })).expect(400);
   });
 
   it("answers 409 for a taken email and keeps the original account untouched", async () => {

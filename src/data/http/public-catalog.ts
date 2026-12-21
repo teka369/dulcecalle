@@ -27,6 +27,7 @@ export type PublicCatalogPayload = {
   business: {
     name: string;
     logoUrl: string | null;
+    themePalette: string;
     timezone: string;
   };
   generatedAt: string;

@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { getPwaApi } from "@/data/pwa/api";
 import type { RemoteLayaway } from "@/data/http/mappers";
+import { loadLayawaysWithOfflineFallback, saveLayawaysSnapshot } from "@/data/pwa/offline-layaways";
 import { DayGroupHead } from "@/components/ui/DayLegend";
 import { useBusinessToday } from "@/components/shell/use-business-today";
 import { HeroBlock } from "@/components/ui/HeroBlock";
@@ -17,10 +17,16 @@ import { LayawayCard } from "./LayawayCard";
 import { LayawayDetail } from "./LayawayDetail";
 import { OfflineLayawayNotice } from "./OfflineLayawayNotice";
 
-/** B5 §7 — Apartados panel (fashion). Online only: offline it says so and shows no stale data. */
+/**
+ * Apartados are server-owned transactions. The screen and the last successful
+ * list are readable offline; create/pay/ready/deliver/cancel remain online-only
+ * because they reserve stock or mutate money and must be serialized by the server.
+ */
 export function LayawaysPanel() {
   const online = useOnline();
   const [rows, setRows] = useState<RemoteLayaway[] | null>(null);
+  const [source, setSource] = useState<"server" | "cache" | "none" | null>(null);
+  const [capturedAt, setCapturedAt] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<LayawayFilter>("activos");
   const [query, setQuery] = useState("");
@@ -28,14 +34,23 @@ export function LayawaysPanel() {
 
   const load = useCallback(() => {
     setError(null);
-    getPwaApi()
-      .layaways.list("all")
-      .then(setRows)
-      .catch((e) => setError(errorText(e, "No se pudieron cargar los apartados.")));
-  }, []);
+    void loadLayawaysWithOfflineFallback({ online })
+      .then((result) => {
+        setRows(result.data);
+        setSource(result.source);
+        setCapturedAt(result.capturedAt);
+      })
+      .catch((e) => {
+        setRows(null);
+        setSource(null);
+        setCapturedAt(null);
+        setError(errorText(e, "No se pudieron cargar los apartados."));
+      });
+  }, [online]);
+
   useEffect(() => {
-    if (online) load();
-  }, [online, load]);
+    load();
+  }, [load]);
 
   const shown = useMemo(() => (rows ?? []).filter((l) => matchesFilter(l, filter) && matchesQuery(l, query)), [rows, filter, query]);
   const { today } = useBusinessToday();
@@ -54,6 +69,20 @@ export function LayawaysPanel() {
   const active = useMemo(() => (rows ?? []).filter((l) => isOpen(l)), [rows]);
   const owed = active.reduce((s, l) => s + l.balance, 0);
   const selected = openId ? (rows ?? []).find((l) => l.id === openId) ?? null : null;
+  // Read-only whenever the device is offline OR the list came from the local copy
+  // because the request failed with a NetworkError while navigator.onLine is still true.
+  const readOnly = !online || source === "cache" || source === "none";
+
+  function replaceLayaway(next: RemoteLayaway) {
+    const updated = (rows ?? []).map((item) => (item.id === next.id ? next : item));
+    setRows(updated);
+    if (source === "server" || source === "cache") {
+      void saveLayawaysSnapshot(updated).then(() => setCapturedAt(Date.now())).catch(() => {
+        // The server transaction already succeeded; a failed local cache write
+        // must never turn it into a reported business-operation failure.
+      });
+    }
+  }
 
   return (
     <div className="flex flex-col pb-24">
@@ -70,14 +99,15 @@ export function LayawaysPanel() {
             <div className="mx-auto w-full max-w-2xl">
               <LayawayDetail
                 layaway={selected}
-                online={online}
+                online={!readOnly}
+                capturedAt={source === "none" ? null : capturedAt}
                 onBack={() => setOpenId(null)}
-                onChange={(n) => setRows((prev) => (prev ?? []).map((x) => (x.id === n.id ? n : x)))}
+                onChange={replaceLayaway}
               />
             </div>
           ) : (
             <>
-              {!online ? <OfflineLayawayNotice /> : null}
+              {readOnly ? <OfflineLayawayNotice capturedAt={source === "cache" ? capturedAt : null} /> : null}
               <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="group" aria-label="Filtros">
                 {FILTERS.map((f) => (
                   <button
@@ -101,11 +131,13 @@ export function LayawaysPanel() {
               ) : null}
               {rows && rows.length === 0 ? (
                 <div className="flex flex-col items-start gap-2 py-6" data-testid="layaways-empty">
-                  <p className="text-base font-semibold">{LAYAWAY_COPY.empty}</p>
-                  <p className="text-sm text-ink-muted">{LAYAWAY_COPY.emptyDetail}</p>
-                  <Link href="/ventas/nueva" className="min-h-11 rounded-full bg-cta px-4 py-2.5 text-sm font-semibold text-cta-fg">
-                    {LAYAWAY_COPY.createFromSale}
-                  </Link>
+                  <p className="text-base font-semibold">{source === "none" ? "No hay apartados guardados en este dispositivo." : LAYAWAY_COPY.empty}</p>
+                  <p className="text-sm text-ink-muted">{source === "none" ? "Conéctate a Internet para cargar los apartados de la tienda." : LAYAWAY_COPY.emptyDetail}</p>
+                  {!readOnly ? (
+                    <Link href="/ventas/nueva" className="min-h-11 rounded-full bg-cta px-4 py-2.5 text-sm font-semibold text-cta-fg">
+                      {LAYAWAY_COPY.createFromSale}
+                    </Link>
+                  ) : null}
                 </div>
               ) : rows && shown.length === 0 ? (
                 <p className="py-4 text-sm text-ink-muted">{query.trim() ? `Nada con «${query.trim()}».` : "No hay apartados con este filtro."}</p>
@@ -123,7 +155,7 @@ export function LayawaysPanel() {
                   ))}
                 </div>
               )}
-              {!rows && online && !error ? <p className="text-sm text-ink-muted">Cargando…</p> : null}
+              {!rows && !error ? <p className="text-sm text-ink-muted">Cargando…</p> : null}
             </>
           )}
         </div>

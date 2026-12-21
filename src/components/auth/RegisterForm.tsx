@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { rememberBusinessName } from "@/data/pwa/business-branding";
+import { rememberBusinessName, writeCachedBranding } from "@/data/pwa/business-branding";
 import { ApiError } from "@/data/errors";
 import { HttpRepository } from "@/data/http/repository";
 import { getPwaAuthSession } from "@/data/http/session";
@@ -19,6 +19,8 @@ import {
   registerPayload,
 } from "@/domain/registration/register-form";
 import type { BusinessMode } from "@/data/http/repository";
+import { applyPalette } from "@/theme/storage";
+import { DEFAULT_PALETTE, PALETTE_IDS, PALETTE_META, type PaletteId } from "@/theme/palettes";
 
 const SELECT_CLASS =
   "mt-2 min-h-12 w-full rounded-[var(--r-md)] border border-border bg-surface px-3 text-base text-ink focus:outline-none focus:ring-2 focus:ring-[var(--cta)]";
@@ -33,6 +35,7 @@ export function RegisterForm() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [storeName, setStoreName] = useState("");
   const [mode, setMode] = useState<BusinessMode | "">("");
+  const [themePalette, setThemePalette] = useState<PaletteId>(DEFAULT_PALETTE);
   const [timezone, setTimezone] = useState(DEFAULT_TIMEZONE);
   const [contactPhone, setContactPhone] = useState("");
   const [companyWebsite, setCompanyWebsite] = useState("");
@@ -59,7 +62,7 @@ export function RegisterForm() {
     e.preventDefault();
     if (lock.current || busy) return;
     setError(null);
-    const values = { name, email, password, confirmPassword, storeName, mode, timezone, contactPhone };
+    const values = { name, email, password, confirmPassword, storeName, mode, themePalette, timezone, contactPhone };
     const problem = registerFormError(values);
     if (problem) {
       setError(problem);
@@ -89,6 +92,16 @@ export function RegisterForm() {
       if (result.status === "ACTIVE") {
         // Normal signup: the business is active and we already hold its session.
         rememberBusinessName(result.business.id, result.business.name);
+        writeCachedBranding({
+          businessId: result.business.id,
+          name: result.business.name,
+          displayName: null,
+          logoUrl: null,
+          mode: result.business.mode,
+          themePalette: result.business.themePalette ?? themePalette,
+          role: "owner",
+        });
+        applyPalette(result.business.themePalette ?? themePalette);
         router.replace("/");
         return;
       }
@@ -233,6 +246,32 @@ export function RegisterForm() {
             </option>
           ))}
         </select>
+        <fieldset className="mt-4">
+          <legend className="text-sm font-medium">Color de la tienda</legend>
+          <p className="mt-1 text-xs text-ink-muted">Elige la paleta que identificará a tu negocio en todos tus dispositivos.</p>
+          <div className="mt-2 grid grid-cols-3 gap-2">
+            {PALETTE_IDS.map((id) => {
+              const selected = themePalette === id;
+              const meta = PALETTE_META[id];
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  aria-label={meta.label}
+                  onClick={() => setThemePalette(id)}
+                  className={"flex min-h-11 items-center gap-2 rounded-[var(--r-md)] border px-2 py-2 text-left text-xs font-semibold " + (selected ? "border-cta bg-primary/10" : "border-border bg-surface")}
+                >
+                  <span className="size-5 shrink-0 rounded-full border border-black/10" style={{ backgroundColor: meta.swatch }} aria-hidden />
+                  <span className="min-w-0 truncate">{meta.label}</span>
+                  {selected ? <span className="ml-auto text-cta" aria-hidden>✓</span> : null}
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-2 text-xs text-ink-muted">Puedes cambiarla después en Más → Apariencia. El modo claro u oscuro se configura por dispositivo.</p>
+        </fieldset>
         <label className="mt-4 block text-sm font-medium" htmlFor="reg-timezone">
           Zona horaria
         </label>

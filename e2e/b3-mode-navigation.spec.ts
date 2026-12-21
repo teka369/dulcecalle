@@ -18,14 +18,22 @@ test("candy: the five tabs and the Nueva venta action, exactly as before", async
   await expect(page.getByRole("region", { name: "Atención en inventario" })).toBeVisible();
 });
 
-test("fashion: Inicio / Vender / Inventario / Apartados / Más; clientes in Más; Apartados is an honest empty state", async ({ context, page }) => {
+test("fashion: Inicio / Inventario / Apartados / Más tabs plus the circular Vender action; clientes in Más; Apartados is an honest empty state", async ({ context, page }) => {
   await installFakeApi(context, { mode: "fashion" });
   await warmUp(page);
   await page.goto("/");
   await expect(nav(page)).toHaveAttribute("data-mode", "fashion", { timeout: 15_000 });
-  expect(await tabLabels(page)).toEqual(["Inicio", "Vender", "Inventario", "Apartados", "Más"]);
+  expect(await tabLabels(page)).toEqual(["Inicio", "Inventario", "Apartados", "Más"]);
+  // Vender is no longer a tab: it is the circular action beside the navigation.
+  await expect(nav(page).getByRole("link", { name: "Vender" })).toHaveCount(0);
+  const sell = page.getByRole("link", { name: "Vender ropa o calzado" });
+  await expect(sell).toBeVisible();
+  await expect(sell).toHaveAttribute("href", "/ventas/nueva");
   await expect(page.getByRole("region", { name: "Fiados pendientes" })).toHaveCount(0);
   await expect(page.getByText("Por cobrar")).toHaveCount(0);
+  await sell.click();
+  await expect(page).toHaveURL(/\/ventas\/nueva$/, { timeout: 15_000 });
+  await page.goto("/");
   await nav(page).getByRole("link", { name: "Apartados" }).click();
   // B5: the real panel; with no apartados it is the honest empty state.
   await expect(page.getByTestId("layaways-empty")).toContainText("Aún no hay apartados", { timeout: 15_000 });

@@ -87,6 +87,7 @@ export class PublicCatalogService {
         displayName: true,
         logoUrl: true,
         mode: true,
+        themePalette: true,
         timezone: true,
         publicCatalogEnabled: true,
       },
@@ -147,6 +148,7 @@ export class PublicCatalogService {
       business: {
         name: business.displayName || business.name,
         logoUrl: business.logoUrl,
+        themePalette: business.themePalette,
         timezone: business.timezone,
       },
       generatedAt: new Date().toISOString(),

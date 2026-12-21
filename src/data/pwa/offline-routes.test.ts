@@ -69,6 +69,11 @@ describe("cold offline load coverage", () => {
     }
   });
 
+  it("/apartados is a prepared static screen for read-only offline consultation", () => {
+    expect(requiredStaticDocuments()).toContain("/apartados");
+    expect(swNavigationRoute("/apartados")).toEqual({ kind: "document" });
+  });
+
   it("/inventario/proveedores is not a page nor a PREP doc", () => {
     expect(requiredStaticDocuments()).not.toContain("/inventario/proveedores");
     expect(swNavigationRoute("/inventario/proveedores")).toEqual({ kind: "document" });

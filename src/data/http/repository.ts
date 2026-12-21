@@ -1,3 +1,4 @@
+import type { PaletteId } from "../../theme/palettes";
 import type { ProductKind } from "../../domain/types";
 /**
  * HTTP repository adapter. Transport only — no financial formulas.
@@ -263,6 +264,7 @@ export class HttpRepository {
       confirmPassword: string;
       storeName: string;
       mode: BusinessMode;
+      themePalette?: PaletteId;
       timezone?: string;
       contactPhone?: string;
       companyWebsite?: string;
@@ -274,7 +276,7 @@ export class HttpRepository {
             ok: true;
             status: "ACTIVE";
             user: { id: string; email: string };
-            business: { id: string; name: string; mode: BusinessMode; timezone: string };
+            business: { id: string; name: string; mode: BusinessMode; themePalette: PaletteId; timezone: string };
             accessToken: string;
             refreshToken: string;
           }
@@ -1438,6 +1440,7 @@ export type RemoteBusiness = {
   name: string;
   displayName: string | null;
   mode: BusinessMode;
+  themePalette: PaletteId;
   timezone: string;
   logoUrl: string | null;
   logoPublicId: string | null;
@@ -1454,6 +1457,7 @@ export type RemoteBusiness = {
 export type BusinessPatch = {
   name?: string;
   displayName?: string | null;
+  themePalette?: PaletteId;
   contactPhone?: string | null;
   docPrefix?: string;
   modesConfig?: Record<string, unknown>;
