@@ -5,39 +5,37 @@ import type { RemoteProduct } from "@/data/http/mappers";
 import { primaryImageUrl } from "@/data/media/urls";
 import { ProductImageView } from "@/components/product/ProductImageView";
 import { formatCop } from "@/domain/money";
-import { colorsOf, productStockStatus, sizeChips, swatchFor } from "@/domain/inventory/fashion";
+import { colorsOf, productStockStatus, swatchFor } from "@/domain/inventory/fashion";
+import { AdminSizeChips } from "./AdminSizeChips";
 import { withAvailableStock } from "@/domain/layaway";
 
-const CHIP: Record<"available" | "low" | "out", string> = {
-  available: "border-border bg-surface-2 text-ink",
-  low: "border-warning text-ink",
-  out: "border-dashed border-border text-ink-muted line-through",
-};
 
-/** B4 §6.1 — grid card: image 4:5 + StockBadge, name, price, size chips «M·1», color dots, total. */
+/**
+ * B4 §6.1 / B4.2 §2 — admin grid card: image 4:5 + StockBadge, name, price, size chips
+ * «39 - 4 (1 apartado)» editable inline, color dots, total. The image and name open the
+ * product; the chips are buttons (so the card is no longer one big link).
+ */
 export function FashionProductCard({
   product,
   threshold,
   presets,
   href,
+  onChanged,
 }: {
   product: RemoteProduct;
   threshold: number;
   presets: Record<string, string[]>;
   href: string;
+  onChanged?: () => void;
 }) {
   // B5: badges and chips show what is AVAILABLE (units in active apartados are held).
   const view = withAvailableStock(product);
   const reserved = product.reserved ?? 0;
   const status = productStockStatus(view, threshold);
-  const chips = sizeChips(view, threshold, presets);
   const colors = colorsOf(product);
   return (
-    <Link
-      href={href}
-      className="flex flex-col gap-1.5 rounded-[var(--r-md)] border border-border bg-surface p-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-      data-testid="fashion-card"
-    >
+    <div className="flex flex-col gap-1.5 rounded-[var(--r-md)] border border-border bg-surface p-2" data-testid="fashion-card">
+      <Link href={href} className="flex flex-col gap-1.5 rounded-[var(--r-sm)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
       <div className="relative">
         <ProductImageView secureUrl={primaryImageUrl(product.images)} alt={product.name} variant="card" className="aspect-[4/5] w-full" />
         {status !== "ok" ? (
@@ -50,16 +48,8 @@ export function FashionProductCard({
       </div>
       <span className="line-clamp-2 text-sm font-semibold text-ink">{product.name}</span>
       <span className="text-sm tabular-nums text-ink">{formatCop(product.price)}</span>
-      {chips.length > 0 ? (
-        <div className="flex flex-wrap gap-1" aria-label="Tallas">
-          {chips.map((c) => (
-            <span key={c.size} className={`rounded-md border px-1.5 py-0.5 text-xs tabular-nums ${CHIP[c.state]}`}>
-              {c.state === "low" ? "⚠ " : ""}
-              {c.label}
-            </span>
-          ))}
-        </div>
-      ) : null}
+      </Link>
+      <AdminSizeChips product={product} threshold={threshold} presets={presets} onChanged={onChanged} />
       <div className="flex items-center justify-between gap-2 text-xs text-ink-muted">
         <span className="flex items-center gap-1">
           {colors.map((c) => (
@@ -70,6 +60,6 @@ export function FashionProductCard({
           {reserved > 0 ? `Disponible ${view.stock} · ${reserved} apartada${reserved === 1 ? "" : "s"}` : `Total ${product.stock}`}
         </span>
       </div>
-    </Link>
+    </div>
   );
 }

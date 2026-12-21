@@ -94,3 +94,7 @@ Respuesta: `{ id, number, status, customerName, phone, createdBusinessDate, colo
 - Inicio de moda: tarjeta **«Apartados activos»** con el saldo pendiente y cuántos apartados hay (Activos + Listos), que lleva a `/apartados`. Si no se pudo leer, la tarjeta no aparece (nunca un $ 0 falso). Dulces y libreta no la tienen.
 - Venta rápida: botón **Apartar** (solo en línea) que convierte el carrito en apartado con nombre, teléfono opcional, abono inicial con método y fecha límite opcional.
 - El borrado de datos del negocio también borra los apartados.
+
+## Devolver: vista previa del reparto (B4.2)
+
+Antes de confirmar, la pantalla Devolver de una venta que vino de un apartado con pagos mixtos muestra «Reembolso por método» (p. ej. «$ 45.000 Nequi + $ 5.000 Efectivo»). Sale de `GET /v1/sales/:id/refund-preview?amount=N`, que usa la misma función que la devolución real y nunca supera lo que le queda a cada método. Ver `CATALOGO.md`.

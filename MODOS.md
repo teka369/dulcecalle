@@ -25,6 +25,7 @@ Cada negocio tiene un modo que se elige en el registro y no cambia después. El 
 - Pantallas de bloques futuros (**Ingresos**) se muestran solo como un estado vacío honesto que dice qué viene. Sin datos de ejemplo.
 - B5: **Apartados** ya existe en `fashion` (panel, detalle, «Apartar» desde Vender, stock reservado). Ver `APARTADOS.md`.
 - B4: las **variantes** de talla/color ya existen en `fashion` (inventario visual y venta rápida). Ver `VARIANTES.md`.
+- B4.2: el **catálogo** de tallas (chips «39 - 4» editables, «Vista cliente» y la imagen para compartir). Ver `CATALOGO.md`.
 
 ## Transferencia (Bancolombia)
 

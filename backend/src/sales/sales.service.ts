@@ -650,6 +650,25 @@ export class SalesService {
     };
   }
 
+  /**
+   * B4.2 (B7 Q4) — refund split preview for the Devolver screen, BEFORE confirming:
+   * the same calculation the return uses (layaway nets, preferred method first,
+   * never above a method's net). Read-only; the real return re-checks under lock.
+   */
+  async refundPreview(ctx: BusinessContext, saleId: string, amountRaw: string | undefined) {
+    const amount = Number(amountRaw);
+    if (!Number.isInteger(amount) || amount <= 0 || amount > 1_000_000_000_000) {
+      throw new AppError(ERROR_CODES.VALIDATION, "El monto no es válido.");
+    }
+    const sale = await this.prisma.sale.findFirst({ where: { id: saleId, businessId: ctx.businessId } });
+    if (!sale) throw new AppError(ERROR_CODES.NOT_FOUND, MESSAGES.notFound);
+    const method = asPayMethod(sale.method);
+    const refund = BigInt(amount);
+    const net = await layawaySaleMethodNet(this.prisma, ctx.businessId, saleId);
+    const parts = net ? splitRefundByMethodNet(refund, net, method) : [{ method, amount: refund }];
+    return { amount, method, parts: parts.map((p) => ({ method: p.method, amount: copToJson(p.amount) })) };
+  }
+
   async listReturns(ctx: BusinessContext, saleId: string) {
     const sale = await this.prisma.sale.findFirst({
       where: { id: saleId, businessId: ctx.businessId },
