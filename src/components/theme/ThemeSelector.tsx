@@ -6,18 +6,19 @@ import {
   PALETTE_IDS,
   PALETTE_META,
   isClosedPalette,
+  parsePalette,
   type PaletteId,
 } from "@/theme/palettes";
 import { DEFAULT_MODE, type ColorMode } from "@/theme/mode";
 import { loadMode, loadPalette, saveMode, savePalette } from "@/theme/storage";
+import { getPwaAuthSession } from "@/data/http/session";
+import { getPwaApi } from "@/data/pwa/api";
+import { BRANDING_CHANGED_EVENT, readCachedBranding, writeCachedBranding } from "@/data/pwa/business-branding";
+import { useOnline } from "@/components/shell/use-online";
 
 const CLASSIC = PALETTE_IDS.filter((id) => !isClosedPalette(id));
 const FULL = PALETTE_IDS.filter((id) => isClosedPalette(id));
 
-/**
- * Preview painted with the theme's real tokens via a scoped data-theme
- * wrapper (no duplicated HEX in JS): hero strip, mini nav pill, CTA dot.
- */
 function ThemePreview({ id, mode }: { id: PaletteId; mode: ColorMode }) {
   return (
     <span
@@ -36,24 +37,119 @@ function ThemePreview({ id, mode }: { id: PaletteId; mode: ColorMode }) {
 }
 
 /**
- * Shared theme selector (store + customer portal). 6 classic palettes
- * (with light/dark) + 4 full themes that define their own scheme.
- * Persisted on-device, works offline. No backend involved.
+ * Store palette is business-wide (server source of truth); customer/local
+ * preference remains per-device. Light/dark mode always remains per-device.
  */
 export function ThemeSelector() {
+  const online = useOnline();
   const [current, setCurrent] = useState<PaletteId>(DEFAULT_PALETTE);
   const [mode, setMode] = useState<ColorMode>(DEFAULT_MODE);
   const [ready, setReady] = useState(false);
+  const [businessId, setBusinessId] = useState<string | null>(null);
+  const [role, setRole] = useState<"owner" | "staff" | null>(null);
+  const [businessLoading, setBusinessLoading] = useState(false);
+  const [savingPalette, setSavingPalette] = useState(false);
+  const [paletteError, setPaletteError] = useState<string | null>(null);
 
   useEffect(() => {
-    void Promise.all([loadPalette(), loadMode()]).then(([id, m]) => {
-      setCurrent(id);
-      setMode(m);
-      setReady(true);
+    let alive = true;
+    const session = getPwaAuthSession();
+    const id = session.authenticated ? session.businessId : null;
+    setBusinessId(id);
+
+    void loadMode().then((m) => {
+      if (alive) setMode(m);
     });
+
+    if (!id) {
+      void Promise.all([loadPalette(), loadMode()]).then(([palette, loadedMode]) => {
+        if (!alive) return;
+        setCurrent(palette);
+        setMode(loadedMode);
+        setReady(true);
+      });
+      return () => { alive = false; };
+    }
+
+    const cached = readCachedBranding(id);
+    if (cached?.themePalette) setCurrent(parsePalette(cached.themePalette));
+    if (cached?.role) setRole(cached.role);
+    setBusinessLoading(true);
+
+    getPwaApi().business.get().then(async (business) => {
+      if (!alive) return;
+      const palette = parsePalette(business.themePalette);
+      setCurrent(palette);
+      setRole(business.role);
+      writeCachedBranding({
+        ...readCachedBranding(id),
+        businessId: id,
+        name: business.name,
+        displayName: business.displayName,
+        logoUrl: business.logoUrl,
+        mode: business.mode,
+        themePalette: palette,
+        role: business.role,
+        timezone: business.timezone,
+      });
+      await savePalette(palette);
+      if (alive) setReady(true);
+    }).catch(() => {
+      if (!alive) return;
+      if (!cached?.themePalette) {
+        void loadPalette().then((palette) => {
+          if (!alive) return;
+          setCurrent(palette);
+          setReady(true);
+        });
+      } else {
+        setReady(true);
+      }
+      setPaletteError("No se pudo actualizar la configuración de la tienda. Se muestra el último color guardado.");
+    }).finally(() => {
+      if (alive) setBusinessLoading(false);
+    });
+
+    const onBrandingChanged = () => {
+      const next = readCachedBranding(id);
+      if (next?.themePalette) setCurrent(parsePalette(next.themePalette));
+      if (next?.role) setRole(next.role);
+    };
+    window.addEventListener(BRANDING_CHANGED_EVENT, onBrandingChanged);
+    return () => {
+      alive = false;
+      window.removeEventListener(BRANDING_CHANGED_EVENT, onBrandingChanged);
+    };
   }, []);
 
   async function onPick(id: PaletteId) {
+    setPaletteError(null);
+    if (businessId) {
+      if (role !== "owner" || !online || savingPalette || businessLoading) return;
+      setSavingPalette(true);
+      try {
+        const business = await getPwaApi().business.update({ themePalette: id });
+        const palette = parsePalette(business.themePalette);
+        setCurrent(palette);
+        writeCachedBranding({
+          ...readCachedBranding(businessId),
+          businessId,
+          name: business.name,
+          displayName: business.displayName,
+          logoUrl: business.logoUrl,
+          mode: business.mode,
+          themePalette: palette,
+          role: business.role,
+          timezone: business.timezone,
+        });
+        await savePalette(palette);
+      } catch {
+        setPaletteError("No se pudo guardar el color de la tienda. Comprueba tu conexión e inténtalo de nuevo.");
+      } finally {
+        setSavingPalette(false);
+      }
+      return;
+    }
     setCurrent(id);
     await savePalette(id);
   }
@@ -66,6 +162,7 @@ export function ThemeSelector() {
   const closed = ready && isClosedPalette(current);
   const dark = ready && mode === "dark";
   const modeDisabled = !ready || closed;
+  const paletteDisabled = !ready || savingPalette || businessLoading || (Boolean(businessId) && (role !== "owner" || !online));
 
   function grid(ids: readonly PaletteId[]) {
     return (
@@ -79,9 +176,8 @@ export function ThemeSelector() {
                 type="button"
                 onClick={() => void onPick(id)}
                 aria-pressed={selected}
-                className={`flex min-h-11 w-full flex-col gap-1.5 rounded-[var(--r-md)] border-2 p-1.5 text-left text-xs font-semibold ${
-                  selected ? "border-cta" : "border-transparent"
-                }`}
+                disabled={paletteDisabled}
+                className={"flex min-h-11 w-full flex-col gap-1.5 rounded-[var(--r-md)] border-2 p-1.5 text-left text-xs font-semibold disabled:opacity-50 " + (selected ? "border-cta" : "border-transparent")}
               >
                 <ThemePreview id={id} mode={mode} />
                 <span className="flex items-start justify-between gap-1 px-0.5">
@@ -103,10 +199,17 @@ export function ThemeSelector() {
   return (
     <div className="flex flex-col gap-4">
       <section className="rounded-[var(--r-lg)] border border-border bg-surface p-4 shadow-[var(--shadow-sm)]">
-        <h2 className="text-sm font-semibold">Tema</h2>
+        <h2 className="text-sm font-semibold">Color de la tienda</h2>
         <p className="mt-1 text-sm text-ink-muted">
-          Se guarda en este teléfono. No cambia tus datos.
+          {businessId
+            ? role === "owner"
+              ? "Este color se aplica a toda la tienda y a sus integrantes, también en otros dispositivos."
+              : "La paleta pertenece a la tienda. Solo el propietario puede cambiarla."
+            : "Este color se guarda en este dispositivo."}
         </p>
+        {businessId && !online ? <p className="mt-2 text-xs text-warning">Conéctate para cambiar el color compartido de la tienda.</p> : null}
+        {businessId && (savingPalette || businessLoading) ? <p role="status" className="mt-2 text-xs text-ink-muted">Actualizando color…</p> : null}
+        {paletteError ? <p role="alert" className="mt-2 text-sm text-danger">{paletteError}</p> : null}
         <h3 className="mt-4 text-xs font-semibold uppercase tracking-wide text-ink-muted">
           Clásicos (con modo claro/oscuro)
         </h3>
@@ -134,20 +237,10 @@ export function ThemeSelector() {
             aria-label="Modo oscuro"
             disabled={modeDisabled}
             onClick={() => void onMode(dark ? "light" : "dark")}
-            // 44px+ touch target around the 28px visual track.
             className="relative flex h-11 min-h-11 w-14 min-w-11 shrink-0 items-center justify-center disabled:opacity-50"
           >
-            <span
-              aria-hidden
-              className={`relative flex h-7 w-12 items-center rounded-full border transition-colors ${
-                dark ? "border-cta bg-cta" : "border-border bg-surface-2"
-              }`}
-            >
-              <span
-                className={`absolute h-5 w-5 rounded-full bg-surface shadow-[var(--shadow-sm)] transition-transform ${
-                  dark ? "translate-x-6" : "translate-x-1"
-                }`}
-              />
+            <span aria-hidden className={"relative flex h-7 w-12 items-center rounded-full border transition-colors " + (dark ? "border-cta bg-cta" : "border-border bg-surface-2")}>
+              <span className={"absolute h-5 w-5 rounded-full bg-surface shadow-[var(--shadow-sm)] transition-transform " + (dark ? "translate-x-6" : "translate-x-1")} />
             </span>
           </button>
         </div>
@@ -159,9 +252,7 @@ export function ThemeSelector() {
               disabled={modeDisabled}
               onClick={() => void onMode(m)}
               aria-pressed={ready && mode === m}
-              className={`flex min-h-11 flex-1 items-center justify-center rounded-[var(--r-md)] border px-3 text-sm font-semibold disabled:opacity-50 ${
-                ready && mode === m ? "border-cta bg-primary/25" : "border-border bg-surface"
-              }`}
+              className={"flex min-h-11 flex-1 items-center justify-center rounded-[var(--r-md)] border px-3 text-sm font-semibold disabled:opacity-50 " + (ready && mode === m ? "border-cta bg-primary/25" : "border-border bg-surface")}
             >
               {m === "light" ? "Claro" : "Oscuro"}
             </button>
