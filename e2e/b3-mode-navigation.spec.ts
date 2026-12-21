@@ -18,7 +18,7 @@ test("candy: the five tabs and the Nueva venta action, exactly as before", async
   await expect(page.getByRole("region", { name: "Atención en inventario" })).toBeVisible();
 });
 
-test("fashion: Inicio / Inventario / Apartados / Más tabs plus the circular Vender action; clientes in Más; Apartados is an honest empty state", async ({ context, page }) => {
+test("fashion: Inicio / Inventario / Apartados / Más tabs; Vender action; customer credit is available; Apartados is an honest empty state", async ({ context, page }) => {
   await installFakeApi(context, { mode: "fashion" });
   await warmUp(page);
   await page.goto("/");
@@ -29,8 +29,8 @@ test("fashion: Inicio / Inventario / Apartados / Más tabs plus the circular Ven
   const sell = page.getByRole("link", { name: "Vender ropa o calzado" });
   await expect(sell).toBeVisible();
   await expect(sell).toHaveAttribute("href", "/ventas/nueva");
-  await expect(page.getByRole("region", { name: "Fiados pendientes" })).toHaveCount(0);
-  await expect(page.getByText("Por cobrar")).toHaveCount(0);
+  // Fashion now shares the credit dashboard with candy.
+  await expect(page.getByText("Por cobrar")).toBeVisible();
   await sell.click();
   await expect(page).toHaveURL(/\/ventas\/nueva$/, { timeout: 15_000 });
   await page.goto("/");
@@ -43,8 +43,9 @@ test("fashion: Inicio / Inventario / Apartados / Más tabs plus the circular Ven
   // B4: the variants empty state is gone; fashion shows the visual inventory instead.
   await expect(page.getByRole("heading", { name: "Inventario" }).first()).toBeVisible({ timeout: 15_000 });
   await expect(page.locator('[data-testid="coming-soon"][data-kind="variantes"]')).toHaveCount(0);
+  // Credit routes are no longer blocked by the fashion mode policy.
   await page.goto("/clientes/x/abono");
-  await expect(page.getByTestId("mode-unavailable")).toHaveAttribute("data-feature", "credit", { timeout: 15_000 });
+  await expect(page.getByTestId("mode-unavailable")).toHaveCount(0, { timeout: 15_000 });
 });
 
 test("ledger: Inicio / Ingresos / Estadísticas / Más; no caja or inventory in nav, Inicio or Más", async ({ context, page }) => {
