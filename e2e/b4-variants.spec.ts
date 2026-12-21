@@ -76,7 +76,7 @@ test("fashion inventory: grid cards with size chips, low/out badges and filters"
   void BIZ;
 });
 
-test("fashion fast sale at 390px: product → size → Agregar → Cobrar → method → Confirmar sends the variant, paid only", async ({ context, page }) => {
+test("fashion fast sale at 390px: product → size → checkout → method → Registrar sends the variant and preserves credit options", async ({ context, page }) => {
   const posts: Array<Record<string, unknown>> = [];
   await installFakeApi(context, { mode: "fashion" });
   await fashionCatalog(context, posts);
@@ -95,10 +95,11 @@ test("fashion fast sale at 390px: product → size → Agregar → Cobrar → me
   await sheet.getByRole("button", { name: /Agregar · \$ 89\.000/ }).click();
   const cart = page.getByLabel("Carrito");
   await expect(cart).toContainText("1 × Camisa lino QA (M · Crudo)");
-  await cart.getByRole("button", { name: /Cobrar/ }).click();
-  await expect(cart.getByRole("radio", { name: "Fiado" })).toHaveCount(0);
-  await cart.getByRole("radio", { name: "Nequi" }).click();
-  await cart.getByRole("button", { name: /Confirmar/ }).click();
+  await cart.getByRole("button", { name: /Continuar/ }).click();
+  await expect(page).toHaveURL(/\/ventas\/cobrar$/, { timeout: 15_000 });
+  await expect(page.getByRole("radio", { name: "Fiada" })).toBeVisible();
+  await page.getByRole("radio", { name: "Nequi" }).click();
+  await page.getByRole("button", { name: "Registrar" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Venta registrada" })).toBeVisible({ timeout: 15_000 });
   expect(posts).toHaveLength(1);
   expect(posts[0]).toMatchObject({
