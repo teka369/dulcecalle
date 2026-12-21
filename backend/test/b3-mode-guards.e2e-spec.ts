@@ -113,6 +113,7 @@ describe("B3 mode guards and transfer", () => {
     expect(credit.body).toMatchObject({ saleTotal: 1800, credit: 1800, amountReceived: 0 });
     const savedLine = await prisma.saleLine.findFirstOrThrow({ where: { saleId: credit.body.id } });
     expect(savedLine.unitPrice).toBe(900n);
+    expect((await prisma.product.findUniqueOrThrow({ where: { id: b.productId } })).price).toBe(1000n);
     expect((await prisma.customer.findUniqueOrThrow({ where: { id: b.customerId } })).debt).toBe(1800n);
 
     const partial = await post(b, "/v1/sales", {
