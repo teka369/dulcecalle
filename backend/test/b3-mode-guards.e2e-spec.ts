@@ -15,8 +15,8 @@ installBigIntJson();
 
 /**
  * B3 — server-side mode guards and the Transferencia method.
- * ledger: no fiado, crédito, saldos or partial payments (400 CREDIT_NOT_AVAILABLE_FOR_MODE). Fashion and candy support credit.
- * ledger: no inventory writes (400 INVENTORY_NOT_AVAILABLE_FOR_MODE). candy: unchanged.
+ * fashion and candy: shared fiado, partial payments, customer balances and collections.
+ * ledger: no fiado, crédito, saldos or partial payments (400 CREDIT_NOT_AVAILABLE_FOR_MODE); no inventory writes.
  * Caja expected counts Efectivo only; Nequi keeps its own bucket; Transferencia is in neither.
  */
 describe("B3 mode guards and transfer", () => {

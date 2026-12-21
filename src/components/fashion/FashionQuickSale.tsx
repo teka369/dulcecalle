@@ -213,6 +213,7 @@ export function FashionQuickSale() {
             />
             <span className="text-xs font-normal text-ink-muted">Precio normal: {formatCop(open.price)}. El descuento solo afecta esta venta, no modifica el catálogo.</span>
             {priceError ? <span role="alert" className="text-xs text-danger">{priceError}</span> : null}
+            {open.avgCost > 0 && parsedUnitPrice < open.avgCost ? <span role="status" className="text-xs text-warning">Este precio está por debajo del costo promedio ({formatCop(open.avgCost)}).</span> : null}
           </label>
 
           {hasVariants && sizeOptions.some((s) => s != null) ? (

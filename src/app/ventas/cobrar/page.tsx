@@ -163,7 +163,7 @@ export default function CobrarPage() {
     if (next.abonoInput !== state.abonoInput) setAbonoInput(next.abonoInput);
   }
 
-  // B3: a cart kept from before (or from another tab) can never carry fiado/parcial into a mode without credit.
+  // A cart from another tab can never carry fiado/parcial into a mode without credit.
   useEffect(() => {
     if (!creditAllowed && paymentKind !== "paid") {
       setPaymentKind("paid");
