@@ -69,6 +69,9 @@ export function LayawaysPanel() {
   const active = useMemo(() => (rows ?? []).filter((l) => isOpen(l)), [rows]);
   const owed = active.reduce((s, l) => s + l.balance, 0);
   const selected = openId ? (rows ?? []).find((l) => l.id === openId) ?? null : null;
+  // Read-only whenever the device is offline OR the list came from the local copy
+  // because the request failed with a NetworkError while navigator.onLine is still true.
+  const readOnly = !online || source === "cache" || source === "none";
 
   function replaceLayaway(next: RemoteLayaway) {
     const updated = (rows ?? []).map((item) => (item.id === next.id ? next : item));
@@ -96,14 +99,15 @@ export function LayawaysPanel() {
             <div className="mx-auto w-full max-w-2xl">
               <LayawayDetail
                 layaway={selected}
-                online={online}
+                online={!readOnly}
+                capturedAt={source === "none" ? null : capturedAt}
                 onBack={() => setOpenId(null)}
                 onChange={replaceLayaway}
               />
             </div>
           ) : (
             <>
-              {!online ? <OfflineLayawayNotice capturedAt={source === "cache" ? capturedAt : null} /> : null}
+              {readOnly ? <OfflineLayawayNotice capturedAt={source === "cache" ? capturedAt : null} /> : null}
               <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="group" aria-label="Filtros">
                 {FILTERS.map((f) => (
                   <button
@@ -129,7 +133,7 @@ export function LayawaysPanel() {
                 <div className="flex flex-col items-start gap-2 py-6" data-testid="layaways-empty">
                   <p className="text-base font-semibold">{source === "none" ? "No hay apartados guardados en este dispositivo." : LAYAWAY_COPY.empty}</p>
                   <p className="text-sm text-ink-muted">{source === "none" ? "Conéctate a Internet para cargar los apartados de la tienda." : LAYAWAY_COPY.emptyDetail}</p>
-                  {online ? (
+                  {!readOnly ? (
                     <Link href="/ventas/nueva" className="min-h-11 rounded-full bg-cta px-4 py-2.5 text-sm font-semibold text-cta-fg">
                       {LAYAWAY_COPY.createFromSale}
                     </Link>

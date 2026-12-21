@@ -1,4 +1,4 @@
-import type { PaletteId } from "@/theme/palettes";
+import type { PaletteId } from "../../theme/palettes";
 import type { ProductKind } from "../../domain/types";
 /**
  * HTTP repository adapter. Transport only — no financial formulas.

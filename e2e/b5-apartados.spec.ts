@@ -176,18 +176,46 @@ test.describe("390px", () => {
     await expect(detail).toContainText("Retenido");
   });
 
-  test("offline: honest notice, actions visible but disabled", async ({ context, page }) => {
+  test("offline: opens /apartados from the local copy, read-only notice, financial actions disabled", async ({ context, page }) => {
+    await installFakeApi(context, { mode: "fashion" });
+    await server(context, [base({ id: L1 })]);
+    await warmUp(page);
+    // Online visit stores the last complete list on this device.
+    await page.goto("/apartados");
+    await expect(page.getByTestId("layaway-card").first()).toContainText("Laura Gómez", { timeout: 15_000 });
+    await context.setOffline(true);
+    await page.goto("/apartados");
+    await expect(page).not.toHaveURL(/\/offline/);
+    await expect(page.getByRole("heading", { name: "Apartados" }).first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("layaway-offline")).toContainText("Sin conexión: consulta de apartados", { timeout: 15_000 });
+    await expect(page.getByTestId("layaway-offline")).toContainText("Última actualización");
+    const card = page.getByTestId("layaway-card").first();
+    await expect(card).toContainText("Laura Gómez", { timeout: 15_000 });
+    await card.click();
+    const detail = page.getByTestId("layaway-detail");
+    await expect(detail.getByTestId("layaway-offline")).toContainText("Sin conexión: consulta de apartados");
+    await expect(detail.getByRole("button", { name: "Abonar" })).toBeDisabled();
+    await expect(detail.getByRole("button", { name: "Cancelar apartado" })).toBeDisabled();
+    await context.setOffline(false);
+  });
+
+  test("a NetworkError with navigator.onLine still true falls back to the local copy, read-only", async ({ context, page }) => {
     await installFakeApi(context, { mode: "fashion" });
     await server(context, [base({ id: L1 })]);
     await warmUp(page);
     await page.goto("/apartados");
-    await page.getByTestId("layaway-card").first().click({ timeout: 15_000 });
-    await context.setOffline(true);
+    await expect(page.getByTestId("layaway-card").first()).toContainText("Laura Gómez", { timeout: 15_000 });
+    // The browser still reports online, but the layaways request fails at the network level.
+    await context.route(/\/v1\/layaways(\?.*)?$/, (r) => r.abort("connectionfailed"));
+    await page.goto("/apartados");
+    expect(await page.evaluate(() => navigator.onLine)).toBe(true);
+    await expect(page.getByTestId("layaway-offline")).toContainText("Sin conexión: consulta de apartados", { timeout: 15_000 });
+    const card = page.getByTestId("layaway-card").first();
+    await expect(card).toContainText("Laura Gómez");
+    await card.click();
     const detail = page.getByTestId("layaway-detail");
-    await expect(detail.getByTestId("layaway-offline")).toContainText("Los apartados necesitan conexión");
     await expect(detail.getByRole("button", { name: "Abonar" })).toBeDisabled();
     await expect(detail.getByRole("button", { name: "Cancelar apartado" })).toBeDisabled();
-    await context.setOffline(false);
   });
 
   test("empty state points to Vender", async ({ context, page }) => {
