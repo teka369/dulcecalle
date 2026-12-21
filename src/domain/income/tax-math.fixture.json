@@ -1,0 +1,289 @@
+{
+  "note": "Shared B7 fixture: front (vitest) and backend (jest) must compute exactly these entries.",
+  "cases": [
+    {
+      "name": "sin impuesto",
+      "amount": 50000,
+      "rates": [],
+      "expected": {
+        "grossCOP": 50000,
+        "taxCOP": 0,
+        "netCOP": 50000,
+        "taxes": []
+      }
+    },
+    {
+      "name": "IVA 19 % incluido",
+      "amount": 119000,
+      "rates": [
+        {
+          "id": "iva",
+          "name": "IVA",
+          "rateBp": 1900,
+          "mode": "included"
+        }
+      ],
+      "expected": {
+        "grossCOP": 119000,
+        "taxCOP": 19000,
+        "netCOP": 100000,
+        "taxes": [
+          {
+            "id": "iva",
+            "name": "IVA",
+            "rateBp": 1900,
+            "mode": "included",
+            "taxCOP": 19000
+          }
+        ]
+      }
+    },
+    {
+      "name": "IVA 19 % incluido, redondeo",
+      "amount": 1000,
+      "rates": [
+        {
+          "id": "iva",
+          "name": "IVA",
+          "rateBp": 1900,
+          "mode": "included"
+        }
+      ],
+      "expected": {
+        "grossCOP": 1000,
+        "taxCOP": 160,
+        "netCOP": 840,
+        "taxes": [
+          {
+            "id": "iva",
+            "name": "IVA",
+            "rateBp": 1900,
+            "mode": "included",
+            "taxCOP": 160
+          }
+        ]
+      }
+    },
+    {
+      "name": "IVA 19 % adicional",
+      "amount": 100000,
+      "rates": [
+        {
+          "id": "iva",
+          "name": "IVA",
+          "rateBp": 1900,
+          "mode": "added"
+        }
+      ],
+      "expected": {
+        "grossCOP": 119000,
+        "taxCOP": 19000,
+        "netCOP": 100000,
+        "taxes": [
+          {
+            "id": "iva",
+            "name": "IVA",
+            "rateBp": 1900,
+            "mode": "added",
+            "taxCOP": 19000
+          }
+        ]
+      }
+    },
+    {
+      "name": "adicional, mitad sube (1,5 → 2)",
+      "amount": 3,
+      "rates": [
+        {
+          "id": "x",
+          "name": "X",
+          "rateBp": 5000,
+          "mode": "added"
+        }
+      ],
+      "expected": {
+        "grossCOP": 5,
+        "taxCOP": 2,
+        "netCOP": 3,
+        "taxes": [
+          {
+            "id": "x",
+            "name": "X",
+            "rateBp": 5000,
+            "mode": "added",
+            "taxCOP": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "incluido, mitad sube (1,5 → 2)",
+      "amount": 3,
+      "rates": [
+        {
+          "id": "x",
+          "name": "X",
+          "rateBp": 10000,
+          "mode": "included"
+        }
+      ],
+      "expected": {
+        "grossCOP": 3,
+        "taxCOP": 1,
+        "netCOP": 2,
+        "taxes": [
+          {
+            "id": "x",
+            "name": "X",
+            "rateBp": 10000,
+            "mode": "included",
+            "taxCOP": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "dos incluidos 19 % + 8 %",
+      "amount": 127000,
+      "rates": [
+        {
+          "id": "iva",
+          "name": "IVA",
+          "rateBp": 1900,
+          "mode": "included"
+        },
+        {
+          "id": "ico",
+          "name": "INC",
+          "rateBp": 800,
+          "mode": "included"
+        }
+      ],
+      "expected": {
+        "grossCOP": 127000,
+        "taxCOP": 27000,
+        "netCOP": 100000,
+        "taxes": [
+          {
+            "id": "iva",
+            "name": "IVA",
+            "rateBp": 1900,
+            "mode": "included",
+            "taxCOP": 19000
+          },
+          {
+            "id": "ico",
+            "name": "INC",
+            "rateBp": 800,
+            "mode": "included",
+            "taxCOP": 8000
+          }
+        ]
+      }
+    },
+    {
+      "name": "incluido + adicional",
+      "amount": 119000,
+      "rates": [
+        {
+          "id": "iva",
+          "name": "IVA",
+          "rateBp": 1900,
+          "mode": "included"
+        },
+        {
+          "id": "rete",
+          "name": "Tasa",
+          "rateBp": 100,
+          "mode": "added"
+        }
+      ],
+      "expected": {
+        "grossCOP": 120000,
+        "taxCOP": 20000,
+        "netCOP": 100000,
+        "taxes": [
+          {
+            "id": "iva",
+            "name": "IVA",
+            "rateBp": 1900,
+            "mode": "included",
+            "taxCOP": 19000
+          },
+          {
+            "id": "rete",
+            "name": "Tasa",
+            "rateBp": 100,
+            "mode": "added",
+            "taxCOP": 1000
+          }
+        ]
+      }
+    },
+    {
+      "name": "dos adicionales con reparto",
+      "amount": 999,
+      "rates": [
+        {
+          "id": "a",
+          "name": "A",
+          "rateBp": 1900,
+          "mode": "added"
+        },
+        {
+          "id": "b",
+          "name": "B",
+          "rateBp": 400,
+          "mode": "added"
+        }
+      ],
+      "expected": {
+        "grossCOP": 1229,
+        "taxCOP": 230,
+        "netCOP": 999,
+        "taxes": [
+          {
+            "id": "a",
+            "name": "A",
+            "rateBp": 1900,
+            "mode": "added",
+            "taxCOP": 190
+          },
+          {
+            "id": "b",
+            "name": "B",
+            "rateBp": 400,
+            "mode": "added",
+            "taxCOP": 40
+          }
+        ]
+      }
+    },
+    {
+      "name": "monto mínimo con IVA",
+      "amount": 1,
+      "rates": [
+        {
+          "id": "iva",
+          "name": "IVA",
+          "rateBp": 1900,
+          "mode": "included"
+        }
+      ],
+      "expected": {
+        "grossCOP": 1,
+        "taxCOP": 0,
+        "netCOP": 1,
+        "taxes": [
+          {
+            "id": "iva",
+            "name": "IVA",
+            "rateBp": 1900,
+            "mode": "included",
+            "taxCOP": 0
+          }
+        ]
+      }
+    }
+  ]
+}

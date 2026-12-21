@@ -1,7 +1,9 @@
 import { Injectable } from "@nestjs/common";
+import { layawaySaleMethodNet, splitRefundByMethodNet } from "../shared/layaway-refund-split";
 import { createHash, randomUUID } from "crypto";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
+import { resolveLegacyVariantTargets, moveVariantStock } from "../shared/variant-stock";
 import { AppError, ERROR_CODES, MESSAGES, type ErrorCode } from "../shared/errors";
 import { assertSamePayload, IDEMPOTENCY_MISMATCH_MESSAGE, payloadHash } from "../shared/payload-hash";
 import { asCop, copToJson, mulCop } from "../shared/money";
@@ -19,15 +21,17 @@ import {
 import { afterCursor, NEWEST_FIRST, paged, pageProbe, type PageQuery } from "../shared/http/paging";
 import type { BusinessContext } from "../identity/auth.types";
 import { CashService } from "./cash.service";
-import { formatNumber, nextNumber } from "../shared/sequences";
+import { businessDocPrefix, formatNumber, nextNumber } from "../shared/sequences";
 import { copString, isoInZone } from "../shared/canonical";
 import { collectAllocation, emitAllocationReceipt, emitReceipt, receiptRefs } from "../receipts/receipt-emit";
 import { compensatesFor } from "../receipts/receipt-compensation";
 import type { CorrectPaymentDto, ReverseDto } from "./reversals.dto";
+import { asPayMethod, isPayMethod, type PayMethod } from "../shared/pay-methods";
 
 type Tx = Prisma.TransactionClient;
 type Blocker = "CLOSED_DAY" | "CONFIRM_OLD_REQUIRED" | "CASH_SESSION_REQUIRED";
-type Method = "Efectivo" | "Nequi";
+// B3: Transferencia is kept as-is (it never touches expected Efectivo/Nequi).
+type Method = PayMethod;
 
 const BLOCKER_MESSAGE: Record<Blocker, string> = {
   CLOSED_DAY: MESSAGES.closedDayReversal,
@@ -88,7 +92,9 @@ type Prepared = {
   debtDelta: bigint;
   creditDelta: bigint;
   cash: { amount: bigint; method: Method } | null;
-  stock: Array<{ productId: string; qty: number; unitCost: bigint }>;
+  /** B5 (Jefecito Q1): layaway sale void refunds split by the original payments' methods. */
+  cashParts?: Array<{ amount: bigint; method: Method }>;
+  stock: Array<{ productId: string; variantId?: string | null; chosenTarget?: string | null; qty: number; unitCost: bigint }>;
   before: Snapshot;
   after: Snapshot;
   effects: Effects;
@@ -285,6 +291,14 @@ export class ReversalsService {
       reasonCode: reason.reasonCode,
       reasonText: reason.reasonText,
       confirmOld: op.dto.confirmOld === true,
+      // B4: legacy-line targets only when present, so older void hashes stay byte-identical.
+      ...(op.dto.lines?.length
+        ? {
+            variantTargets: op.dto.lines
+              .map((x) => [x.saleLineId.toLowerCase(), x.variantId.toLowerCase()])
+              .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)),
+          }
+        : {}),
       ...(op.replacement ? { replacement: op.replacement.hashFields } : {}),
     });
     const existing = await this.prisma.reversal.findUnique({
@@ -320,7 +334,11 @@ export class ReversalsService {
           const reversalId = randomUUID();
           const replacementId = op.replacement ? randomUUID() : null;
           // C09 §3.1 — DC-R- from the per-business sequence (never reused, even after a wipe).
-          const number = formatNumber("reversal", await nextNumber(tx, ctx.businessId, "reversal"))!;
+          const number = formatNumber(
+            "reversal",
+            await nextNumber(tx, ctx.businessId, "reversal"),
+            await businessDocPrefix(tx, ctx.businessId),
+          )!;
           // G5 — the reversals row is the first write after the lock: a retry
           // or a second reversal of the same target hits its unique indexes.
           await tx.reversal.create({
@@ -428,19 +446,17 @@ export class ReversalsService {
     },
   ) {
     const { p, now } = args;
-    const original =
+    const targetRow =
       p.targetType === "sale"
-        ? formatNumber("sale", (await tx.sale.findUniqueOrThrow({ where: { id: p.targetId }, select: { number: true } })).number)
-        : formatNumber(
-            "payment",
-            (await tx.customerPayment.findUniqueOrThrow({ where: { id: p.targetId }, select: { number: true } })).number,
-          );
+        ? await tx.sale.findUniqueOrThrow({ where: { id: p.targetId }, select: { number: true, docPrefix: true } })
+        : await tx.customerPayment.findUniqueOrThrow({ where: { id: p.targetId }, select: { number: true, docPrefix: true } });
+    const original = formatNumber(p.targetType === "sale" ? "sale" : "payment", targetRow.number, targetRow.docPrefix);
     const originalReceipt = await tx.receipt.findFirst({
       where: { businessId: ctx.businessId, sourceId: p.targetId, kind: p.targetType === "sale" ? "sale" : "payment" },
       select: { id: true },
     });
     const replacement = args.replacementId
-      ? await tx.customerPayment.findUnique({ where: { id: args.replacementId }, select: { number: true } })
+      ? await tx.customerPayment.findUnique({ where: { id: args.replacementId }, select: { number: true, docPrefix: true } })
       : null;
     const customer = p.customerId
       ? await tx.customer.findFirstOrThrow({ where: { id: p.customerId, businessId: ctx.businessId }, select: { id: true, code: true, name: true } })
@@ -476,7 +492,7 @@ export class ReversalsService {
         creditAfter: customer ? money(p.after.creditBalance) : null,
         cashOut: p.cash ? { method: p.cash.method, amount: copString(p.cash.amount) } : null,
         stock: p.stock.map((x) => ({ productName: names.get(x.productId) ?? "", qty: x.qty })),
-        replacementPaymentNumber: replacement ? formatNumber("payment", replacement.number) : null,
+        replacementPaymentNumber: replacement ? formatNumber("payment", replacement.number, replacement.docPrefix) : null,
         // C09-PR5.2 (T01) — DC-I- this reversal compensated (frozen; survives the wipe).
         compensates: p.customerId ? await compensatesFor(tx, ctx.businessId, p.customerId, args.reversalId) : [],
       },
@@ -496,14 +512,15 @@ export class ReversalsService {
   }
 
   private async applyEffects(tx: Tx, ctx: BusinessContext, reversalId: string, number: string, p: Prepared, now: Date) {
-    if (p.cash) {
+    const outs = p.cashParts && p.cashParts.length > 0 ? p.cashParts : p.cash ? [p.cash] : [];
+    for (const out of outs) {
       await tx.cashMove.create({
         data: {
           id: randomUUID(),
           businessId: ctx.businessId,
-          amount: p.cash.amount,
+          amount: out.amount,
           direction: "out",
-          method: p.cash.method,
+          method: out.method,
           kind: "reverso",
           // G4 / I-R10 — always today's open caja, never «sin asignar».
           sessionId: p.todaySessionId,
@@ -521,11 +538,15 @@ export class ReversalsService {
         UPDATE products SET stock = stock + ${s.qty}, updated_at = NOW()
         WHERE id = ${s.productId}::uuid AND business_id = ${ctx.businessId}::uuid
       `;
+      // B4: a variant line gives the units back to the same variant.
+      // An archived variant is reactivated (or its active twin gets the units).
+      const variantId = s.variantId ? await moveVariantStock(tx, ctx.businessId, s.variantId, s.qty, undefined, { reactivate: true }) : null;
       await tx.stockMove.create({
         data: {
           id: randomUUID(),
           businessId: ctx.businessId,
           productId: s.productId,
+          variantId,
           delta: s.qty,
           reason: "anulacion",
           unitCost: s.unitCost,
@@ -567,7 +588,15 @@ export class ReversalsService {
   private async dayAndCaja(
     tx: Tx,
     ctx: BusinessContext,
-    args: { originalOccurredOn: Date; cash: { amount: bigint; method: Method } | null; confirmOld: boolean; forUpdate: boolean; requestedAt: Date },
+    args: {
+      originalOccurredOn: Date;
+      cash: { amount: bigint; method: Method } | null;
+      /** Split refund (layaway sale): expected cash per method after each part. */
+      cashParts?: Array<{ amount: bigint; method: Method }>;
+      confirmOld: boolean;
+      forUpdate: boolean;
+      requestedAt: Date;
+    },
   ) {
     const today = occurredOnDate(ctx.timezone, args.requestedAt);
     const blockers: Blocker[] = [];
@@ -592,9 +621,10 @@ export class ReversalsService {
     if (openToday) {
       const session = await tx.cashSession.findUniqueOrThrow({ where: { id: openToday } });
       const exp = await this.cash.expectedForSession(session, tx as unknown as PrismaService);
-      const out = args.cash?.amount ?? 0n;
-      const efAfter = args.cash?.method === "Efectivo" ? exp.efectivo - out : exp.efectivo;
-      const nqAfter = args.cash?.method === "Nequi" ? exp.nequi - out : exp.nequi;
+      const parts = args.cashParts ?? (args.cash ? [args.cash] : []);
+      const outOf = (m: Method) => parts.filter((c) => c.method === m).reduce((a, c) => a + c.amount, 0n);
+      const efAfter = exp.efectivo - outOf("Efectivo");
+      const nqAfter = exp.nequi - outOf("Nequi");
       cashBefore = { sessionId: openToday, expectedEfectivo: n(exp.efectivo), expectedNequi: n(exp.nequi) };
       cashAfter = { sessionId: openToday, expectedEfectivo: n(efAfter), expectedNequi: n(nqAfter) };
       // Decision 10 — allowed with a warning; the cierre difference shows it.
@@ -643,7 +673,7 @@ export class ReversalsService {
     }
     const resolved = await resolveTarget(tx, ctx.businessId, r.customerId, target, obligations);
     const plan = planOrThrow({ amount, obligations: resolved.obligations, target: resolved.input, overflow, cap: debt });
-    const method: Method = r.method === "Nequi" ? "Nequi" : "Efectivo";
+    const method: Method = asPayMethod(r.method);
     const cash = p.after.cash;
     return {
       cashMove: { direction: "in", kind: "debt_collect", method, amount: n(amount), sessionId: p.todaySessionId },
@@ -716,11 +746,14 @@ export class ReversalsService {
       if (rem <= 0) continue;
       remainingValue += mulCop(l.unitPrice, rem);
       voidedMargin += mulCop(l.unitPrice - l.unitCost, rem);
-      stockItems.push({ productId: l.productId, qty: rem, unitCost: l.unitCost });
+      const chosenTarget = l.variantId ? null : (dto.lines?.find((x) => x.saleLineId === l.id)?.variantId ?? null);
+      stockItems.push({ productId: l.productId, variantId: l.variantId, chosenTarget, qty: rem, unitCost: l.unitCost });
       const cur = perProduct.get(l.productId) ?? { qty: 0, unitCost: l.unitCost };
       cur.qty += rem;
       perProduct.set(l.productId, cur);
     }
+
+    await resolveLegacyVariantTargets(tx, ctx.businessId, stockItems);
 
     const state = sale.customerId ? await this.customerState(tx, ctx.businessId, sale.customerId) : null;
     let plan: ReturnType<typeof planSaleVoid>;
@@ -738,11 +771,22 @@ export class ReversalsService {
       if (e instanceof ReversalPlanError) fail(ERROR_CODES.NOTHING_TO_VOID, e.message);
       throw e;
     }
-    const method: Method | null = sale.method === "Nequi" ? "Nequi" : sale.method === "Efectivo" ? "Efectivo" : null;
-    const cash = plan.cashOut > 0n ? { amount: plan.cashOut, method: method ?? "Efectivo" } : null;
+    const method: Method | null = isPayMethod(sale.method) ? sale.method : null;
+    let cash = plan.cashOut > 0n ? { amount: plan.cashOut, method: method ?? "Efectivo" } : null;
+    // B5 (Jefecito Q1, BUG-60-1) — a delivered apartado's sale: each method gets back
+    // exactly the net it still holds (abonos − refunds by method − what earlier returns
+    // already refunded per method, read from their cash moves). Never more than a
+    // method's net; if the nets exceed what is left, the sale's method goes first.
+    let cashParts: Array<{ amount: bigint; method: Method }> | undefined;
+    const net = cash ? await layawaySaleMethodNet(tx, ctx.businessId, saleId) : null;
+    if (cash && net) {
+      cashParts = splitRefundByMethodNet(plan.cashOut, net, cash.method);
+      if (cashParts.length > 0) cash = { amount: plan.cashOut, method: cashParts[0]!.method };
+    }
     const day = await this.dayAndCaja(tx, ctx, {
       originalOccurredOn: sale.occurredOn,
       cash,
+      cashParts,
       confirmOld: dto.confirmOld === true,
       forUpdate,
       requestedAt,
@@ -779,6 +823,7 @@ export class ReversalsService {
       debtDelta: plan.debtDelta,
       creditDelta: plan.creditDelta,
       cash,
+      ...(cashParts ? { cashParts } : {}),
       stock: stockItems,
       before,
       after,
@@ -791,7 +836,11 @@ export class ReversalsService {
           method: sale.method,
           occurredOn: dateKey(sale.occurredOn),
         },
-        cashMoves: cash ? [{ direction: "out", kind: "reverso", method: cash.method, amount: n(cash.amount), sessionId: day.todaySessionId }] : [],
+        cashMoves: cashParts
+          ? cashParts.map((c) => ({ direction: "out" as const, kind: "reverso" as const, method: c.method, amount: n(c.amount), sessionId: day.todaySessionId }))
+          : cash
+            ? [{ direction: "out", kind: "reverso", method: cash.method, amount: n(cash.amount), sessionId: day.todaySessionId }]
+            : [],
         stockMoves: stockItems.map((s) => ({ productId: s.productId, delta: s.qty, unitCost: n(s.unitCost), reason: "anulacion" as const })),
         allocations: this.allocJson(plan.lines),
         debtBefore: before.debt,
@@ -839,7 +888,7 @@ export class ReversalsService {
       if (e instanceof ReversalPlanError) fail(ERROR_CODES.CREDIT_ALREADY_REFUNDED, e.message);
       throw e;
     }
-    const method: Method = payment.method === "Nequi" ? "Nequi" : "Efectivo";
+    const method: Method = asPayMethod(payment.method);
     const cash = { amount: payment.amount, method };
     const day = await this.dayAndCaja(tx, ctx, {
       originalOccurredOn: payment.occurredOn,

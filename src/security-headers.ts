@@ -11,6 +11,8 @@
  */
 import { PRODUCTION_API_ORIGIN } from "./data/backend";
 
+export const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
+
 function originOf(url: string | undefined): string | null {
   if (!url) return null;
   try {
@@ -25,11 +27,14 @@ export function contentSecurityPolicy(env: Partial<Record<string, string | undef
   const fromEnv = originOf(env.NEXT_PUBLIC_API_URL?.trim());
   if (fromEnv) api.add(fromEnv);
   const dev = env.NODE_ENV === "development";
+  // BUG-57-1: Cloudflare Turnstile (script + challenge iframe) only when the build has a site key.
+  const turnstile = env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() ? [TURNSTILE_ORIGIN] : [];
   const directives: Record<string, string[]> = {
     "default-src": ["'self'"],
-    "script-src": ["'self'", "'unsafe-inline'", ...(dev ? ["'unsafe-eval'"] : [])],
-    "style-src": ["'self'", "'unsafe-inline'", "https://api.fontshare.com"],
-    "font-src": ["'self'", "data:", "https://cdn.fontshare.com", "https://api.fontshare.com"],
+    "script-src": ["'self'", "'unsafe-inline'", ...turnstile, ...(dev ? ["'unsafe-eval'"] : [])],
+    ...(turnstile.length ? { "frame-src": ["'self'", ...turnstile] } : {}),
+    "style-src": ["'self'", "'unsafe-inline'"],
+    "font-src": ["'self'", "data:"],
     "img-src": ["'self'", "data:", "blob:", "https://res.cloudinary.com"],
     "connect-src": ["'self'", ...api, "https://api.cloudinary.com", ...(dev ? ["ws:", "http://127.0.0.1:3000"] : [])],
     "worker-src": ["'self'"],

@@ -12,6 +12,7 @@ describe("restored ficha overlay chrome (visual pass soft 1)", () => {
   });
 
   it("the page underneath is not rendered while the overlay is open (single h1)", () => {
-    expect(shell).toContain("{overlayOpen ? null : children}");
+    // B3: a screen the business mode does not offer renders ModeUnavailable instead of the page.
+    expect(shell).toContain("{overlayOpen ? null : blocked ? <ModeUnavailable feature={blocked} /> : children}");
   });
 });

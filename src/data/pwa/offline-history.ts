@@ -9,6 +9,7 @@
  * the server (debt >= amount). That is not resolved here.
  */
 import { getPrepPwaApi } from "./api";
+import { asPayMethod } from "@/domain/types";
 import { persistServerSale } from "./offline-returns";
 import { pendingDebtAdjustment } from "./pending-debt";
 import { getLocalDb } from "../local/db";
@@ -167,7 +168,7 @@ export async function warmLedgerHistory(businessId: string): Promise<string> {
         businessId,
         customerId,
         amount: payment.amount,
-        method: payment.method === "Nequi" ? "Nequi" : "Efectivo",
+        method: asPayMethod(payment.method),
         saleId: null,
         requestId: payment.id,
         note: payment.note,
@@ -217,7 +218,7 @@ export async function warmCashHistory(businessId: string): Promise<string> {
       businessId,
       amount: move.amount,
       direction: move.direction === "out" ? "out" : "in",
-      method: move.method === "Nequi" ? "Nequi" : "Efectivo",
+      method: asPayMethod(move.method),
       kind: move.kind,
       sessionId: today.session?.id ?? null,
       refType: move.refType,
@@ -237,7 +238,7 @@ export async function warmCashHistory(businessId: string): Promise<string> {
       amount: expense.amount,
       category: expense.category,
       note: expense.note,
-      method: expense.method === "Nequi" ? "Nequi" : "Efectivo",
+      method: asPayMethod(expense.method),
       requestId: expense.id,
       occurredOn: expense.occurredOn,
       createdAt: expense.createdAt,

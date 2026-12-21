@@ -40,16 +40,28 @@ function ledger(): CustomerLedger {
   };
 }
 
-describe("branding único Dulce Calle", () => {
-  it("usa el logo oficial y ninguna marca alternativa en código", () => {
-    expect(existsSync(join(ROOT, "public", "brand", "dulcecalle-logo.png"))).toBe(true);
-    expect(existsSync(join(ROOT, "public", "DulceCalle.png"))).toBe(true);
+describe("identidad genérica «Sistema de gestión» (B1)", () => {
+  it("usa la marca genérica / del negocio y ninguna marca Dulce Calle visible", () => {
+    expect(existsSync(join(ROOT, "public", "brand", "dulcecalle-logo.png"))).toBe(false);
+    expect(existsSync(join(ROOT, "public", "DulceCalle.png"))).toBe(false);
+    expect(existsSync(join(ROOT, "public", "brand", "generic-icon.svg"))).toBe(true);
+    expect(existsSync(join(ROOT, "public", "brand", "placeholder.svg"))).toBe(true);
     const all = [
       src("src/app/layout.tsx"),
       src("src/app/login/page.tsx"),
+      src("src/app/cliente/login/page.tsx"),
+      src("src/app/acceso-tienda/page.tsx"),
+      src("src/components/account/BrandLogo.tsx"),
       src("src/components/customer/CustomerChrome.tsx"),
+      src("src/components/shell/PrepModal.tsx"),
+      src("src/components/product/ProductImageView.tsx"),
+      src("src/app/offline/page.tsx"),
+      src("src/app/mas/portal/page.tsx"),
+      src("public/manifest.webmanifest"),
     ].join("\n");
-    expect(all).toContain("/brand/dulcecalle-logo.png");
+    expect(all).not.toMatch(/Dulce ?Calle|dulcecalle-logo|dulcería/i);
+    expect(src("src/app/login/page.tsx")).toContain("BrandLogo");
+    expect(src("src/components/customer/CustomerChrome.tsx")).toContain("BrandLogo");
     expect(all).not.toContain("next.svg");
     expect(all).not.toContain("vercel.svg");
     expect(all).not.toMatch(/emoji|🔥|🛒|store-icon|shop-logo/i);
@@ -60,13 +72,14 @@ describe("branding único Dulce Calle", () => {
     expect(layout).toContain("/icons/icon-192.png");
     expect(layout).toContain("/icons/icon-512.png");
     expect(layout).toContain("/icons/apple-touch-icon.png");
-    expect(layout).toContain("#F7F3EE");
+    expect(layout).toContain("#F7F7F5");
     const manifest = src("public/manifest.webmanifest");
+    expect(JSON.parse(manifest).name).toBe("Sistema de gestión");
     expect(manifest).toContain("/icons/icon-192.png");
     expect(manifest).toContain("/icons/icon-512.png");
     expect(manifest).toContain("/icons/icon-512-maskable.png");
-    expect(manifest).toContain('"theme_color": "#F7F3EE"');
-    expect(manifest).toContain('"background_color": "#F7F3EE"');
+    expect(manifest).toContain('"theme_color": "#F7F7F5"');
+    expect(manifest).toContain('"background_color": "#F7F7F5"');
     expect(existsSync(join(ROOT, "public", "icons", "icon-192.png"))).toBe(true);
     expect(existsSync(join(ROOT, "public", "icons", "icon-512.png"))).toBe(true);
     expect(existsSync(join(ROOT, "public", "icons", "icon-512-maskable.png"))).toBe(true);
@@ -86,8 +99,8 @@ describe("login con la tienda como prioridad", () => {
 });
 
 describe("tema del cliente reutiliza el sistema de la tienda", () => {
-  it("expone las mismas 10 paletas (6 clásicas + 4 temas) en el portal", () => {
-    expect(PALETTE_IDS).toHaveLength(10);
+  it("expone las mismas 11 paletas (neutral + 6 clásicas + 4 temas) en el portal", () => {
+    expect(PALETTE_IDS).toHaveLength(11);
     const perfil = src("src/app/cliente/perfil/page.tsx");
     expect(perfil).toContain("ThemeSelector");
     const selector = src("src/components/theme/ThemeSelector.tsx");
@@ -162,9 +175,9 @@ describe("portal cliente comprensible", () => {
     ).toEqual({ kind: "redirect", to: "/cliente/login" });
   });
 
-  it("el chrome del portal muestra marca y navegación a perfil", () => {
+  it("el chrome del portal muestra la marca de la tienda y navegación a perfil", () => {
     const chrome = src("src/components/customer/CustomerChrome.tsx");
-    expect(chrome).toContain("/brand/dulcecalle-logo.png");
+    expect(chrome).toContain("getCustomerAuthSession().store");
     expect(chrome).toContain("PORTAL_TABS");
     expect(src("src/components/customer/portal.ts")).toContain("/cliente/perfil");
   });

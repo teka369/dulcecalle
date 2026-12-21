@@ -3,6 +3,19 @@ import type { ProductKind } from "../../domain/types";
  * HTTP repository adapter. Transport only — no financial formulas.
  * Server remains the authority for stock, debt, totals, cost, caja.
  */
+import {
+  mapIncomeEntry,
+  mapIncomeList,
+  mapIncomeReverse,
+  mapIncomeStats,
+  mapTaxRate,
+  type IncomeMethod,
+  type RemoteIncomeEntry,
+  type RemoteIncomeList,
+  type RemoteIncomeReverse,
+  type RemoteIncomeStats,
+  type RemoteTaxRate,
+} from "./income-mappers";
 import { HttpClient } from "./client";
 import { HttpSession } from "./session";
 import { ContractError } from "../errors";
@@ -17,6 +30,10 @@ import {
   mapToday,
   mapCashMove,
   mapStockMove,
+  mapVariant,
+  type RemoteVariant,
+  mapLayaway,
+  type RemoteLayaway,
   mapExpense,
   mapSupplier,
   mapReturn,
@@ -63,11 +80,12 @@ export type PatchProductInput = {
 };
 
 export type CreateSaleInput = {
-  lines: Array<{ id?: string; productId: string; qty: number; unitPrice?: number }>;
+  /** B4: variantId only for products with sizes/colors (omitted otherwise, same hash as before). */
+  lines: Array<{ id?: string; productId: string; variantId?: string; qty: number; unitPrice?: number }>;
   paymentKind: "paid" | "partial" | "credit";
   customerId?: string;
   amountReceived: number;
-  method?: "Efectivo" | "Nequi";
+  method?: "Efectivo" | "Nequi" | "Transferencia";
   note?: string;
   /** C03 — device time of an offline sale (ISO 8601). */
   occurredAt?: string;
@@ -87,6 +105,8 @@ export type ReversalBody = {
   reasonText?: string;
   confirmOld?: boolean;
   source?: "undo" | "manual";
+  /** B4 — void of a sale: target size/color per line sold before its product had variants. */
+  lines?: Array<{ saleLineId: string; variantId: string }>;
 };
 
 /** C07 — 201 reversal (or 200 dryRun preview). Amounts are COP numbers. */
@@ -126,7 +146,7 @@ export type ReversalResult = {
 
 export type PaymentInput = {
   amount: number;
-  method: "Efectivo" | "Nequi";
+  method: "Efectivo" | "Nequi" | "Transferencia";
   note?: string;
   occurredAt?: string;
   target?: PaymentTarget;
@@ -187,6 +207,35 @@ export async function pageAll<T extends Record<string, unknown>>(
   return out;
 }
 
+export type RegistrationRow = {
+  id: string;
+  name: string;
+  email: string;
+  storeName: string;
+  mode: BusinessMode;
+  timezone: string;
+  contactPhone: string | null;
+  status: string;
+  emailVerifiedAt: string | null;
+  createdAt: string;
+  decidedAt: string | null;
+  decisionNote: string | null;
+  decidedByEmail: string | null;
+  userId: string | null;
+  businessId: string | null;
+  expiresAt: string;
+};
+
+export type RegistrationDetail = RegistrationRow & {
+  history: Array<{
+    id: string;
+    action: string;
+    note: string | null;
+    createdAt: string;
+    actorEmail: string | null;
+  }>;
+};
+
 export class HttpRepository {
   readonly session: HttpSession;
   private readonly http: HttpClient;
@@ -204,21 +253,52 @@ export class HttpRepository {
 
   readonly auth = {
     register: async (input: {
+      name: string;
       email: string;
       password: string;
-      businessName?: string;
+      confirmPassword: string;
+      storeName: string;
+      mode: BusinessMode;
+      timezone?: string;
+      contactPhone?: string;
+      companyWebsite?: string;
+      turnstileToken?: string;
     }) => {
-      const body = await this.http.request<{
-        user: { id: string; email: string };
-        business: { id: string; name: string; timezone: string };
-        accessToken: string;
-        refreshToken: string;
-      }>("POST", "/auth/register", { body: input, skipBusiness: true });
-      this.session.accessToken = body.accessToken;
-      this.session.refreshToken = body.refreshToken;
-      this.session.user = body.user;
-      this.session.businessId = body.business.id;
+      const body = await this.http.request<
+        | { ok: true; status: "ACCEPTED"; message: string }
+        | {
+            ok: true;
+            status: "ACTIVE";
+            user: { id: string; email: string };
+            business: { id: string; name: string; mode: BusinessMode; timezone: string };
+            accessToken: string;
+            refreshToken: string;
+          }
+      >("POST", "/auth/register", { body: input, skipBusiness: true });
+      // Normal signup: the account is active and the response is already a session.
+      if (body.status === "ACTIVE") {
+        this.session.accessToken = body.accessToken;
+        this.session.refreshToken = body.refreshToken;
+        this.session.user = body.user;
+        this.session.businessId = null;
+        this.session.selectBusiness(body.business.id);
+      }
       return body;
+    },
+
+    verifyRegistration: async (token: string) => {
+      return this.http.request<{ status: "PENDING_ADMIN_APPROVAL" }>(
+        "POST",
+        "/auth/register/verify",
+        { body: { token }, skipBusiness: true },
+      );
+    },
+
+    resendRegistration: async (email: string) => {
+      return this.http.request<{ ok: true }>("POST", "/auth/register/resend", {
+        body: { email },
+        skipBusiness: true,
+      });
     },
 
     login: async (email: string, password: string) => {
@@ -259,6 +339,7 @@ export class HttpRepository {
       return this.http.request<{
         id: string;
         email: string;
+        platformAdmin?: boolean;
         memberships: Array<{
           businessId: string;
           role: "owner" | "staff";
@@ -275,6 +356,42 @@ export class HttpRepository {
 
     selectBusiness: (businessId: string) => {
       this.session.selectBusiness(businessId);
+    },
+  };
+
+  readonly registrations = {
+    list: async (status?: string) => {
+      const query = status ? `?status=${encodeURIComponent(status)}` : "";
+      return this.http.request<RegistrationRow[]>("GET", `/admin/registrations${query}`, {
+        skipBusiness: true,
+      });
+    },
+    get: async (id: string) => {
+      return this.http.request<RegistrationDetail>("GET", `/admin/registrations/${id}`, {
+        skipBusiness: true,
+      });
+    },
+    approve: async (id: string) => {
+      return this.http.request<{
+        status: "APPROVED";
+        userId: string;
+        businessId: string;
+        idempotent: boolean;
+        /** Real delivery state of the approval email; "not_configured" means no SMTP. */
+        mail: "sent" | "queued" | "not_configured";
+      }>("POST", `/admin/registrations/${id}/approve`, { skipBusiness: true });
+    },
+    mailStatus: async () => {
+      return this.http.request<{ configured: boolean }>("GET", "/admin/mail-status", {
+        skipBusiness: true,
+      });
+    },
+    reject: async (id: string, note?: string) => {
+      return this.http.request<{ status: "REJECTED"; idempotent: boolean }>(
+        "POST",
+        `/admin/registrations/${id}/reject`,
+        { body: note ? { note } : {}, skipBusiness: true },
+      );
     },
   };
 
@@ -569,7 +686,7 @@ export class HttpRepository {
     /** C04 R5b — owner gives saldo a favor back as money from today's caja. */
     refundCredit: async (
       customerId: string,
-      input: { amount: number; method: "Efectivo" | "Nequi"; note?: string },
+      input: { amount: number; method: "Efectivo" | "Nequi" | "Transferencia"; note?: string },
       requestId: string,
     ): Promise<{ creditBalanceAfter: number }> => {
       const row = await this.http.request<Record<string, unknown>>(
@@ -635,7 +752,7 @@ export class HttpRepository {
       customerId: string,
       paymentId: string,
       body: ReversalBody & {
-        replacement: { customerId: string; amount: number; method: "Efectivo" | "Nequi"; note?: string; requestId: string };
+        replacement: { customerId: string; amount: number; method: "Efectivo" | "Nequi" | "Transferencia"; note?: string; requestId: string };
       },
       opts: { requestId?: string; dryRun?: boolean },
     ): Promise<ReversalResult> => {
@@ -731,9 +848,10 @@ export class HttpRepository {
         qty: number;
         unitCost: number;
         totalCost: number;
-        method: "Efectivo" | "Nequi";
+        method: "Efectivo" | "Nequi" | "Transferencia";
         supplierId?: string | null;
         note?: string;
+        variantId?: string;
       },
       requestId: string,
     ): Promise<RemoteStockMove> => {
@@ -748,6 +866,7 @@ export class HttpRepository {
             "method",
             "supplierId",
             "note",
+            "variantId",
           ]),
           idempotencyKey: requestId,
         },
@@ -762,6 +881,7 @@ export class HttpRepository {
         qty: number;
         reason: "me_lo_comi" | "regalar" | "perdido";
         note?: string;
+        variantId?: string;
       },
       requestId: string,
     ): Promise<RemoteStockMove> => {
@@ -773,11 +893,48 @@ export class HttpRepository {
             "qty",
             "reason",
             "note",
+            "variantId",
           ]),
           idempotencyKey: requestId,
         },
       );
       return mapStockMove(row);
+    },
+
+    /** B4 — sizes/colors (fashion). Online only: they change the catalog shape. */
+    createVariant: async (
+      productId: string,
+      input: { size?: string; color?: string; sku?: string; stock?: number },
+      requestId: string,
+    ): Promise<RemoteVariant> => {
+      const row = await this.http.request<Record<string, unknown>>("POST", `/products/${productId}/variants`, {
+        body: dtoBody(input as Record<string, unknown>, ["size", "color", "sku", "stock"]),
+        idempotencyKey: requestId,
+      });
+      return mapVariant(row);
+    },
+
+    /** B4 — first variants of a product with stock: spread its units (sum must equal the stock). */
+    distributeVariants: async (
+      productId: string,
+      variants: Array<{ size?: string; color?: string; stock: number }>,
+      requestId: string,
+    ): Promise<RemoteVariant[]> => {
+      const res = await this.http.request<{ variants: Record<string, unknown>[] }>(
+        "POST",
+        `/products/${productId}/variants/distribute`,
+        { body: { variants }, idempotencyKey: requestId },
+      );
+      return res.variants.map(mapVariant);
+    },
+
+    archiveVariant: async (productId: string, variantId: string): Promise<RemoteVariant> => {
+      const row = await this.http.request<Record<string, unknown>>(
+        "POST",
+        `/products/${productId}/variants/${variantId}/archive`,
+        { body: {} },
+      );
+      return mapVariant(row);
     },
 
     moves: async (productId: string): Promise<RemoteStockMove[]> => {
@@ -871,7 +1028,7 @@ export class HttpRepository {
     createReturn: async (
       saleId: string,
       input: {
-        lines: Array<{ saleLineId: string; qty: number }>;
+        lines: Array<{ saleLineId: string; qty: number; variantId?: string }>;
         note?: string;
         /** C04 — what to do with value left after debts (T33: always explicit). */
         remainder?: "refund" | "credit";
@@ -983,7 +1140,7 @@ export class HttpRepository {
       input: {
         kind?: string;
         amount: number;
-        method: "Efectivo" | "Nequi";
+        method: "Efectivo" | "Nequi" | "Transferencia";
         note?: string;
       },
       requestId: string,
@@ -1007,7 +1164,7 @@ export class HttpRepository {
       input: {
         kind?: string;
         amount: number;
-        method: "Efectivo" | "Nequi";
+        method: "Efectivo" | "Nequi" | "Transferencia";
         note?: string;
       },
       requestId: string,
@@ -1042,7 +1199,7 @@ export class HttpRepository {
       input: {
         amount: number;
         category: string;
-        method: "Efectivo" | "Nequi";
+        method: "Efectivo" | "Nequi" | "Transferencia";
         note?: string;
       },
       requestId: string,
@@ -1067,6 +1224,96 @@ export class HttpRepository {
       this.http.request<RemoteClientEvent[]>("GET", "/audit/client-events"),
   };
 
+  /**
+   * B5 — apartados (fashion). ONLINE ONLY: no offline queue for creating,
+   * paying, delivering or cancelling (the UI says so and disables actions).
+   * Every write carries an Idempotency-Key; a retry of the same send is safe.
+   */
+  readonly layaways = {
+    list: async (status: "activo" | "listo" | "entregado" | "cancelado" | "all" = "all"): Promise<RemoteLayaway[]> => {
+      const rows = await this.http.request<Record<string, unknown>[]>("GET", `/layaways?status=${encodeURIComponent(status)}`);
+      return rows.map(mapLayaway);
+    },
+    get: async (id: string): Promise<RemoteLayaway> => {
+      return mapLayaway(await this.http.request<Record<string, unknown>>("GET", `/layaways/${id}`));
+    },
+    create: async (
+      input: {
+        customerName: string;
+        phone?: string;
+        dueDate?: string;
+        note?: string;
+        lines: Array<{ productId: string; variantId?: string; qty: number; unitPrice?: number }>;
+        deposit: { amount: number; method: string };
+      },
+      requestId: string,
+    ): Promise<RemoteLayaway> => {
+      return mapLayaway(await this.http.request<Record<string, unknown>>("POST", "/layaways", { body: input, idempotencyKey: requestId }));
+    },
+    pay: async (id: string, input: { amount: number; method: string }, requestId: string): Promise<RemoteLayaway> => {
+      return mapLayaway(
+        await this.http.request<Record<string, unknown>>("POST", `/layaways/${id}/payments`, { body: input, idempotencyKey: requestId }),
+      );
+    },
+    ready: async (id: string): Promise<RemoteLayaway> => {
+      return mapLayaway(await this.http.request<Record<string, unknown>>("POST", `/layaways/${id}/ready`, { body: {} }));
+    },
+    deliver: async (id: string, requestId: string): Promise<RemoteLayaway> => {
+      return mapLayaway(
+        await this.http.request<Record<string, unknown>>("POST", `/layaways/${id}/deliver`, { body: {}, idempotencyKey: requestId }),
+      );
+    },
+    cancel: async (
+      id: string,
+      input: { refundAmount: number; refundMethod?: string; retainReason?: string },
+      requestId: string,
+    ): Promise<RemoteLayaway> => {
+      return mapLayaway(
+        await this.http.request<Record<string, unknown>>("POST", `/layaways/${id}/cancel`, { body: input, idempotencyKey: requestId }),
+      );
+    },
+  };
+
+  /**
+   * B7 — libreta de ingresos (ledger mode). ONLINE ONLY like apartados: no offline
+   * queue. Writes carry an Idempotency-Key; nothing is edited or deleted (reverse).
+   */
+  readonly income = {
+    list: async (f: IncomeFilter = {}): Promise<RemoteIncomeList> => {
+      return mapIncomeList(await this.http.request<unknown>("GET", "/income-entries" + incomeQuery(f)));
+    },
+    get: async (id: string): Promise<RemoteIncomeEntry> => {
+      return mapIncomeEntry(await this.http.request<Record<string, unknown>>("GET", "/income-entries/" + id));
+    },
+    categories: async (): Promise<string[]> => {
+      const rows = await this.http.request<unknown>("GET", "/income-entries/categories");
+      return Array.isArray(rows) ? rows.map(String) : [];
+    },
+    create: async (input: IncomeEntryInput, requestId: string): Promise<RemoteIncomeEntry> => {
+      return mapIncomeEntry(await this.http.request<Record<string, unknown>>("POST", "/income-entries", { body: input, idempotencyKey: requestId }));
+    },
+    reverse: async (id: string, input: { reason?: string; replacement?: IncomeEntryInput }, requestId: string): Promise<RemoteIncomeReverse> => {
+      return mapIncomeReverse(await this.http.request<unknown>("POST", "/income-entries/" + id + "/reverse", { body: input, idempotencyKey: requestId }));
+    },
+    /** CSV text as built by the server (filters applied). */
+    exportCsv: async (f: IncomeFilter = {}): Promise<string> => {
+      return this.http.request<string>("GET", "/income-entries/export.csv" + incomeQuery(f), { raw: true, timeoutMs: 30_000 });
+    },
+    stats: async (range: { from?: string; to?: string } = {}): Promise<RemoteIncomeStats> => {
+      return mapIncomeStats(await this.http.request<unknown>("GET", "/income/stats" + incomeQuery(range)));
+    },
+    taxRates: async (): Promise<RemoteTaxRate[]> => {
+      const rows = await this.http.request<Record<string, unknown>[]>("GET", "/tax-rates");
+      return (Array.isArray(rows) ? rows : []).map(mapTaxRate);
+    },
+    createTaxRate: async (input: { name: string; rateBp: number; mode: "included" | "added" }): Promise<RemoteTaxRate> => {
+      return mapTaxRate(await this.http.request<Record<string, unknown>>("POST", "/tax-rates", { body: input }));
+    },
+    updateTaxRate: async (id: string, input: { name?: string; active?: boolean }): Promise<RemoteTaxRate> => {
+      return mapTaxRate(await this.http.request<Record<string, unknown>>("PATCH", "/tax-rates/" + id, { body: input }));
+    },
+  };
+
   readonly stats = {
     get: async (period: "hoy" | "semana" | "mes"): Promise<RemoteStats> => {
       return this.http.request<RemoteStats>(
@@ -1076,7 +1323,39 @@ export class HttpRepository {
     },
   };
 
+  /** B1 adds identity + config of the active business (GET/PATCH /v1/business). */
   readonly business = {
+    get: async (): Promise<RemoteBusiness> => {
+      return this.http.request<RemoteBusiness>("GET", "/business");
+    },
+
+    /** Owner only. Never sends a businessId: the server takes it from X-Business-Id. */
+    update: async (patch: BusinessPatch): Promise<RemoteBusiness> => {
+      return this.http.request<RemoteBusiness>("PATCH", "/business", { body: patch });
+    },
+
+    signLogo: async (requestId: string) => {
+      return this.http.request<{
+        cloudName: string;
+        apiKey: string;
+        uploadUrl: string;
+        timestamp: number;
+        signature: string;
+        publicId: string;
+        requestId: string;
+      }>("POST", "/business/logo-signature", {
+        body: { requestId },
+        idempotencyKey: requestId,
+      });
+    },
+
+    setLogo: async (input: { requestId: string; publicId: string; secureUrl: string }): Promise<RemoteBusiness> => {
+      return this.http.request<RemoteBusiness>("PUT", "/business/logo", { body: input });
+    },
+
+    clearLogo: async (): Promise<RemoteBusiness> => {
+      return this.http.request<RemoteBusiness>("DELETE", "/business/logo");
+    },
     resetData: async (): Promise<{
       deleted: Record<string, number>;
       deletedCustomerIds: string[];
@@ -1118,3 +1397,49 @@ export type RemoteClientEvent = Omit<RemoteClientEventInput, "amount" | "custome
   deviceCreatedAt: string | null;
   createdAt: string;
 };
+
+export type BusinessMode = "candy" | "fashion" | "ledger";
+
+export type RemoteBusiness = {
+  id: string;
+  name: string;
+  displayName: string | null;
+  mode: BusinessMode;
+  timezone: string;
+  logoUrl: string | null;
+  logoPublicId: string | null;
+  contactPhone: string | null;
+  docPrefix: string;
+  modesConfig: Record<string, unknown>;
+  configuredAt: string | null;
+  createdAt: string;
+  role: "owner" | "staff";
+  /** False when the server has no Cloudinary config (logo upload unavailable). */
+  logoUploadAvailable: boolean;
+};
+
+export type BusinessPatch = {
+  name?: string;
+  displayName?: string | null;
+  contactPhone?: string | null;
+  docPrefix?: string;
+  modesConfig?: Record<string, unknown>;
+};
+
+/** B7 — filters of the libreta (list, CSV). */
+export type IncomeFilter = { from?: string; to?: string; category?: string; method?: IncomeMethod; q?: string };
+export type IncomeEntryInput = {
+  businessDate?: string;
+  category: string;
+  description?: string;
+  method: IncomeMethod;
+  amount: number;
+  taxRateIds?: string[];
+};
+
+export function incomeQuery(f: Record<string, string | undefined>): string {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(f)) if (v != null && v !== "") p.set(k, v);
+  const s = p.toString();
+  return s ? "?" + s : "";
+}

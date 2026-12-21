@@ -1,12 +1,12 @@
 {
-  "name": "DulceCalle",
-  "short_name": "DulceCalle",
-  "description": "PWA de ventas para dulcería de barrio",
+  "name": "Sistema de gestión",
+  "short_name": "Gestión",
+  "description": "Sistema de gestión para tu negocio: ventas, inventario y caja.",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#F7F3EE",
-  "theme_color": "#F7F3EE",
+  "background_color": "#F7F7F5",
+  "theme_color": "#F7F7F5",
   "lang": "es",
   "icons": [
     {

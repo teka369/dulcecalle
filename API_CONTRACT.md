@@ -35,6 +35,27 @@ Error envelope:
 | 409 | `KIND_LOCKED` | patch `kind` on a product with stock > 0 or any stock move (TICKET-A) |
 | 200 | *(idempotent hit)* | same request_id; body = original resource |
 | 429 | `RATE_LIMIT` | |
+| 409 | `CONFLICT` | registration can no longer be approved or rejected |
+| 403 | `EMAIL_NOT_VERIFIED` | signup password matches, mailbox not confirmed |
+| 403 | `PENDING_APPROVAL` | mailbox confirmed, admin has not approved |
+| 403 | `REGISTRATION_REJECTED` | admin rejected the signup |
+| 403 | `REGISTRATION_EXPIRED` | verification link or request expired |
+| 503 | `MAIL_UNAVAILABLE` | verification email could not be sent; nothing was stored for a brand-new signup |
+| 503 | `MAIL_NOT_CONFIGURED` | el registro y el login ya no lo devuelven (el registro directo no usa correo). Queda en el catálogo de errores por compatibilidad |
+| 400 | `CREDIT_NOT_AVAILABLE_FOR_MODE` | B3: the active business is `fashion` or `ledger`: fiado/parcial sales, `applyCredit`, abonos (`POST customers/:id/payments`), `credit/apply`, `credit/refund`, payment `review`, `balance-check` and `initial-debts` |
+| 400 | `INVENTORY_NOT_AVAILABLE_FOR_MODE` | B3: the active business is `ledger`: product create/patch/archive/surtir/shrink/moves, product images, preparations, supplier create/patch and `suppliers/:id/surtidas` (product/supplier reads stay available) |
+| 400 | `VARIANTS_NOT_AVAILABLE_FOR_MODE` | B4: creating/editing/archiving sizes and colors (`products/:id/variants*`) outside `fashion` |
+| 400 | `VARIANT_REQUIRED` | B4: sale line, surtir or shrink without `variantId` on a product that has active variants |
+| 409 | `VARIANT_DUPLICATE` | B4: an active variant with the same size+color (case-insensitive) already exists |
+| 409 | `VARIANTS_NEED_ZERO_STOCK` | B4: first variant on a product that still has stock without variants |
+| 409 | `STOCK_DISTRIBUTION_MISMATCH` | B4: the rows of `variants/distribute` do not add up to the product's current stock |
+| 400 | `APARTADOS_NOT_AVAILABLE_FOR_MODE` | B5: any `/v1/layaways*` route outside `fashion` |
+| 409 | `LAYAWAY_NOT_OPEN` | B5: action on a delivered or cancelled apartado («Este apartado ya fue entregado.») |
+| 409 | `LAYAWAY_BALANCE_DUE` | B5: Entregar with saldo > 0 |
+| 400 | `LAYAWAY_AMOUNT_INVALID` | B5: deposit > total, abono > saldo, refund > paid |
+| 409 | `LAYAWAY_ONLINE_ONLY` | B5: apartado write sent with `X-Offline-Replay` (online only) |
+| 409 | `STOCK_RESERVED` | B5: shrink/ajuste leaving available (stock − reserved) < 0, archiving a variant/product with units held by active apartados, distributing stock while product-level apartados exist |
+| 409 | `LEGACY_LINE_HAS_VARIANTS` | B4: return/void of a sale line made before its product had variants, sent without the target `variantId`; the client asks for the size/color and resends |
 | 500 | `INTERNAL` | |
 
 Duplicate request_id is **not** 409: it is 200 with the first result.
@@ -45,8 +66,15 @@ Duplicate request_id is **not** 409: it is 200 with the first result.
 
 | Method | Path | Auth | Notes |
 |--------|------|------|-------|
-| POST | `/v1/auth/register` | no | first owner + first business |
-| POST | `/v1/auth/login` | no | access 15m + refresh 7d |
+| POST | `/v1/auth/register` | no | **Registro directo (por defecto)**: crea usuario + negocio activo (`docPrefix` `SG`) + membresía `owner` y devuelve 201 `{ ok, status: "ACTIVE", user, business { id, name, mode, timezone }, accessToken, refreshToken }` (los mismos tokens que el login). Correo ya registrado: 409 `CONFLICT`. Sin SMTP ni Turnstile funciona igual. **Con aprobación** (solo si `REGISTRATION_REQUIRE_APPROVAL=true` y hay correo): solicitud de registro solamente, 201 `status: "ACCEPTED"`. Body: name, email, password, confirmPassword, storeName (2–80), mode (`candy`/`fashion`/`ledger`), timezone? (IANA, default `America/Bogota`, only settable here), contactPhone?. En el modo con aprobación no crea un User y no devuelve tokens; mismo cuerpo genérico if the email already exists, is rejected, or already has a live request. A live unverified request is not overwritten. An expired request, or one past its 7-day window, can be replaced. |
+| POST | `/v1/auth/register/verify` | no | `{ token }`. Confirms the mailbox and moves the request to admin approval. Single-use, hashed at rest, 24h. Does not approve the account. |
+| POST | `/v1/auth/register/resend` | no | `{ email }`. Generic `{ ok: true }`. Rota el token cuando la solicitud sigue sin verificar o venció (solo con aprobación activa). En registro directo responde `{ ok: true }` sin enviar nada; nunca 503. |
+| POST | `/v1/auth/login` | no | access 15m + refresh 7d. A matching signup password (no User yet) returns `EMAIL_NOT_VERIFIED`, `PENDING_APPROVAL`, `REGISTRATION_REJECTED` or `REGISTRATION_EXPIRED` (403). A wrong password stays `401`. |
+| GET | `/v1/admin/mail-status` | platform admin | `{ configured: boolean }`: real SMTP state, never simulated. |
+| GET | `/v1/admin/registrations` | platform admin | Optional `status`. No password hashes. |
+| GET | `/v1/admin/registrations/:id` | platform admin | Request plus decision history. |
+| POST | `/v1/admin/registrations/:id/approve` | platform admin | One transaction: user + business (store name, mode, timezone, phone, `docPrefix 'SG'`, `modesConfig {}`, `configuredAt`) + owner membership. Repeating it is idempotent. Response `{ status, userId, businessId, idempotent, mail: "sent" \| "queued" \| "not_configured" }`. |
+| POST | `/v1/admin/registrations/:id/reject` | platform admin | `{ note? }`. Idempotent if already rejected. |
 | POST | `/v1/auth/refresh` | no | body `{ refreshToken }`; new access + refresh |
 | POST | `/v1/auth/logout` | yes | `{ ok: true }`. Does **not** revoke JWTs |
 | GET | `/v1/me` | yes | user + memberships |
@@ -121,6 +149,24 @@ No PATCH stock. PATCH name/price/lowStockAt/sellable/kind only.
   `backend/migration/combo-kind.ts list` (read-only candidates) and
   `apply --ids=… --confirm` (only `standard`+`sellable=false` rows; refuses prod-looking envs).
 
+### Apartados (B5, fashion) — see `APARTADOS.md`
+
+`GET/POST /v1/layaways`, `GET /v1/layaways/:id`, `POST /v1/layaways/:id/{payments,ready,deliver,cancel}`. Online only, Idempotency-Key on every money write. Products and variants carry `reserved` (units held by active apartados); `POST /v1/sales` rejects selling reserved units (409 `INSUFFICIENT_STOCK`). Numbers: `DC-AP-0001` / `SG-AP-0001` (business docPrefix, 4 digits). A delivered apartado whose sale was voided stays `entregado` and carries `saleVoid: { reversalId, number, occurredOn }`.
+
+**B7 — libreta de ingresos (ledger only, online only).** `GET/POST /v1/income-entries` (filters `from`, `to`, `category`, `method`; the list answers `{ entries, totals, rows, truncated }`), `GET /v1/income-entries/:id`, `GET /v1/income-entries/categories`, `GET /v1/income-entries/export.csv` (`;`, BOM), `POST /v1/income-entries/:id/reverse` (owner; optional `replacement` = correction), `GET /v1/income/stats?from&to`, `GET/POST/PATCH /v1/tax-rates` (writes owner-only; no delete). Body `{ amount, category, method, businessDate?, description?, taxRateIds? }`; the server computes gross/tax/net (half-up once per entry). Errors: 400 `INGRESOS_NOT_AVAILABLE_FOR_MODE`, 409 `INCOME_ALREADY_REVERSED`, 409 `INCOME_ONLINE_ONLY`, 422 `IDEMPOTENCY_MISMATCH`. Numbers `{docPrefix}-IN-0001` (DC-IN / SG-IN, 4 digits). A reversal is booked on the business day it is made (never the original day), carries `reversalOfId`, and both entries expose the link (`reversalOf` / `reversedBy`); period stats count each on its own date; `count` excludes reversals. See LIBRETA.md.
+
+### Variants (B4, fashion) — see `VARIANTES.md`
+| Method | Path | Idempotent | Notes |
+|--------|------|------------|-------|
+| POST | `/v1/products/:id/variants/distribute` | requestId | `{ variants: [{ size?, color?, stock }] }`; first variants of a product with stock: Σ stock must equal `products.stock` (409 `STOCK_DISTRIBUTION_MISMATCH`); atomic, no cash, adjust moves with `variantId` |
+| POST | `/v1/products/:id/variants` | requestId | `{ size?, color?, sku?, stock?, unitCost? }`; opening stock = «inicial» move with `variantId`, no cash |
+| PATCH | `/v1/products/:id/variants/:variantId` | | size/color/sku only; stock only through moves |
+| POST | `/v1/products/:id/variants/:variantId/archive` | | owner; only at stock 0 (409 `VARIANT_HAS_STOCK`); row lock vs concurrent surtir. A return/void to an archived variant reactivates it (#59) |
+
+Product JSON carries `variants: [{ id, productId, size, color, sku, stock, archivedAt }]` (active only; `[]` without variants).
+`SaleLineDto.variantId?`, `SurtirDto.variantId?`, `ShrinkDto.variantId?`; sale/return lines and stock moves echo `variantId` only when set.
+Sale payload hash includes `variantId` per line **only when present**, so pre-B4 hashes are unchanged.
+
 ### Customers
 POST name, phone?. `Idempotency-Key` required (M6.0). Debt starts at 0. `code` (`DC-NNNN`) is assigned by the server, including archived, never reused. Client must not invent a code. Same requestId → same customer. Initial debt is a **separate** POST.
 `GET /v1/customers/:id/ledger` → customer + initials + sales (with lines/returns) + payments.
@@ -143,7 +189,7 @@ lines: [{ productId, qty, unitPrice? }]
 paymentKind: paid | partial | credit
 customerId?: uuid   // required partial/credit
 amountReceived: integer
-method?: Efectivo | Nequi   // required if amountReceived > 0
+method?: Efectivo | Nequi | Transferencia   // required if amountReceived > 0 (B3: Transferencia = Bancolombia/transferencia)
 note?:
 ```
 
@@ -176,7 +222,7 @@ C04 also adds: `POST /v1/customers/:id/credit/apply` `{amount, target?}` (no cas
 ### Cash sessions
 `POST /v1/cash/sessions` Dto: `{ openingFloat }` → unique day, second call returns existing.  
 `POST /v1/cash/sessions/:id/close` Dto: `{ countedEfectivo }` → snapshot expected, difference.  
-`GET /v1/cash/today` → session + expected buckets (Efectivo vs Nequi). C07: + top-level `expectedEfectivo` / `expectedNequi` (same computation as the cierre: opening + carried + Σ Efectivo in − Σ Efectivo out; Nequi never counts) and `refType` / `refId` / `note` on each move (`reverso` moves point to their reversal).
+`GET /v1/cash/today` → session + expected buckets (Efectivo vs Nequi). C07: + top-level `expectedEfectivo` / `expectedNequi` (same computation as the cierre: opening + carried + Σ Efectivo in − Σ Efectivo out; Nequi never counts). **B3:** `Transferencia` moves are in no bucket: `expected` keeps its shape `{ efectivo, nequi, total = efectivo + nequi }`, so a transfer changes none of them; caja aportes/retiros only accept `Efectivo | Nequi` and `refType` / `refId` / `note` on each move (`reverso` moves point to their reversal).
 
 ### Cash moves (read)
 `GET /v1/cash/moves?date=` or `?from&to` (`occurred_on`).
@@ -201,7 +247,8 @@ No `adjust` endpoint. No client `createdAt` in the past (Dexie tests only).
 ## 6. Returns
 
 `POST /v1/sales/:id/returns`  
-Dto: `{ lines: [{ saleLineId, qty }], requestId, note?, remainder?: "refund" | "credit" }`  
+Dto: `{ lines: [{ saleLineId, qty, variantId? }], requestId, note?, remainder?: "refund" | "credit" }`  
+**B4 legacy lines:** if the sale line has no variant and its product has active variants now, `variantId` (per line) is required: it must be an active variant of that product and business (404 otherwise); without it 409 `LEGACY_LINE_HAS_VARIANTS`. The variant and the product go up together and the stock_move and the return line carry that `variantId`. Ignored for lines sold with a variant and for products without variants. Money unchanged.  
 Server: remaining qty, snapshots from the **sale line** (not current catalog), `splitReturnSettlement` from DOMAIN. C04 (decision 6): the value lowers the customer's debt up to `customer.debt` — **this** sale's open balance first, then the other open debts FIFO; the rest is a cash refund on the original sale method (`remainder: refund`) or saldo a favor (`remainder: credit`). With a customer and a rest > 0, `remainder` is required online (422 `REMAINDER_CHOICE_REQUIRED`); an `X-Offline-Replay` sync without it becomes saldo a favor + `needsReview`. Walk-in sales always refund. Response adds `toCredit`, `remainderMode`, `needsReview`, `allocations[]`. stock_move `devolucion` does **not** reweight avg_cost. cash_move if refund>0. Original sale untouched. Hits **today’s** `occurred_on`, not the sale’s day.
 
 A voided sale (C07) accepts no more returns: 409 `ALREADY_REVERSED`.
@@ -214,7 +261,7 @@ All **owner only** (staff 403), **online only**, Idempotency-Key required (C02 h
 
 | Method and path | Body | Answer |
 |---|---|---|
-| `POST /v1/sales/:id/void` | `{ reasonCode, reasonText?, confirmOld?, requestId?, source? }` | 201 Reversal + `effects`, `warnings[]` |
+| `POST /v1/sales/:id/void` | `{ reasonCode, reasonText?, confirmOld?, requestId?, source?, lines?: [{ saleLineId, variantId }] }` — B4: `lines` gives the target variant of each affected line sold before its product had variants (same rules as returns; dryRun included). `lines` enters the payload hash only when present. | 201 Reversal + `effects`, `warnings[]` |
 | `POST /v1/customers/:id/payments/:paymentId/reverse` | same | same |
 | `POST /v1/customers/:id/payments/:paymentId/correct` | + `replacement { customerId, amount, method, note?, target?, overflow?, requestId }` (requestId ≠ the reversal key) | + `replacementPayment` (`replaces_payment_id` = original) |
 | `GET /v1/reversals?from&to&limit&cursor` | | paged list (`X-Has-More` / `X-Next-Cursor`) |
@@ -229,7 +276,7 @@ Stats: a reversal counts on **its** day (`anulado`, `anuladoCount`, `reversosCou
 
 ## 6c. Receipts (C09-PR2, SPEC-C09 §3.2/§7)
 
-Every created sale (with or without customer), abono and devolución gets exactly one receipt, written in the same transaction (I-C1). `POST /v1/sales`, `POST /v1/customers/:id/payments`, `POST /v1/sales/:id/returns` (and their replays, which return the identical refs) plus `replacementPayment` of «corregir» carry `receipts: [{ id, kind, number, verifyCode }]`. Numbers: sale `DC-`, payment `DC-P-`, return `DC-D-` (sequence per business). `verifyCode`: 10 chars of `23456789ABCDEFGHJKMNPQRSTVWXYZ`, globally unique.
+Every created sale (with or without customer), abono and devolución gets exactly one receipt, written in the same transaction (I-C1). `POST /v1/sales`, `POST /v1/customers/:id/payments`, `POST /v1/sales/:id/returns` (and their replays, which return the identical refs) plus `replacementPayment` of «corregir» carry `receipts: [{ id, kind, number, verifyCode }]`. Numbers: sale `DC-`, payment `DC-P-`, return `DC-D-` (sequence per business). **B2:** `DC` is the business `docPrefix`; businesses created after B2 use `SG` (`SG-000001`, `SG-P-…`, `SG-R-…`, `SG-I-…`), existing businesses keep `DC`. Sales and payments freeze the prefix they were created with (`doc_prefix`; NULL = legacy `DC`), so a later prefix change only affects new documents; receipts already store the full number. `verifyCode`: 10 chars of `23456789ABCDEFGHJKMNPQRSTVWXYZ`, globally unique.
 
 - `GET /v1/receipts?customerId&kind&from&to&limit` (owner + staff) → array, newest first: `{ id, kind, number, customerId, sourceType (sale|customer_payment|sale_return), sourceId, verifyCode, hashPrefix, status, createdAt }`. `from`/`to` are `YYYY-MM-DD` and filter by the receipt's **issue date** (`createdAt`) taken as a business day in the business zone (`-05:00`), not by the operation's day; `limit` 1–500 (default 100).
 - `GET /v1/receipts/:id` (owner + staff) → the same plus `prevReceiptId`, `snapshot`, `contentHash`. Other business → `404`.
@@ -281,7 +328,7 @@ Txn: expense + cash_move kind=expense.
 
 `GET /v1/stats?period=hoy|semana|mes`  
 Computed in **business timezone** on `occurred_on`. Formulas = DOMAIN.md §16.  
-Ventas brutas; Devoluciones separate; Ganancia = sale margins − return margins; Por cobrar = Σ debt now (includes initial debts); Gasté = expenses; Invertí = cash_moves compra; Recibido does not subtract refunds.
+Ventas brutas; Devoluciones separate; Ganancia = sale margins − return margins; Por cobrar = Σ debt now (includes initial debts); Gasté = expenses; Invertí = cash_moves compra; Recibido does not subtract refunds. **B3:** `recibidoTransferencia` sits next to `recibidoEfectivo` / `recibidoNequi` (dinero recibido, never caja). **B5:** apartado deposits/abonos count in `recibido` (and per method) on their day, refunds subtract; new `recibidoApartados`. The sale created by Entregar counts in `ventas`/`ganancia` on its day but never again in `recibido` (no cash move at Entregar; per-method figures come from the apartado payments). `stockBajo` in fashion: products with a variant ≤ `modesConfig.fashion.lowStockThreshold` (default 2) or all out; candy keeps `stock ≤ lowStockAt`.
 
 No extra BI. The PWA stats page reads this endpoint.
 

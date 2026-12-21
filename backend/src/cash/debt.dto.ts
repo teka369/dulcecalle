@@ -1,5 +1,6 @@
 import { IsEnum, IsInt, IsObject, IsOptional, IsUUID, Max, Min } from "class-validator";
 import { MAX_COP_AMOUNT, MAX_COP_MESSAGE } from "../shared/money";
+import { PAY_METHODS, type PayMethod } from "../shared/pay-methods";
 
 /** C04 R5 — POST customers/:id/credit/apply. */
 export class ApplyCreditDto {
@@ -27,8 +28,8 @@ export class RefundCreditDto {
   @Max(MAX_COP_AMOUNT, { message: MAX_COP_MESSAGE })
   amount!: number;
 
-  @IsEnum(["Efectivo", "Nequi"])
-  method!: "Efectivo" | "Nequi";
+  @IsEnum(PAY_METHODS)
+  method!: PayMethod;
 
   @IsOptional()
   @IsUUID()

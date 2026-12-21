@@ -1,8 +1,10 @@
 import { assertSamePayload, IDEMPOTENCY_MISMATCH_MESSAGE, payloadHash } from "../shared/payload-hash";
+import { layawaySaleMethodNet, splitRefundByMethodNet } from "../shared/layaway-refund-split";
 import { Injectable } from "@nestjs/common";
 import { randomUUID } from "crypto";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
+import { resolveLegacyVariantTargets, productsWithVariants, resolveVariant, moveVariantStock, variantLabel } from "../shared/variant-stock";
 import { AppError, ERROR_CODES, MESSAGES } from "../shared/errors";
 import { addCop, asCop, copToJson, mulCop } from "../shared/money";
 import { occurredOnDate, dateKey } from "../shared/clock";
@@ -22,9 +24,12 @@ import type { BusinessContext } from "../identity/auth.types";
 import { reversalsByTarget, type ReversalRef } from "../shared/reversal-lookup";
 import { afterCursor, NEWEST_FIRST, paged, pageProbe, type PageQuery } from "../shared/http/paging";
 import type { CreateReturnDto, CreateSaleDto } from "./sales.dto";
-import { formatNumber, nextNumber } from "../shared/sequences";
+import { businessDocPrefix, formatNumber, nextNumber } from "../shared/sequences";
 import { copString, isoInZone } from "../shared/canonical";
 import { emitAllocationReceipt, emitReceipt, receiptRefs } from "../receipts/receipt-emit";
+import { asPayMethod, isPayMethod, type PayMethod } from "../shared/pay-methods";
+import { assertModeAllows } from "../shared/mode-policy";
+import { assertReservationsFit } from "../shared/layaway-reserve";
 
 function saleJson(s: {
   id: string;
@@ -41,9 +46,12 @@ function saleJson(s: {
   createdAt: Date;
   /** C09 — per-business sequence (DC-000001). */
   number?: number | null;
+  /** B2 — prefix frozen on the row (NULL = DC). */
+  docPrefix?: string | null;
   lines?: Array<{
     id: string;
     productId: string;
+    variantId?: string | null;
     productName: string;
     qty: number;
     unitPrice: bigint;
@@ -53,7 +61,7 @@ function saleJson(s: {
 }) {
   return {
     id: s.id,
-    number: formatNumber("sale", s.number ?? null),
+    number: formatNumber("sale", s.number ?? null, s.docPrefix),
     customerId: s.customerId,
     paymentKind: s.paymentKind,
     method: s.method,
@@ -68,6 +76,7 @@ function saleJson(s: {
     lines: s.lines?.map((l) => ({
       id: l.id,
       productId: l.productId,
+      ...(l.variantId ? { variantId: l.variantId } : {}),
       productName: l.productName,
       qty: l.qty,
       unitPrice: copToJson(l.unitPrice),
@@ -82,6 +91,13 @@ function saleReversalJson(r: ReversalRef | undefined) {
   return r ? { id: r.id, number: r.number, reasonCode: r.reasonCode, reasonText: r.reasonText, createdAt: r.createdAt } : null;
 }
 
+function refundPartsJson(r: { refundAmount: bigint; method: string | null; refunds?: Array<{ method: string; amount: bigint; position: number }> }) {
+  if (r.refunds && r.refunds.length > 0) {
+    return [...r.refunds].sort((a, b) => a.position - b.position).map((x) => ({ method: x.method, amount: copToJson(x.amount) }));
+  }
+  return r.refundAmount > 0n && r.method ? [{ method: r.method, amount: copToJson(r.refundAmount) }] : [];
+}
+
 function returnJson(r: {
   id: string;
   saleId: string;
@@ -91,10 +107,12 @@ function returnJson(r: {
   note: string | null;
   occurredOn: Date;
   createdAt: Date;
+  refunds?: Array<{ method: string; amount: bigint; position: number }>;
   lines?: Array<{
     id: string;
     saleLineId: string;
     productId: string;
+    variantId?: string | null;
     qty: number;
     unitPrice: bigint;
     unitCost: bigint;
@@ -106,6 +124,8 @@ function returnJson(r: {
     refundAmount: copToJson(r.refundAmount),
     debtReduced: copToJson(r.debtReduced),
     method: r.method,
+    // BUG-61-1: per-method breakdown; legacy returns (no rows) read as one part.
+    refunds: refundPartsJson(r),
     note: r.note,
     occurredOn: dateKey(r.occurredOn),
     createdAt: r.createdAt,
@@ -113,6 +133,7 @@ function returnJson(r: {
       id: l.id,
       saleLineId: l.saleLineId,
       productId: l.productId,
+      ...(l.variantId ? { variantId: l.variantId } : {}),
       qty: l.qty,
       unitPrice: copToJson(l.unitPrice),
       unitCost: copToJson(l.unitCost),
@@ -127,7 +148,7 @@ function saleStoredPayloadMatches(
     amountReceived: bigint;
     method: string | null;
     note: string | null;
-    lines?: Array<{ productId: string; qty: number; unitPrice: bigint }>;
+    lines?: Array<{ productId: string; qty: number; unitPrice: bigint; variantId?: string | null }>;
   },
   dto: CreateSaleDto,
 ): boolean {
@@ -139,6 +160,7 @@ function saleStoredPayloadMatches(
   for (const line of incoming) {
     const idx = unused.findIndex((s) => {
       if (s.productId !== line.productId || s.qty !== line.qty) return false;
+      if ((s.variantId ?? null) !== (line.variantId ?? null)) return false;
       // create() hashes `unitPrice ?? null`; omitted price means the catalog
       // value that was stored on the line.
       if (line.unitPrice == null) return true;
@@ -164,7 +186,10 @@ export class SalesService {
   async create(ctx: BusinessContext, dto: CreateSaleDto, requestId: string) {
     // C02 / DC-13 — the key is bound to the sale payload (lines in order).
     const hash = payloadHash({
-      lines: (dto.lines ?? []).map((l) => [l.productId, l.qty, l.unitPrice ?? null]),
+      // B4: variantId only when present, so pre-B4 hashes stay byte-identical.
+      lines: (dto.lines ?? []).map((l) =>
+        l.variantId ? [l.productId, l.qty, l.unitPrice ?? null, l.variantId] : [l.productId, l.qty, l.unitPrice ?? null],
+      ),
       paymentKind: dto.paymentKind,
       customerId: dto.customerId ?? null,
       amountReceived: String(dto.amountReceived),
@@ -203,6 +228,11 @@ export class SalesService {
       throw new AppError(ERROR_CODES.VALIDATION, MESSAGES.emptySale);
     }
 
+    // B3: fashion and ledger sell paid in full only (no fiado, parcial or saldo a favor).
+    if (dto.paymentKind !== "paid" || dto.applyCredit === true) {
+      assertModeAllows(ctx.mode, "credit");
+    }
+
     const needsCustomer =
       dto.paymentKind === "partial" || dto.paymentKind === "credit";
     if (needsCustomer && !dto.customerId) {
@@ -211,7 +241,7 @@ export class SalesService {
 
     const amountReceived = asCop(dto.amountReceived);
     if (amountReceived > 0n) {
-      if (dto.method !== "Efectivo" && dto.method !== "Nequi") {
+      if (!isPayMethod(dto.method)) {
         throw new AppError(ERROR_CODES.VALIDATION, MESSAGES.noMethod);
       }
     }
@@ -257,11 +287,14 @@ export class SalesService {
           },
         });
         const byId = new Map(products.map((p) => [p.id, p]));
+        // B4 — products with active variants must be sold per variant.
+        const withVariants = await productsWithVariants(tx, ctx.businessId, products.map((p) => p.id));
 
         let saleTotal = 0n;
         const prepared: Array<{
           id?: string;
           productId: string;
+          variantId: string | null;
           productName: string;
           qty: number;
           unitPrice: bigint;
@@ -290,14 +323,20 @@ export class SalesService {
               `El producto "${product.name}" es un insumo y no se puede vender.`,
             );
           }
+          const variant = await resolveVariant(tx, ctx.businessId, product.id, line.variantId, {
+            hasVariants: withVariants.has(product.id),
+          });
           const unitPrice = resolveUnitPrice(product.price, line.unitPrice);
           const unitCost = asCop(product.avgCost);
           const lineTotal = mulCop(unitPrice, line.qty);
           saleTotal = addCop(saleTotal, lineTotal);
+          const label = variant ? variantLabel(variant) : "";
           prepared.push({
             id: line.id,
             productId: product.id,
-            productName: product.name,
+            variantId: variant?.id ?? null,
+            // B4: the frozen line name carries size/color so history and receipts show it.
+            productName: label ? `${product.name} (${label})` : product.name,
             qty: line.qty,
             unitPrice,
             unitCost,
@@ -331,10 +370,12 @@ export class SalesService {
         const saleId = randomUUID();
         // C09 §3.1 — DC-000001 per business, in this transaction (I-C6).
         const number = await nextNumber(tx, ctx.businessId, "sale");
+        const docPrefix = await businessDocPrefix(tx, ctx.businessId);
         await tx.sale.create({
           data: {
             id: saleId,
             number,
+            docPrefix,
             businessId: ctx.businessId,
             customerId: dto.customerId ?? null,
             paymentKind: storedKind,
@@ -359,6 +400,7 @@ export class SalesService {
               businessId: ctx.businessId,
               saleId,
               productId: line.productId,
+              variantId: line.variantId,
               productName: line.productName,
               qty: line.qty,
               unitPrice: line.unitPrice,
@@ -382,12 +424,17 @@ export class SalesService {
               MESSAGES.insufficientStock,
             );
           }
+          if (line.variantId) {
+            // Same delta on the variant, same tx: products.stock stays sum of variants.
+            await moveVariantStock(tx, ctx.businessId, line.variantId, -line.qty, line.productName);
+          }
 
           await tx.stockMove.create({
             data: {
               id: randomUUID(),
               businessId: ctx.businessId,
               productId: line.productId,
+              variantId: line.variantId,
               delta: -line.qty,
               reason: "sale",
               unitCost: line.unitCost,
@@ -398,6 +445,9 @@ export class SalesService {
             },
           });
         }
+
+        // B5 — units held by active apartados are not for sale (computed reservation).
+        await assertReservationsFit(tx, ctx.businessId, prepared);
 
         if (amountReceived > 0n && method) {
           const opens = await tx.cashSession.findMany({
@@ -453,7 +503,7 @@ export class SalesService {
           ? await tx.customer.findUniqueOrThrow({ where: { id: customerBefore.id }, select: { debt: true, creditBalance: true } })
           : null;
         const business = await tx.business.findUniqueOrThrow({ where: { id: ctx.businessId }, select: { id: true, name: true } });
-        const saleNumber = formatNumber("sale", number)!;
+        const saleNumber = formatNumber("sale", number, docPrefix)!;
         const saleRef = await emitReceipt(tx, {
           businessId: ctx.businessId,
           customerId: customerBefore?.id ?? null,
@@ -607,7 +657,7 @@ export class SalesService {
     if (!sale) throw new AppError(ERROR_CODES.NOT_FOUND, MESSAGES.notFound);
     const rows = await this.prisma.saleReturn.findMany({
       where: { businessId: ctx.businessId, saleId },
-      include: { lines: true },
+      include: { lines: true, refunds: true },
       orderBy: { createdAt: "desc" },
     });
     return rows.map(returnJson);
@@ -652,7 +702,7 @@ export class SalesService {
   ) {
     const existing = await this.prisma.saleReturn.findUnique({
       where: { businessId_requestId: { businessId: ctx.businessId, requestId } },
-      include: { lines: true },
+      include: { lines: true, refunds: true },
     });
     if (existing) return this.returnWithAllocations(ctx.businessId, existing);
 
@@ -703,6 +753,9 @@ export class SalesService {
         const prepared: Array<{
           saleLineId: string;
           productId: string;
+          variantId: string | null;
+          /** B4 — target chosen for a legacy line (request variantId). */
+          chosenTarget: string | null;
           qty: number;
           unitPrice: bigint;
           unitCost: bigint;
@@ -725,6 +778,8 @@ export class SalesService {
           prepared.push({
             saleLineId: line.id,
             productId: line.productId,
+            variantId: line.variantId,
+            chosenTarget: row.variantId ?? null,
             qty: row.qty,
             unitPrice: line.unitPrice,
             unitCost: line.unitCost,
@@ -735,6 +790,7 @@ export class SalesService {
         if (prepared.length === 0) {
           throw new AppError(ERROR_CODES.VALIDATION, MESSAGES.returnEmpty);
         }
+        await resolveLegacyVariantTargets(tx, ctx.businessId, prepared);
 
         let customerDebt = 0n;
         let customerBefore: { id: string; code: string; name: string; debt: bigint; creditBalance: bigint } | null = null;
@@ -775,12 +831,17 @@ export class SalesService {
           settlement.rest > 0n ? (toCredit > 0n ? "credit" : "refund") : null;
         const needsReview = offlineDefault && toCredit > 0n;
 
-        let method: "Efectivo" | "Nequi" | null = null;
+        let method: PayMethod | null = null;
+        let refundParts: Array<{ method: PayMethod; amount: bigint }> = [];
         if (refundAmount > 0n) {
-          method =
-            sale.method === "Nequi" || sale.method === "Efectivo"
-              ? sale.method
-              : "Efectivo";
+          // B3: a transfer sale is refunded as a transfer (never out of the cash drawer).
+          method = asPayMethod(sale.method);
+          // B5 (BUG-60-1): a sale delivered from a mixed apartado is refunded by the
+          // methods that brought the money, never more than each one's remaining net
+          // (same rule as voiding it), one cash move per method.
+          const net = await layawaySaleMethodNet(tx, ctx.businessId, saleId);
+          refundParts = net ? splitRefundByMethodNet(refundAmount, net, method) : [{ method, amount: refundAmount }];
+          method = refundParts[0]!.method;
         }
 
         const returnId = randomUUID();
@@ -800,6 +861,19 @@ export class SalesService {
             remainderMode,
           },
         });
+        if (refundAmount > 0n && method) {
+          await tx.saleReturnRefund.createMany({
+            data: refundParts.map((part, position) => ({
+              id: randomUUID(),
+              businessId: ctx.businessId,
+              saleReturnId: returnId,
+              method: part.method,
+              amount: part.amount,
+              position,
+              createdAt: now,
+            })),
+          });
+        }
         if (sale.customerId) {
           await insertAllocations(tx, [
             ...settlement.lines.map((l) => ({
@@ -836,6 +910,11 @@ export class SalesService {
         }
 
         for (const row of prepared) {
+          // B4 — units go back to the line's variant; an archived one is reactivated
+          // (or its active twin gets them). Same tx as the stock move.
+          if (row.variantId) {
+            row.variantId = await moveVariantStock(tx, ctx.businessId, row.variantId, row.qty, undefined, { reactivate: true });
+          }
           await tx.saleReturnLine.create({
             data: {
               id: randomUUID(),
@@ -843,6 +922,7 @@ export class SalesService {
               returnId,
               saleLineId: row.saleLineId,
               productId: row.productId,
+              variantId: row.variantId,
               qty: row.qty,
               unitPrice: row.unitPrice,
               unitCost: row.unitCost,
@@ -862,6 +942,7 @@ export class SalesService {
               id: randomUUID(),
               businessId: ctx.businessId,
               productId: row.productId,
+              variantId: row.variantId,
               delta: row.qty,
               reason: "devolucion",
               unitCost: row.unitCost,
@@ -878,13 +959,13 @@ export class SalesService {
             where: { businessId: ctx.businessId, closedAt: null },
           });
           const link = linkForNewMove(opens, occurredOn);
-          await tx.cashMove.create({
+          for (const part of refundParts) await tx.cashMove.create({
             data: {
               id: randomUUID(),
               businessId: ctx.businessId,
-              amount: refundAmount,
+              amount: part.amount,
               direction: "out",
-              method,
+              method: part.method,
               kind: "devolucion",
               sessionId: link.sessionId,
               pendingForSessionId: link.pendingForSessionId,
@@ -907,7 +988,11 @@ export class SalesService {
         }
 
         // C09-PR2 — return receipt DC-D- (decision 26) in this transaction (I-C1).
-        const returnNumber = formatNumber("return", await nextNumber(tx, ctx.businessId, "return"))!;
+        const returnNumber = formatNumber(
+          "return",
+          await nextNumber(tx, ctx.businessId, "return"),
+          await businessDocPrefix(tx, ctx.businessId),
+        )!;
         const after = customerBefore
           ? await tx.customer.findUniqueOrThrow({ where: { id: customerBefore.id }, select: { debt: true, creditBalance: true } })
           : null;
@@ -929,7 +1014,7 @@ export class SalesService {
             customer: customerBefore ? { id: customerBefore.id, code: customerBefore.code, name: customerBefore.name } : null,
             internal: !customerBefore,
             saleId,
-            saleNumber: formatNumber("sale", sale.number),
+            saleNumber: formatNumber("sale", sale.number, sale.docPrefix),
             lines: prepared.map((l) => ({
               productName: lineById.get(l.saleLineId)?.productName ?? "",
               qty: l.qty,
@@ -962,7 +1047,7 @@ export class SalesService {
 
         return tx.saleReturn.findUniqueOrThrow({
           where: { id: returnId },
-          include: { lines: true },
+          include: { lines: true, refunds: true },
         });
       });
 
@@ -973,7 +1058,7 @@ export class SalesService {
           where: {
             businessId_requestId: { businessId: ctx.businessId, requestId },
           },
-          include: { lines: true },
+          include: { lines: true, refunds: true },
         });
         if (again) return this.returnWithAllocations(ctx.businessId, again);
       }

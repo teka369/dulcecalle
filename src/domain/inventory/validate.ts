@@ -7,7 +7,7 @@ export const INVENTORY_ERRORS = {
   notPositive: "La cantidad tiene que ser mayor a 0.",
   insufficientStock: "No hay suficiente stock.",
   badCost: "Revisa el costo.",
-  noMethod: "Elige Efectivo o Nequi.",
+  noMethod: "Elige Efectivo, Nequi o Transferencia.",
   emptyMotivo: "Cuéntanos qué pasó.",
   emptyProductName: "Ponle un nombre al producto.",
   emptySupplierName: "Ponle un nombre al proveedor.",
@@ -157,7 +157,7 @@ export function resolveSurtirCost(input: {
 export function validatePayMethod(
   method: PayMethod | null | undefined,
 ): string | null {
-  if (method !== "Efectivo" && method !== "Nequi") {
+  if (method !== "Efectivo" && method !== "Nequi" && method !== "Transferencia") {
     return INVENTORY_ERRORS.noMethod;
   }
   return null;

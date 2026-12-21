@@ -1,4 +1,5 @@
 import { addCop } from "@/domain/money";
+import { lowStockRows, type LowStockRule } from "./low-stock";
 import { bogotaHour } from "./week";
 import { startOfLocalDay } from "@/domain/cash";
 import type {
@@ -53,6 +54,8 @@ export type DashboardSnapshot = {
   productCount: number;
   lowStockCount: number;
   lowStock: Array<{ id: number | string; name: string; stock: number; lowStockAt: number }>;
+  /** B5 — fashion only: active apartados (activo + listo) and what is still owed on them. */
+  layaways?: { count: number; pending: number } | null;
   activity: DashboardActivity[];
   emptyDb: boolean;
   actions: DashboardQuickAction[];
@@ -109,6 +112,8 @@ export function buildDashboardSnapshot(input: {
   needsReviewCount?: number;
   conflict?: boolean;
   emptyDb: boolean;
+  /** BUG-59-2 — absent = candy rule (stock ≤ lowStockAt). */
+  lowStockRule?: LowStockRule;
 }): DashboardSnapshot {
   const now = input.now ?? Date.now();
   const today = startOfLocalDay(now);
@@ -121,15 +126,13 @@ export function buildDashboardSnapshot(input: {
     .sort((a, b) => b.debt - a.debt);
   const debtTotal = debtors.reduce((s, c) => addCop(s, c.debt), 0);
 
-  const lowStock = input.products
-    .filter((p) => p.id != null && p.stock <= p.lowStockAt)
-    .map((p) => ({
-      id: p.id as number,
-      name: p.name,
-      stock: p.stock,
-      lowStockAt: p.lowStockAt,
-    }))
-    .sort((a, b) => a.stock - b.stock);
+  // BUG-59-2: candy keeps stock ≤ lowStockAt; fashion uses the business threshold per variant.
+  const lowStock = lowStockRows(
+    input.products
+      .filter((p) => p.id != null)
+      .map((p) => ({ id: p.id as number, name: p.name, stock: p.stock, lowStockAt: p.lowStockAt })),
+    input.lowStockRule,
+  );
 
   let cajaState: DashboardCajaState = "none";
   if (input.conflict) cajaState = "conflict";

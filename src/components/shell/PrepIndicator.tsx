@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { usePrep } from "@/store/prepStore";
 import { Badge } from "@/components/ui/Badge";
 import { SectionHead } from "@/components/ui/SectionHead";
@@ -35,16 +36,36 @@ function shortFor(phase: string, stale: boolean): string {
   return "Offline";
 }
 
-export function PrepIndicator() {
+/**
+ * Offline-preparation tab + panel. B4 fix: on Inicio («/») the floating tab
+ * covered the section links («Ver …») at 390px, so there it renders inline in
+ * the hero next to the SyncPill (`inline`) and the floating one stays away.
+ */
+export function PrepIndicator({ inline = false }: { inline?: boolean } = {}) {
+  const pathname = usePathname();
   const { phase, stale, tasks, panelOpen, openPanel, closePanel, start } = usePrep();
-  // On Inicio the vertically-centred tab sat over the hero; seat it low on
-  // the right edge of the sheet instead (above SyncPill/nav).
+  if (!inline && pathname === "/") return null;
   if (phase === "idle") return null;
   const label = labelFor(phase, stale);
   const mark = phase === "failed" ? "!" : phase === "ready" ? "✓" : "↻";
   return (
     <>
-      {!panelOpen && (
+      {!panelOpen && inline && (
+        <button
+          type="button"
+          onClick={openPanel}
+          aria-label={label}
+          aria-expanded={false}
+          aria-controls="prep-panel"
+          data-testid="prep-tab-inline"
+          className={`flex min-h-11 max-w-[8rem] items-center gap-1 rounded-[var(--r-pill)] border bg-surface px-3 text-xs font-semibold ${TAB_TONE[phase] ?? "border-border text-ink"}`}
+        >
+          <span aria-hidden className="truncate">
+            {mark} {shortFor(phase, stale)}
+          </span>
+        </button>
+      )}
+      {!panelOpen && !inline && (
         <button
           type="button"
           onClick={openPanel}

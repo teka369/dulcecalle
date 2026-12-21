@@ -5,6 +5,8 @@ export type BusinessContext = {
   businessId: string;
   role: "owner" | "staff";
   timezone: string;
+  /** B3 — active business mode (undefined in older fixtures = candy). */
+  mode?: "candy" | "fashion" | "ledger";
 };
 
 /** Read-only customer portal. Not a User / membership. */

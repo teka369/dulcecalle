@@ -70,6 +70,8 @@ describe("preparations (AppModule)", () => {
       },
     },
     stockMove: { create: async ({ data }: { data: unknown }) => data },
+    // B4 — none of these products has sizes/colors.
+    productVariant: { findMany: async () => [] },
   };
 
   const prismaMock = {

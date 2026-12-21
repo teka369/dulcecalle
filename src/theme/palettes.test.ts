@@ -19,8 +19,9 @@ describe("palette system", () => {
     await __resetDbForTests();
   });
 
-  it("lists the six classic palettes plus four full themes", () => {
+  it("lists neutral (default), the six classic palettes plus four full themes", () => {
     expect([...PALETTE_IDS]).toEqual([
+      "neutral",
       "amber",
       "ocean",
       "emerald",
@@ -37,9 +38,12 @@ describe("palette system", () => {
     }
   });
 
-  it("falls back to amber for unknown values", () => {
+  it("falls back to the neutral default for unknown values", () => {
+    expect(DEFAULT_PALETTE).toBe("neutral");
     expect(parsePalette(undefined)).toBe(DEFAULT_PALETTE);
-    expect(parsePalette("neon")).toBe("amber");
+    expect(parsePalette(null)).toBe("neutral");
+    expect(parsePalette("neon")).toBe("neutral");
+    expect(parsePalette("amber")).toBe("amber");
     expect(parsePalette("ocean")).toBe("ocean");
     expect(parsePalette("cacao")).toBe("cacao");
   });
@@ -50,7 +54,7 @@ describe("palette system", () => {
   });
 
   it("persists the selected palette in Dexie settings", async () => {
-    expect(await loadPalette()).toBe("amber");
+    expect(await loadPalette()).toBe("neutral");
     await savePalette("slate");
     expect(await loadPalette()).toBe("slate");
     await savePalette("ocean");

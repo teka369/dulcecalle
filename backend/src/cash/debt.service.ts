@@ -23,6 +23,7 @@ import { CashService } from "./cash.service";
 import { emitImputationReceipt, receiptRefs } from "../receipts/receipt-emit";
 import type { BusinessContext } from "../identity/auth.types";
 import type { ApplyCreditDto, RefundCreditDto } from "./debt.dto";
+import { isPayMethod } from "../shared/pay-methods";
 
 function mismatch(): never {
   throw new AppError(ERROR_CODES.IDEMPOTENCY_MISMATCH, IDEMPOTENCY_MISMATCH_MESSAGE);
@@ -174,7 +175,7 @@ export class DebtService {
     if (existing) return replay(existing);
     const amount = asCop(dto.amount);
     if (amount <= 0n) throw new AppError(ERROR_CODES.VALIDATION, "El monto tiene que ser mayor a 0.");
-    if (dto.method !== "Efectivo" && dto.method !== "Nequi") {
+    if (!isPayMethod(dto.method)) {
       throw new AppError(ERROR_CODES.VALIDATION, MESSAGES.noMethod);
     }
     const occurredOn = occurredOnDate(ctx.timezone, new Date());

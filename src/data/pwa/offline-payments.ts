@@ -12,7 +12,7 @@ import type { PaymentTarget } from "../http/repository";
 export type CreatePaymentInput = {
   customerId: string;
   amount: number;
-  method: "Efectivo" | "Nequi";
+  method: "Efectivo" | "Nequi" | "Transferencia";
   note?: string;
   /** C04 — omitted = oldest first. */
   target?: PaymentTarget;
@@ -64,8 +64,8 @@ export function validateOfflinePayment(input: CreatePaymentInput, debt: number):
   // C04 R4 / T21 — amount > debt is allowed offline; the excess is shown as
   // the saldo a favor that will remain (estimate).
   void debt;
-  if (input.method !== "Efectivo" && input.method !== "Nequi") {
-    throw new Error("Elige Efectivo o Nequi.");
+  if (input.method !== "Efectivo" && input.method !== "Nequi" && input.method !== "Transferencia") {
+    throw new Error("Elige Efectivo, Nequi o Transferencia.");
   }
 }
 

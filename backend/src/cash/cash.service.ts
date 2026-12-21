@@ -8,7 +8,7 @@ import { parseOccurredAt } from "../shared/occurred-at";
 import { addCop, asCop, copToJson, subCop } from "../shared/money";
 import { dateKey, occurredOnDate } from "../shared/clock";
 import { linkForNewMove } from "./session-link";
-import { formatNumber, nextNumber } from "../shared/sequences";
+import { businessDocPrefix, formatNumber, nextNumber } from "../shared/sequences";
 import { copString, isoInZone } from "../shared/canonical";
 import { emitAllocationReceipt, emitReceipt, receiptRefs } from "../receipts/receipt-emit";
 import { sessionExpected } from "./carry-rules";
@@ -30,6 +30,7 @@ import {
 } from "../shared/debt-allocations";
 import { afterCursor, NEWEST_FIRST, paged, pageProbe, type PageQuery } from "../shared/http/paging";
 import type { CashOwnerMoveDto, CreateExpenseDto } from "./cash.dto";
+import { isPayMethod } from "../shared/pay-methods";
 
 export function isOneOpenConstraint(error: { message?: string; meta?: unknown }): boolean {
   const blob = `${error.message ?? ""} ${JSON.stringify(error.meta ?? {})}`;
@@ -162,10 +163,12 @@ function paymentJson(p: {
   createdAt: Date;
   /** C09 — per-business sequence (DC-P-000001). */
   number?: number | null;
+  /** B2 — prefix frozen on the row (NULL = DC). */
+  docPrefix?: string | null;
 }) {
   return {
     id: p.id,
-    number: formatNumber("payment", p.number ?? null),
+    number: formatNumber("payment", p.number ?? null, p.docPrefix),
     customerId: p.customerId,
     amount: copToJson(p.amount),
     method: p.method,
@@ -547,7 +550,7 @@ export class CashService {
     if (amount <= 0n) {
       throw new AppError(ERROR_CODES.VALIDATION, "El abono tiene que ser mayor a 0.");
     }
-    if (dto.method !== "Efectivo" && dto.method !== "Nequi") {
+    if (!isPayMethod(dto.method)) {
       throw new AppError(ERROR_CODES.VALIDATION, MESSAGES.noMethod);
     }
   }
@@ -612,10 +615,12 @@ export class CashService {
     const needsReview = link.sessionId == null && link.pendingForSessionId == null;
     // C09 §3.1 — DC-P-000001 per business, in this transaction (I-C6).
     const number = await nextNumber(tx, ctx.businessId, "payment");
+    const docPrefix = await businessDocPrefix(tx, ctx.businessId);
     const payment = await tx.customerPayment.create({
       data: {
         id,
         number,
+        docPrefix,
         businessId: ctx.businessId,
         customerId,
         amount,
@@ -679,10 +684,10 @@ export class CashService {
     // C09-PR2 — payment receipt DC-P- in this transaction (I-C1). Its own
     // balances before/after (I-C3). Allocation receipts are PR3.
     const replaced = args.replacesPaymentId
-      ? await tx.customerPayment.findUnique({ where: { id: args.replacesPaymentId }, select: { number: true } })
+      ? await tx.customerPayment.findUnique({ where: { id: args.replacesPaymentId }, select: { number: true, docPrefix: true } })
       : null;
     const business = await tx.business.findUniqueOrThrow({ where: { id: ctx.businessId }, select: { id: true, name: true } });
-    const paymentNumber = formatNumber("payment", number)!;
+    const paymentNumber = formatNumber("payment", number, docPrefix)!;
     const paymentRef = await emitReceipt(tx, {
       businessId: ctx.businessId,
       customerId,
@@ -707,7 +712,7 @@ export class CashService {
         creditBefore: copString(customer.creditBalance),
         creditAfter: copString(creditAfter),
         creditGenerated: copString(plan.toCredit),
-        replacesPaymentNumber: replaced ? formatNumber("payment", replaced.number) : null,
+        replacesPaymentNumber: replaced ? formatNumber("payment", replaced.number, replaced.docPrefix) : null,
       },
     });
     // C09-PR3 — «a qué se aplicó», annex DC-P-…/D1 linked to the payment (T6).
@@ -794,7 +799,7 @@ export class CashService {
     if (amount <= 0n) {
       throw new AppError(ERROR_CODES.VALIDATION, "El monto tiene que ser mayor a 0.");
     }
-    if (dto.method !== "Efectivo" && dto.method !== "Nequi") {
+    if (!isPayMethod(dto.method)) {
       throw new AppError(ERROR_CODES.VALIDATION, MESSAGES.noMethod);
     }
     const category = dto.category.trim();

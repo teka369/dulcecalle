@@ -12,6 +12,8 @@ import {
 import type { DashboardSnapshot } from "@/domain/dashboard/snapshot";
 import { loadDashboardForScreen } from "@/data/pwa/offline-snapshots";
 import { useSync } from "@/store/syncStore";
+import { SyncPill } from "@/components/shell/SyncPill";
+import { PrepIndicator } from "@/components/shell/PrepIndicator";
 
 export default function InicioPage() {
   const pathname = usePathname();
@@ -60,6 +62,10 @@ export default function InicioPage() {
             <p className="text-sm text-on-hero-muted">
               El inicio estará disponible cuando haya conexión.
             </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <SyncPill inline />
+              <PrepIndicator inline />
+            </div>
             <button
               type="button"
               onClick={() => void refresh()}

@@ -3,6 +3,7 @@ import {
   IsBoolean,
   IsDefined,
   IsEnum,
+  IsArray,
   IsIn,
   IsInt,
   IsObject,
@@ -15,6 +16,7 @@ import {
   ValidateNested,
 } from "class-validator";
 import { MAX_COP_AMOUNT, MAX_COP_MESSAGE } from "../shared/money";
+import { PAY_METHODS, type PayMethod } from "../shared/pay-methods";
 
 /** C07 / decision 10 — closed list (T25: anything else → 400). */
 export const REVERSAL_REASONS = [
@@ -27,8 +29,24 @@ export const REVERSAL_REASONS = [
 ] as const;
 export type ReversalReasonCode = (typeof REVERSAL_REASONS)[number];
 
+/** B4 — void of a sale: target size/color for a line sold before its product had variants. */
+export class VoidVariantTargetDto {
+  @IsUUID()
+  saleLineId!: string;
+
+  @IsUUID()
+  variantId!: string;
+}
+
 /** POST sales/:id/void and POST customers/:id/payments/:paymentId/reverse. */
 export class ReverseDto {
+  /** B4 — per affected legacy line (void of a sale only). */
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => VoidVariantTargetDto)
+  lines?: VoidVariantTargetDto[];
+
   @IsEnum(REVERSAL_REASONS)
   reasonCode!: ReversalReasonCode;
 
@@ -63,8 +81,8 @@ export class ReplacementPaymentDto {
   @Max(MAX_COP_AMOUNT, { message: MAX_COP_MESSAGE })
   amount!: number;
 
-  @IsEnum(["Efectivo", "Nequi"])
-  method!: "Efectivo" | "Nequi";
+  @IsEnum(PAY_METHODS)
+  method!: PayMethod;
 
   @IsOptional()
   @IsString()

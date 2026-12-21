@@ -154,9 +154,20 @@ export class BusinessDataService {
       });
       // C04 — allocations reference sales, initial debts and customers: first.
       await wipe(tx, "debtAllocations", (where) => tx.debtAllocation.deleteMany({ where }));
+      // B7 — libreta de ingresos: tax snapshots → entries (reversals/corrections point at entries) → rates.
+      await wipe(tx, "incomeEntryTaxes", (where) => tx.incomeEntryTax.deleteMany({ where }));
+      // (the self references are NO ACTION, checked at the end of the statement: one delete drops them all)
+      await wipe(tx, "incomeEntries", (where) => tx.incomeEntry.deleteMany({ where }));
+      await wipe(tx, "taxRates", (where) => tx.taxRate.deleteMany({ where }));
+      // B5 — apartados reference sales, customers, products and variants: first.
+      await wipe(tx, "layawayEvents", (where) => tx.layawayEvent.deleteMany({ where }));
+      await wipe(tx, "layawayPayments", (where) => tx.layawayPayment.deleteMany({ where }));
+      await wipe(tx, "layawayLines", (where) => tx.layawayLine.deleteMany({ where }));
+      await wipe(tx, "layaways", (where) => tx.layaway.deleteMany({ where }));
       // C07 — reversals are never deleted except by this business wipe.
       await wipe(tx, "reversals", (where) => tx.reversal.deleteMany({ where }));
       await wipe(tx, "saleReturnLines", (where) => tx.saleReturnLine.deleteMany({ where }));
+      await wipe(tx, "saleReturnRefunds", (where) => tx.saleReturnRefund.deleteMany({ where }));
       await wipe(tx, "saleReturns", (where) => tx.saleReturn.deleteMany({ where }));
       await wipe(tx, "saleLines", (where) => tx.saleLine.deleteMany({ where }));
       await wipe(tx, "sales", (where) => tx.sale.deleteMany({ where }));
@@ -178,6 +189,8 @@ export class BusinessDataService {
       });
       await wipe(tx, "productImages", (where) => tx.productImage.deleteMany({ where }));
       await wipe(tx, "preparations", (where) => tx.preparation.deleteMany({ where }));
+      // B4 — variants after the lines/moves that reference them, before products.
+      await wipe(tx, "productVariants", (where) => tx.productVariant.deleteMany({ where }));
       await wipe(tx, "products", (where) => tx.product.deleteMany({ where }));
       await wipe(tx, "settings", (where) => tx.setting.deleteMany({ where }));
       await wipe(tx, "importIdMap", (where) => tx.importIdMap.deleteMany({ where }));

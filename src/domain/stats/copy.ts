@@ -8,7 +8,7 @@
 export const STATS_COPY = {
   masItem: "Estadísticas",
   title: "Estadísticas",
-  subtitle: "DulceCalle",
+  subtitle: "Sistema de gestión",
 
   periodHoy: "Hoy",
   periodSemana: "Semana",
@@ -27,6 +27,8 @@ export const STATS_COPY = {
 
   efectivo: "Efectivo",
   nequi: "Nequi",
+  transferencia: "Transferencia",
+  captionTransferencia: "Bancolombia / transferencia. Es dinero recibido, no entra a la caja.",
   nVentas: (n: number) => (n === 1 ? "1 venta" : `${n} ventas`),
 
   captionVentas: "Lo facturado. Las devoluciones van aparte.",

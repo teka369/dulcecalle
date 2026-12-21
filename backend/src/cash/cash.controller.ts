@@ -23,6 +23,7 @@ import { CurrentBusiness } from "../tenancy/business.decorator";
 import type { BusinessContext } from "../identity/auth.types";
 import { resolveIdempotencyKey } from "../shared/idempotency";
 import { UuidParam, optionalDateQuery, optionalUuidQuery } from "../shared/http/params";
+import { ModeFeature } from "../shared/http/decorators";
 
 @Controller()
 export class CashController {
@@ -176,6 +177,7 @@ export class CashController {
   }
 
   @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @ModeFeature("credit")
   @Post("customers/:id/payments")
   pay(
     @CurrentBusiness() ctx: BusinessContext,

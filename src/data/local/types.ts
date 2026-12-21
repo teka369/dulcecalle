@@ -163,6 +163,8 @@ export type LocalProduct = {
   updatedAt: number;
   /** Mirror of the server gallery (position order). Managed by sync. */
   images: LocalProductImage[];
+  /** B4 — CACHE / OPTIMISTIC mirror of the server variants (fashion). */
+  variants?: Array<{ id: string; productId: string; size: string | null; color: string | null; sku: string | null; stock: number }>;
 };
 
 /** Preparation record: combo → finished units. Immutable history. */
@@ -237,7 +239,7 @@ export type LocalSale = {
   businessId: string;
   customerId: string | null;
   paymentKind: "paid" | "partial" | "credit";
-  method: "Efectivo" | "Nequi" | null;
+  method: "Efectivo" | "Nequi" | "Transferencia" | null;
   saleTotal: number;
   amountReceived: number;
   credit: number;
@@ -271,7 +273,7 @@ export type LocalSaleReturn = {
   saleId: string;
   refundAmount: number;
   debtReduced: number;
-  method: "Efectivo" | "Nequi" | null;
+  method: "Efectivo" | "Nequi" | "Transferencia" | null;
   requestId: string;
   note: string | null;
   occurredOn: string;
@@ -335,7 +337,7 @@ export type LocalCashMove = {
   businessId: string;
   amount: number;
   direction: "in" | "out";
-  method: "Efectivo" | "Nequi";
+  method: "Efectivo" | "Nequi" | "Transferencia";
   kind: string;
   sessionId: string | null;
   pendingForSessionId?: string | null;
@@ -353,7 +355,7 @@ export type LocalExpense = {
   amount: number;
   category: string;
   note: string | null;
-  method: "Efectivo" | "Nequi";
+  method: "Efectivo" | "Nequi" | "Transferencia";
   requestId: string;
   occurredOn: string;
   createdAt: number;
@@ -364,7 +366,7 @@ export type LocalCustomerPayment = {
   businessId: string;
   customerId: string;
   amount: number;
-  method: "Efectivo" | "Nequi";
+  method: "Efectivo" | "Nequi" | "Transferencia";
   saleId: string | null;
   requestId: string;
   note: string | null;

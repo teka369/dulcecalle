@@ -142,6 +142,22 @@ const UI_PAIRS: Array<[string, string]> = [
 const UI_EXCEPTIONS = new Set(["amber:light:--cta/--bg"]);
 
 describe("WCAG AA contrast from globals.css tokens", () => {
+  it("B1.1 neutral resolves the Designer spec tokens (light and dark) with AA ratios", () => {
+    const l = tokens("neutral", "light");
+    expect(l["--bg"]).toBe("#f7f7f5");
+    expect(l["--cta"]).toBe("#2f4b8a");
+    expect(l["--danger"]).toBe("#b42318");
+    expect(ratio(l["--ink"], l["--bg"])).toBeGreaterThan(16);
+    expect(ratio(l["--cta-fg"], l["--cta"])).toBeGreaterThan(8);
+    expect(ratio(l["--border-strong"], l["--bg"])).toBeGreaterThanOrEqual(3.9);
+    const d = tokens("neutral", "dark");
+    expect(d["--bg"]).toBe("#0e1013");
+    expect(d["--cta"]).toBe("#9db4ee");
+    expect(d["--shadow-md"]).toBe("none");
+    expect(ratio(d["--ink"], d["--bg"])).toBeGreaterThan(16);
+    expect(ratio(d["--border-strong"], d["--bg"])).toBeGreaterThanOrEqual(3);
+  });
+
   it("resolves the amber light CTA pair from the ticket", () => {
     const t = tokens("amber", "light");
     expect(t["--cta"]).toBe("#ff8c42");

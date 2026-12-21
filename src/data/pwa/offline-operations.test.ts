@@ -101,8 +101,9 @@ describe("M6.8 offline operations", () => {
   });
 
   it("mirrors closed-day protection for offline shrink", async () => {
-    const now = new Date();
-    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    // The app's business day is the Bogota day. Using the runner's local date made this test fail on CI (UTC)
+    // between 19:00 and 24:00 COT, when the UTC date is already tomorrow.
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota" }).format(new Date());
     await getLocalDb().cashSessions.put({
       id: "44444444-4444-4444-8444-444444444444",
       businessId,

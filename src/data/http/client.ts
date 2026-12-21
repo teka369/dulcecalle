@@ -27,6 +27,8 @@ export type RequestOptions = {
   timeoutMs?: number;
   /** C03 / Decision 16: marks a past occurredAt from an offline replay. */
   offlineReplay?: boolean;
+  /** B7: return the response body as text (CSV), not JSON. */
+  raw?: boolean;
 };
 
 /** GET reads give up after this long and surface as NetworkError (writes are never timed out). */
@@ -166,6 +168,7 @@ export class HttpClient {
     if (!res.ok) {
       throw apiErrorFromBody(res.status, parsed);
     }
+    if (opts.raw) return text as T;
     return parsed as T;
   }
 

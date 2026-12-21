@@ -15,11 +15,14 @@ import { BusinessModule } from "./business/business.module";
 import { SalesModule } from "./sales/sales.module";
 import { CashModule } from "./cash/cash.module";
 import { StatsModule } from "./stats/stats.module";
+import { LayawaysModule } from "./layaways/layaways.module";
+import { IncomeModule } from "./income/income.module";
 import { CustomerAccessModule } from "./customer-access/customer-access.module";
 import { HealthController } from "./health/health.controller";
 import { JwtAuthGuard } from "./identity/jwt.guard";
 import { BusinessGuard } from "./tenancy/business.guard";
 import { RolesGuard } from "./tenancy/roles.guard";
+import { ModeGuard } from "./tenancy/mode.guard";
 import { requireJwtSecrets } from "./identity/jwt-secrets";
 import { shouldSkipThrottle } from "./http-setup";
 
@@ -48,6 +51,8 @@ import { shouldSkipThrottle } from "./http-setup";
     SalesModule,
     CashModule,
     StatsModule,
+    LayawaysModule,
+    IncomeModule,
     CustomerAccessModule,
     AuditModule,
     ReceiptsModule,
@@ -58,6 +63,7 @@ import { shouldSkipThrottle } from "./http-setup";
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: BusinessGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
+    { provide: APP_GUARD, useClass: ModeGuard },
     { provide: APP_GUARD, useClass: ClientIpThrottlerGuard },
   ],
 })

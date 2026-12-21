@@ -35,7 +35,7 @@ export default function PortalAjustesPage() {
   async function share() {
     if (!link) return;
     try {
-      await navigator.share({ title: "Dulce Calle", text: "Consulta tu saldo en la tienda", url: link });
+      await navigator.share({ title: "Consulta tu saldo", text: "Consulta tu saldo en la tienda", url: link });
     } catch {
       /* cancelled by the user */
     }

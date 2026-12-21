@@ -7,11 +7,19 @@ import { AuthGate } from "./AuthGate";
 import { EntityViewHost } from "./EntityViewHost";
 import { useEntityView } from "@/store/entityViewStore";
 import { shellHidesChrome, shellHidesFab } from "./shell-chrome";
+import { ModeUnavailable } from "./ModeUnavailable";
+import { useActiveBranding } from "@/components/brand/use-active-branding";
+import { useBusinessMode } from "@/components/brand/use-business-mode";
+import { blockedFeatureForPath, modeShowsFab } from "@/domain/mode/policy";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const hideChrome = shellHidesChrome(pathname);
-  const hideFab = shellHidesFab(pathname);
+  // B3: one GET /v1/business per app load keeps the mode cache fresh; the mode drives the chrome.
+  useActiveBranding(!shellHidesChrome(pathname));
+  const mode = useBusinessMode();
+  const blocked = blockedFeatureForPath(mode, pathname);
+  const hideChrome = shellHidesChrome(pathname) && !blocked;
+  const hideFab = shellHidesFab(pathname) || !modeShowsFab(mode);
   // A ficha overlay owns the screen: the list underneath is hidden, not just covered.
   const overlayOpen = useEntityView().stack.length > 0;
 
@@ -25,13 +33,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <AuthGate>
       <main className={`flex-1 px-4 ${mainPad}`} hidden={overlayOpen} aria-hidden={overlayOpen || undefined}>
         {/* One h1 on screen: the page underneath is not rendered while a ficha overlay owns it. */}
-        {overlayOpen ? null : children}
+        {overlayOpen ? null : blocked ? <ModeUnavailable feature={blocked} /> : children}
       </main>
       <EntityViewHost />
       {!hideChrome && (
         <div className="pointer-events-none fixed inset-x-0 z-40 px-1.5 bottom-[max(0.75rem,env(safe-area-inset-bottom))] min-[380px]:px-3">
           <div className="pointer-events-auto mx-auto flex w-full max-w-lg items-center gap-1.5 min-[380px]:gap-2">
-            <BottomNav />
+            <BottomNav mode={mode} />
             {!hideFab && <Fab />}
           </div>
         </div>

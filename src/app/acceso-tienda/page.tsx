@@ -9,6 +9,8 @@ import { BrandLogo } from "@/components/account/BrandLogo";
 import { HeroBlock } from "@/components/ui/HeroBlock";
 import { Sheet } from "@/components/ui/Sheet";
 import { useHydrated } from "@/components/shell/use-online";
+import { useActiveBranding } from "@/components/brand/use-active-branding";
+import { GENERIC_APP_NAME, resolveBranding } from "@/domain/branding/branding";
 
 export default function StoreLoginPage() {
   const session = useMemo(() => getPwaAuthSession(), []);
@@ -16,6 +18,7 @@ export default function StoreLoginPage() {
   // B4: the session lives in localStorage; SSR + hydration render signed-out, then the real state.
   const hydrated = useHydrated();
   const authenticated = hydrated && session.authenticated;
+  const brand = resolveBranding(useActiveBranding(authenticated));
 
   function onLogout() {
     session.clear();
@@ -26,11 +29,11 @@ export default function StoreLoginPage() {
     <div className="flex flex-col">
       <HeroBlock
         size="tall"
-        title={authenticated ? "Cuenta de tienda" : "Acceso de tienda"}
-        subtitle={authenticated ? undefined : "Administración privada de tu negocio."}
+        title={authenticated ? (brand.kind === "generic" ? "Cuenta de tienda" : brand.name) : "Acceso de tienda"}
+        subtitle={authenticated ? undefined : `${GENERIC_APP_NAME} · Administración privada de tu negocio.`}
       >
         <div className="mt-4">
-          <BrandLogo />
+          <BrandLogo branding={brand} decorative={authenticated && brand.kind !== "generic"} />
         </div>
       </HeroBlock>
       <Sheet>

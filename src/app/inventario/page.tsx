@@ -24,6 +24,8 @@ import { SkeletonRows } from "@/components/ui/Skeleton";
 import { PendingBadge } from "@/components/ui/StatusBadge";
 import { inventoryCounts, isOutOfStock, splitByStock, units } from "@/components/inventory/inventory";
 import type { RemoteProduct } from "@/data/http/mappers";
+import { useBusinessMode } from "@/components/brand/use-business-mode";
+import { FashionInventory } from "@/components/fashion/FashionInventory";
 
 type Segment = "productos" | "proveedores";
 
@@ -52,6 +54,7 @@ function ProductRow({ p, low }: { p: RemoteProduct; low: boolean }) {
 export default function InventarioPage() {
   const { products, suppliers, loading, refreshAll, listStatus } = useInventory();
   const { online } = useSync();
+  const mode = useBusinessMode();
   const [segment, setSegment] = useState<Segment>("productos");
   const [query, setQuery] = useState("");
   const [pendingSupplierIds, setPendingSupplierIds] = useState<string[]>([]);
@@ -145,6 +148,9 @@ export default function InventarioPage() {
                 </OfflineLink>
               }
             />
+          ) : mode === "fashion" ? (
+            // B4: visual inventory with sizes/colors and stock per size.
+            <FashionInventory products={products} query={query} onClearQuery={() => setQuery("")} />
           ) : split.low.length + split.rest.length === 0 && searching ? (
             <RowGroupNote>No hay productos con ese nombre.</RowGroupNote>
           ) : (

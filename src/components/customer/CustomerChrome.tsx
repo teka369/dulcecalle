@@ -1,10 +1,13 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { getCustomerApi } from "@/data/http/customer-api";
+import { getCustomerAuthSession } from "@/data/http/customer-session";
+import { BrandLogo } from "@/components/account/BrandLogo";
+import { useHydrated } from "@/components/shell/use-online";
+import { resolveBranding } from "@/domain/branding/branding";
 import { Card } from "@/components/ui/Card";
 import { HeroBlock, type HeroSize } from "@/components/ui/HeroBlock";
 import { HeroPill } from "@/components/ui/HeroPill";
@@ -70,6 +73,9 @@ export function CustomerChrome({
   back?: { href: string; label: string };
 }) {
   const router = useRouter();
+  // B1: the customer's store logo + name after login; generic before hydration / without a store.
+  const hydrated = useHydrated();
+  const brand = resolveBranding(hydrated ? getCustomerAuthSession().store : null);
 
   async function onLogout() {
     try {
@@ -87,14 +93,8 @@ export function CustomerChrome({
         back={back}
         title={
           <span className="flex items-center gap-2">
-            <Image
-              src="/brand/dulcecalle-logo.png"
-              alt="Dulce Calle"
-              width={32}
-              height={32}
-              className="h-8 w-8 shrink-0 rounded-[var(--r-md)] object-contain"
-            />
-            <span className="min-w-0">{title ?? "Dulce Calle"}</span>
+            <BrandLogo branding={brand} size={32} />
+            <span className="min-w-0">{title ?? brand.name}</span>
           </span>
         }
         subtitle={subtitle}

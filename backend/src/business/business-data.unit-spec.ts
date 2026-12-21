@@ -87,7 +87,15 @@ function fakePrisma(seedImages: Row[] = [{ businessId: BIZ, productId: "p1", pub
   const tx = {
     customer: table("customer"),
     debtAllocation: table("debtAllocation"),
+    layawayEvent: table("layawayEvent"),
+    layawayPayment: table("layawayPayment"),
+    layawayLine: table("layawayLine"),
+    layaway: table("layaway"),
+    incomeEntryTax: table("incomeEntryTax"),
+    incomeEntry: table("incomeEntry"),
+    taxRate: table("taxRate"),
     reversal: table("reversal"),
+    saleReturnRefund: table("saleReturnRefund"),
     saleReturnLine: table("saleReturnLine"),
     saleReturn: table("saleReturn"),
     saleLine: table("saleLine"),
@@ -104,6 +112,7 @@ function fakePrisma(seedImages: Row[] = [{ businessId: BIZ, productId: "p1", pub
     product: table("product"),
     productImage: table("productImage"),
     preparation: table("preparation"),
+    productVariant: table("productVariant"),
     setting: table("setting"),
     importIdMap: table("importIdMap"),
   };
@@ -175,6 +184,7 @@ describe("BusinessDataService.resetData", () => {
       "productImage.findMany",
       "productImage.deleteMany",
       "preparation.deleteMany",
+      "productVariant.deleteMany",
       "product.deleteMany",
     ]);
   });
@@ -189,6 +199,35 @@ describe("BusinessDataService.resetData", () => {
     for (const later of ["sale", "customerPayment", "initialDebt", "customer"]) {
       expect(at("debtAllocation")).toBeLessThan(at(later));
     }
+  });
+
+  it("B5: wipes apartados (events, payments, lines, layaways) before sales, customers and products", async () => {
+    const prisma = fakePrisma();
+    const result = await service(prisma, okMedia()).resetData(ctx());
+    expect(result.deleted).toHaveProperty("layaways");
+    const calls = prisma.__state.calls;
+    const at = (name: string) => calls.indexOf(name + ".deleteMany");
+    expect(at("layawayEvent")).toBeLessThan(at("layaway"));
+    expect(at("layawayPayment")).toBeLessThan(at("layaway"));
+    expect(at("layawayLine")).toBeLessThan(at("layaway"));
+    for (const later of ["sale", "customer", "productVariant", "product"]) {
+      expect(at("layaway")).toBeLessThan(at(later));
+    }
+  });
+
+  it("B7: wipes the libreta (tax snapshots, entries, tax rates) in FK order", async () => {
+    const prisma = fakePrisma();
+    const result = await service(prisma, okMedia()).resetData(ctx());
+    expect(result.deleted).toHaveProperty("incomeEntries");
+    expect(result.deleted).toHaveProperty("taxRates");
+    const calls = prisma.__state.calls;
+    const at = (name: string) => calls.indexOf(name + ".deleteMany");
+    expect(at("incomeEntryTax")).toBeGreaterThanOrEqual(0);
+    expect(at("incomeEntryTax")).toBeLessThan(at("incomeEntry"));
+    // BUG-61-1: refund lines go before their sale returns.
+    expect(at("saleReturnRefund")).toBeGreaterThanOrEqual(0);
+    expect(at("saleReturnRefund")).toBeLessThan(at("saleReturn"));
+    expect(at("incomeEntry")).toBeLessThan(at("taxRate"));
   });
 
   it("C07: wipes reversals (business wipe is the only delete of that table)", async () => {

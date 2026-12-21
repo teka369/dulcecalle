@@ -1,4 +1,5 @@
 export const PALETTE_IDS = [
+  "neutral",
   "amber",
   "ocean",
   "emerald",
@@ -13,7 +14,8 @@ export const PALETTE_IDS = [
 
 export type PaletteId = (typeof PALETTE_IDS)[number];
 
-export const DEFAULT_PALETTE: PaletteId = "amber";
+/** B1.1: the neutral palette is the default; amber (DulceCalle brand) stays selectable. */
+export const DEFAULT_PALETTE: PaletteId = "neutral";
 
 export const PALETTE_META: Record<
   PaletteId,
@@ -26,7 +28,8 @@ export const PALETTE_META: Record<
     scheme?: "light" | "dark";
   }
 > = {
-  amber: { label: "DulceCalle", swatch: "#FF8C42" },
+  neutral: { label: "Neutro", swatch: "#2F4B8A" },
+  amber: { label: "Ámbar", swatch: "#FF8C42" },
   ocean: { label: "Ocean", swatch: "#2B6F8A" },
   emerald: { label: "Emerald", swatch: "#2F6F4E" },
   violet: { label: "Violet", swatch: "#6B4C9A" },

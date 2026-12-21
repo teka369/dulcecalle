@@ -17,6 +17,7 @@ import { SaleSyncBlock } from "@/components/sale/SaleSyncBlock";
 import { dayHeading, saleCustomerLabel, saleDayKey, saleMethodLabel, saleTime } from "@/components/sale/sales-list";
 import { useCallback, useEffect, useState } from "react";
 import { formatCop } from "@/domain/money";
+import { refundLabel } from "@/domain/sale/refund-label";
 import { useEntityId } from "@/components/shell/entity-route";
 import {
   getSaleDetailWithOfflineFallback,
@@ -288,6 +289,8 @@ export default function VentaDetallePage() {
             today={localDateKey()}
             defaultReason={voidSheet === "undo" ? "error_digitacion" : undefined}
             returnHref={`/ventas/${sale.id}/devolver`}
+            saleLines={lines.filter((l) => l.remaining > 0)}
+            linesFromServer={data.source === "server"}
             preview={(body) => getPwaApi().reversals.voidSale(sale.id, body, { dryRun: true })}
             submit={(body, requestId) =>
               getPwaApi().reversals.voidSale(sale.id, { ...body, source: voidSheet === "undo" ? "undo" : "manual" }, { requestId })
@@ -344,7 +347,7 @@ export default function VentaDetallePage() {
                   key={r.id}
                   title={`Devolución · ${dayHeading(r.occurredOn || saleDayKey(r), "")}`}
                   meta={
-                    (r.refundAmount > 0 ? `Reembolso ${formatCop(r.refundAmount)}${r.method ? ` de ${r.method}` : ""}` : "Sin salida de caja") +
+                    refundLabel(r) +
                     (r.debtReduced > 0 ? ` · Baja deuda ${formatCop(r.debtReduced)}` : "")
                   }
                   trailing={

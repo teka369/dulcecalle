@@ -6,6 +6,7 @@ import { ApiError } from "@/data/errors";
 import { HttpRepository } from "@/data/http/repository";
 import { getPwaAuthSession } from "@/data/http/session";
 import { apiBaseUrl } from "@/data/backend";
+import { rememberBusinessName } from "@/data/pwa/business-branding";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
@@ -42,6 +43,9 @@ export function StoreLoginForm() {
     try {
       const repo = new HttpRepository(base, session);
       const result = await repo.auth.login(email, password);
+      // Keep the membership names on this device: last-resort business name
+      // when GET /v1/business fails and nothing is cached (Inicio header).
+      for (const m of result.memberships) rememberBusinessName(m.businessId, m.business.name);
       if (result.memberships.length > 1 && !session.businessId) {
         setMemberships(
           result.memberships.map((m) => ({
@@ -54,12 +58,21 @@ export function StoreLoginForm() {
       }
       router.replace("/");
     } catch (e) {
+      const code = e instanceof ApiError ? e.code : "";
       fail(
-        e instanceof ApiError && (e.status === 401 || e.code === "UNAUTHORIZED")
-          ? "Correo o contraseña incorrectos."
-          : e instanceof Error
-            ? e.message
-            : "No pudimos entrar.",
+        code === "EMAIL_NOT_VERIFIED"
+          ? "Confirma tu correo antes de entrar. Revisa tu bandeja."
+          : code === "PENDING_APPROVAL"
+            ? "Tu correo está confirmado. Falta la aprobación de un administrador."
+            : code === "REGISTRATION_REJECTED"
+              ? "Esta solicitud no fue aprobada."
+              : code === "REGISTRATION_EXPIRED"
+                ? "La solicitud venció. Puedes registrarte de nuevo."
+                : e instanceof ApiError && (e.status === 401 || e.code === "UNAUTHORIZED")
+                  ? "Correo o contraseña incorrectos."
+                  : e instanceof Error
+                    ? e.message
+                    : "No pudimos entrar.",
       );
     }
   }

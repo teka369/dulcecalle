@@ -33,6 +33,15 @@ import { nextCodeFromExisting } from "../shared/customer-code";
 import { reversalsByTarget, type ReversalRef } from "../shared/reversal-lookup";
 import { afterCursor, NEWEST_FIRST, paged, pageProbe, type PageQuery } from "../shared/http/paging";
 import { imageJson } from "./media.service";
+import { isPayMethod } from "../shared/pay-methods";
+import { fashionLowStockThreshold } from "../shared/fashion-config";
+import { assertStockCoversReservations, reservedConflict, reservedStock, reservedUnits, reserveKey, type Reserved } from "../shared/layaway-reserve";
+import { moveVariantStock, productsWithVariants, resolveVariant, variantJson, type VariantRow } from "../shared/variant-stock";
+
+const VARIANTS_INCLUDE = {
+  where: { archivedAt: null },
+  orderBy: [{ createdAt: "asc" as const }, { id: "asc" as const }],
+};
 
 function productJson(p: {
   id: string;
@@ -61,6 +70,7 @@ function productJson(p: {
     altText: string | null;
     createdAt: Date;
   }>;
+  variants?: VariantRow[];
 }) {
   return {
     id: p.id,
@@ -75,6 +85,17 @@ function productJson(p: {
     archivedAt: p.archivedAt,
     createdAt: p.createdAt,
     images: (p.images ?? []).map(imageJson),
+    // B4 — active sizes/colors; [] for products without variants.
+    variants: (p.variants ?? []).filter((v) => v.archivedAt == null).map(variantJson),
+  };
+}
+
+/** B5 — units held by active apartados (computed). Available = stock − reserved. */
+function withReserved(p: ReturnType<typeof productJson>, r: Reserved) {
+  return {
+    ...p,
+    reserved: r.byProduct.get(p.id) ?? 0,
+    variants: p.variants.map((v) => ({ ...v, reserved: r.byKey.get(reserveKey(p.id, v.id)) ?? 0 })),
   };
 }
 
@@ -112,7 +133,7 @@ export class CatalogService {
   ) {
     const existing = await this.prisma.product.findUnique({
       where: { businessId_requestId: { businessId: ctx.businessId, requestId } },
-      include: { images: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] } },
+      include: { images: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] }, variants: VARIANTS_INCLUDE },
     });
     if (existing) return productJson(existing);
 
@@ -132,6 +153,14 @@ export class CatalogService {
     const id = randomUUID();
     const now = new Date();
     const occurredOn = occurredOnDate(ctx.timezone, now);
+    // B4 — fashion's default per-variant low-stock threshold (2, configurable); candy keeps 5.
+    const lowStockAt =
+      dto.lowStockAt ??
+      (ctx.mode === "fashion"
+        ? fashionLowStockThreshold(
+            (await this.prisma.business.findUnique({ where: { id: ctx.businessId }, select: { modesConfig: true } }))?.modesConfig,
+          )
+        : 5);
 
     try {
       const created = await this.prisma.$transaction(async (tx) => {
@@ -144,7 +173,7 @@ export class CatalogService {
             price,
             avgCost,
             stock,
-            lowStockAt: dto.lowStockAt ?? 5,
+            lowStockAt,
             sellable,
             kind,
             requestId,
@@ -177,7 +206,7 @@ export class CatalogService {
           where: {
             businessId_requestId: { businessId: ctx.businessId, requestId },
           },
-          include: { images: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] } },
+          include: { images: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] }, variants: VARIANTS_INCLUDE },
         });
         if (again) return productJson(again);
       }
@@ -189,18 +218,19 @@ export class CatalogService {
     const rows = await this.prisma.product.findMany({
       where: { businessId: ctx.businessId, archivedAt: null },
       orderBy: { name: "asc" },
-      include: { images: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] } },
+      include: { images: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] }, variants: VARIANTS_INCLUDE },
     });
-    return rows.map(productJson);
+    const reserved = await reservedStock(this.prisma, ctx.businessId);
+    return rows.map((p) => withReserved(productJson(p), reserved));
   }
 
   async getProduct(ctx: BusinessContext, id: string) {
     const p = await this.prisma.product.findFirst({
       where: { id, businessId: ctx.businessId },
-      include: { images: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] } },
+      include: { images: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] }, variants: VARIANTS_INCLUDE },
     });
     if (!p) throw new AppError(ERROR_CODES.NOT_FOUND, MESSAGES.notFound);
-    return productJson(p);
+    return withReserved(productJson(p), await reservedStock(this.prisma, ctx.businessId, [p.id]));
   }
 
   async listProductMoves(ctx: BusinessContext, productId: string, page: PageQuery = {}) {
@@ -255,7 +285,7 @@ export class CatalogService {
         ...(dto.sellable != null ? { sellable: dto.sellable } : {}),
         ...(nextKind === "combo" ? { sellable: false } : {}),
       },
-      include: { images: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] } },
+      include: { images: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] }, variants: VARIANTS_INCLUDE },
     });
     return productJson(updated);
   }
@@ -265,10 +295,16 @@ export class CatalogService {
       where: { id, businessId: ctx.businessId },
     });
     if (!p) throw new AppError(ERROR_CODES.NOT_FOUND, MESSAGES.notFound);
-    const updated = await this.prisma.product.update({
-      where: { id },
-      data: { archivedAt: new Date() },
-      include: { images: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] } },
+    const updated = await this.prisma.$transaction(async (tx) => {
+      // B5 (decision 7): same lock as apartados/sales, so a reservation cannot slip in meanwhile.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${ctx.businessId}))`;
+      const held = await reservedUnits(tx, ctx.businessId, id);
+      if (held > 0 && !p.archivedAt) throw reservedConflict(p.name, held, "Entrega o cancela esos apartados antes de archivar el producto.");
+      return tx.product.update({
+        where: { id },
+        data: { archivedAt: new Date() },
+        include: { images: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] }, variants: VARIANTS_INCLUDE },
+      });
     });
     return productJson(updated);
   }
@@ -351,6 +387,10 @@ export class CatalogService {
           where: { id: dto.targetId, businessId: ctx.businessId, archivedAt: null },
         });
         if (!target) throw new AppError(ERROR_CODES.NOT_FOUND, MESSAGES.notFound);
+        // B4 — preparations are a candy (combo) flow; products with sizes/colors stay out.
+        if ((await productsWithVariants(tx, ctx.businessId, [source.id, target.id])).size > 0) {
+          throw new AppError(ERROR_CODES.VALIDATION, "No se prepara con productos que tienen tallas o colores.");
+        }
         if (source.stock <= 0) {
           throw new AppError(
             ERROR_CODES.INSUFFICIENT_STOCK,
@@ -494,7 +534,12 @@ export class CatalogService {
           where: { businessId: ctx.businessId },
           select: { code: true },
         });
-        const code = nextCodeFromExisting(existingCodes.map((row) => row.code));
+        // B2: new codes take the business docPrefix (SG-0001 for new businesses); old codes never change.
+        const { docPrefix } = await tx.business.findUniqueOrThrow({
+          where: { id: ctx.businessId },
+          select: { docPrefix: true },
+        });
+        const code = nextCodeFromExisting(existingCodes.map((row) => row.code), docPrefix);
         return tx.customer.create({
           data: {
             id: randomUUID(),
@@ -686,7 +731,7 @@ export class CatalogService {
       })),
       sales: sales.map((s) => ({
         id: s.id,
-        number: formatNumber("sale", s.number),
+        number: formatNumber("sale", s.number, s.docPrefix),
         ...receiptOf(s.id),
         customerId: s.customerId,
         paymentKind: s.paymentKind,
@@ -744,7 +789,7 @@ export class CatalogService {
       })),
       payments: payments.map((p) => ({
         id: p.id,
-        number: formatNumber("payment", p.number),
+        number: formatNumber("payment", p.number, p.docPrefix),
         ...receiptOf(p.id),
         customerId: p.customerId,
         amount: copToJson(p.amount),
@@ -893,7 +938,7 @@ export class CatalogService {
     if (!Number.isInteger(dto.qty) || dto.qty <= 0) {
       throw new AppError(ERROR_CODES.VALIDATION, MESSAGES.badQty);
     }
-    if (dto.method !== "Efectivo" && dto.method !== "Nequi") {
+    if (!isPayMethod(dto.method)) {
       throw new AppError(ERROR_CODES.VALIDATION, MESSAGES.noMethod);
     }
     const rawUnit = asCop(dto.unitCost);
@@ -922,6 +967,9 @@ export class CatalogService {
           where: { id: productId, businessId: ctx.businessId, archivedAt: null },
         });
         if (!product) throw new AppError(ERROR_CODES.NOT_FOUND, MESSAGES.notFound);
+        // B4 — a product with sizes/colors is restocked per variant.
+        const variant = await resolveVariant(tx, ctx.businessId, productId, dto.variantId);
+        if (variant) await moveVariantStock(tx, ctx.businessId, variant.id, dto.qty);
 
         const nextAvg = nextAvgCostAfterSurtir({
           sellable: product.sellable,
@@ -943,6 +991,7 @@ export class CatalogService {
             id,
             businessId: ctx.businessId,
             productId,
+            variantId: variant?.id ?? null,
             delta: dto.qty,
             reason: "surtir",
             unitCost,
@@ -1022,6 +1071,8 @@ export class CatalogService {
           where: { id: productId, businessId: ctx.businessId, archivedAt: null },
         });
         if (!product) throw new AppError(ERROR_CODES.NOT_FOUND, MESSAGES.notFound);
+        const variant = await resolveVariant(tx, ctx.businessId, productId, dto.variantId);
+        if (variant) await moveVariantStock(tx, ctx.businessId, variant.id, -dto.qty);
 
         const decremented = await tx.$executeRaw`
           UPDATE products
@@ -1038,12 +1089,15 @@ export class CatalogService {
             MESSAGES.insufficientStock,
           );
         }
+        // B5 (decision 7): a shrink/ajuste can never leave available (stock − apartadas) < 0.
+        await assertStockCoversReservations(tx, ctx.businessId, productId, variant?.id ?? null, product.name);
 
         return tx.stockMove.create({
           data: {
             id: randomUUID(),
             businessId: ctx.businessId,
             productId,
+            variantId: variant?.id ?? null,
             delta: -dto.qty,
             reason: dto.reason,
             unitCost: product.avgCost,
@@ -1072,6 +1126,7 @@ export class CatalogService {
   private stockMoveJson(m: {
     id: string;
     productId: string;
+    variantId?: string | null;
     delta: number;
     reason: string;
     unitCost: bigint;
@@ -1083,6 +1138,7 @@ export class CatalogService {
     return {
       id: m.id,
       productId: m.productId,
+      ...(m.variantId ? { variantId: m.variantId } : {}),
       delta: m.delta,
       reason: m.reason,
       unitCost: copToJson(m.unitCost),

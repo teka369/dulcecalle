@@ -11,7 +11,7 @@ import {
 } from "@/domain/abono";
 import { formatCop } from "@/domain/money";
 import { ChoiceSegmented } from "@/components/ui/ChoiceSegmented";
-import { ABONO_METHODS, abonoView } from "@/components/customers/clientes";
+import { PAY_METHOD_OPTIONS, abonoView } from "@/components/customers/clientes";
 import type { PayMethod } from "@/domain/types";
 import type { RemoteCustomer } from "@/data/http/mappers";
 import { useEntityId } from "@/components/shell/entity-route";
@@ -274,7 +274,7 @@ export default function RegistrarAbonoPage() {
 
         <div className="flex flex-col gap-2">
           <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">¿Cómo recibes?</p>
-          <ChoiceSegmented label="¿Cómo recibes?" options={ABONO_METHODS} value={method} onChange={setMethod} />
+          <ChoiceSegmented label="¿Cómo recibes?" options={PAY_METHOD_OPTIONS} value={method} onChange={setMethod} />
         </div>
 
         {money && preview ? (

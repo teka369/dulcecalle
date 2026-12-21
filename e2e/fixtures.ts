@@ -47,7 +47,7 @@ function cashToday(c: FakeCash) {
   for (const m of moves) {
     const d = m.direction === "in" ? Number(m.amount) : -Number(m.amount);
     if (m.method === "Efectivo") efectivo += d;
-    else nequi += d;
+    else if (m.method === "Nequi") nequi += d; // B3: Transferencia is in neither bucket
   }
   return { ...TODAY, session, canOpen: false, expected: { efectivo, nequi, total: efectivo + nequi }, moves };
 }
@@ -74,6 +74,8 @@ let cash: FakeCash;
 /** Server-side data another device may change (refresh-after-sync specs). */
 export type FakeServer = { extraSales: unknown[]; ventasDelta: number };
 let server: FakeServer = { extraSales: [], ventasDelta: 0 };
+/** B3: business mode answered by GET /business (candy unless a spec asks otherwise). */
+let businessMode: "candy" | "fashion" | "ledger" = "candy";
 
 function respond(p: string, url: URL): unknown {
   if (p === "/products") return [PROD, INSUMO];
@@ -90,7 +92,12 @@ function respond(p: string, url: URL): unknown {
   if (p.endsWith("/returns")) return [];
   if (p === "/sales") return [...server.extraSales, SALEO];
   if (p === "/cash/today") return cashToday(cash);
+  if (p === "/business") return { id: BIZ, name: "Tienda QA", displayName: null, mode: businessMode, timezone: "America/Bogota", logoUrl: null, logoPublicId: null, contactPhone: null, docPrefix: "DC", modesConfig: {}, configuredAt: null, createdAt: new Date().toISOString(), role: "owner", logoUploadAvailable: false };
   if (p === "/me") return { id: AUTH.user.id, email: AUTH.user.email, memberships: [{ businessId: BIZ, role: "owner", business: { id: BIZ, name: "Tienda QA" } }] };
+  // B7 — libreta de ingresos (empty unless a spec routes its own data).
+  if (p === "/income-entries") return { entries: [], totals: { grossCOP: 0, taxCOP: 0, netCOP: 0, count: 0 }, rows: 0, truncated: false };
+  if (p === "/income-entries/categories" || p === "/tax-rates") return [];
+  if (p === "/income/stats") return emptyIncomeStats(url.searchParams.get("from") ?? today, url.searchParams.get("to") ?? today);
   if (p.startsWith("/stats")) {
     const st = STATS(url.searchParams.get("period") ?? "hoy");
     return { ...st, ventas: st.ventas + server.ventasDelta, ventasCount: st.ventasCount + server.extraSales.length };
@@ -111,7 +118,11 @@ export type Fake = {
 };
 
 /** Fake API (same approach as /workspace/qa-plans scripts): intercepts every /v1/ request. */
-export async function installFakeApi(context: BrowserContext): Promise<Fake> {
+export async function installFakeApi(
+  context: BrowserContext,
+  opts: { mode?: "candy" | "fashion" | "ledger" } = {},
+): Promise<Fake> {
+  businessMode = opts.mode ?? "candy";
   cash = { sessions: new Map(), moves: new Map(), posts: [], dropNextOpenResponse: false };
   server = { extraSales: [], ventasDelta: 0 };
   const st: Fake = { offline: false, log: [], cash, slow: null, slowMs: 0, fail5xx: null, server };
@@ -157,4 +168,14 @@ export async function readiness(page: Page): Promise<string | null> {
       q.onerror = () => ok(null);
     });
   }, BIZ);
+}
+
+/** B7 — empty /income/stats answer for a range. */
+export function emptyIncomeStats(from: string, to: string) {
+  const z = { grossCOP: 0, taxCOP: 0, netCOP: 0, count: 0 };
+  return {
+    from, to, today, totals: z, previous: { from, to, totals: z }, byDay: [], byCategory: [],
+    byMethod: ["Efectivo", "Nequi", "Transferencia"].map((method) => ({ method, grossCOP: 0, taxCOP: 0, netCOP: 0 })),
+    byTax: [], monthCumulative: { month: to.slice(0, 7), current: [], previousMonth: to.slice(0, 7), previous: [] }, byMonth: [], hasTaxRates: false,
+  };
 }

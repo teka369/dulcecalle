@@ -11,7 +11,7 @@ export const ABONO_ERRORS = {
    * saldo a favor.
    */
   exceedsDebt: "El abono no puede ser mayor al saldo.",
-  noMethod: "Elige Efectivo o Nequi.",
+  noMethod: "Elige Efectivo, Nequi o Transferencia.",
 } as const;
 
 export const CUSTOMER_ERRORS = {
@@ -40,7 +40,7 @@ export function validateAbono(input: AbonoInput): string | null {
   }
   if (amount <= 0) return ABONO_ERRORS.notPositive;
   // C04 R4 — amount > debt is allowed: the excess is saldo a favor.
-  if (input.method !== "Efectivo" && input.method !== "Nequi") {
+  if (input.method !== "Efectivo" && input.method !== "Nequi" && input.method !== "Transferencia") {
     return ABONO_ERRORS.noMethod;
   }
   return null;
