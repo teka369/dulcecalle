@@ -88,6 +88,23 @@ describe("CORS allow-list", () => {
     expect(originAllowed("http://127.0.0.1:3000", prod)).toBe(false);
     expect(originAllowed("http://localhost:8080", dev)).toBe(true);
   });
+  it("allows the VENTIKA domain (apex and www, https only) and keeps the dulcecalle origins", () => {
+    expect(originAllowed("https://ventika.app", prod)).toBe(true);
+    expect(originAllowed("https://www.ventika.app", prod)).toBe(true);
+    expect(originAllowed("https://dulcecalle.vercel.app", prod)).toBe(true);
+    expect(originAllowed("https://dulcecalle-abc123-teka369s-projects.vercel.app", prod)).toBe(true);
+    expect(originAllowed("http://ventika.app", prod)).toBe(false);
+    expect(originAllowed("https://evil.ventika.app", prod)).toBe(false);
+    expect(originAllowed("https://ventika.app.evil.com", prod)).toBe(false);
+    expect(originAllowed("https://ventika.app:8443", prod)).toBe(false);
+  });
+  it("CORS_ORIGIN accepts several comma-separated origins next to the built-in ones", () => {
+    const env = { NODE_ENV: "production", CORS_ORIGIN: " https://app.example.com , https://staging.example.com " };
+    expect(originAllowed("https://app.example.com", env)).toBe(true);
+    expect(originAllowed("https://staging.example.com", env)).toBe(true);
+    expect(originAllowed("https://ventika.app", env)).toBe(true);
+    expect(originAllowed("https://other.example.com", env)).toBe(false);
+  });
   it("CORS_ORIGIN extras still work", () => {
     expect(originAllowed("https://staging.example.com", { NODE_ENV: "production", CORS_ORIGIN: "https://staging.example.com" })).toBe(true);
   });
