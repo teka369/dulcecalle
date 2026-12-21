@@ -121,7 +121,7 @@ export function blockedFeatureForPath(mode: BusinessMode | null | undefined, pat
     return "fashionOnly";
   }
   if (m === "candy") return null;
-  if (/^\/clientes\/[^/]+\/(abono|deuda-inicial)$/.test(pathname)) && m === "ledger") return "credit";
+  if (/^\/clientes\/[^/]+\/(abono|deuda-inicial)$/.test(pathname) && m === "ledger") return "credit";
   if (m === "ledger") {
     if (pathname === "/inventario" || pathname.startsWith("/inventario/")) return "inventory";
     if (pathname.startsWith("/ventas/nueva") || pathname.startsWith("/ventas/cobrar") || /^\/ventas\/[^/]+\/devolver$/.test(pathname)) {
