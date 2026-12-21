@@ -86,7 +86,7 @@ export default function CobrarPage() {
   // C02 / NEW-02 — the requestId is bound to the sale payload.
   const requestIdRef = useRef<PayloadBoundId>(null);
   const rejected = useRejectedCorrection();
-  // B3: fashion and ledger sell paid in full only (the server rejects fiado/parcial too).
+  // Credit is available in candy and fashion; ledger remains paid-income only.
   const creditAllowed = modeAllows(useBusinessMode(), "credit");
 
   useEffect(() => {
@@ -112,9 +112,7 @@ export default function CobrarPage() {
   const lines = useMemo(() => {
     const out: Array<{
       productId: string;
-      variantId?: string;
       name: string;
-      variantLabel: string;
       imageUrl: string | null;
       qty: number;
       unitPrice: number;
@@ -125,13 +123,9 @@ export default function CobrarPage() {
       const p = products.find((x) => x.id === item.productId);
       if (!p) continue;
       const unitPrice = item.unitPrice ?? p.price;
-      const variant = item.variantId ? p.variants?.find((v) => v.id === item.variantId) : undefined;
-      const variantText = variant ? [variant.size, variant.color].filter(Boolean).join(" · ") : "";
       out.push({
         productId: p.id,
-        ...(item.variantId ? { variantId: item.variantId } : {}),
         name: p.name,
-        variantLabel: variantText,
         imageUrl: primaryImageUrl(p.images),
         qty: item.qty,
         unitPrice,
@@ -292,6 +286,21 @@ export default function CobrarPage() {
             onChange={(id) => dispatch({ type: "customer", customerId: id })}
           />
         )}
+        {paymentKind !== "paid" && selectedCustomer ? (
+          <section className="rounded-[var(--r-md)] border border-border bg-surface-2 p-3 text-sm">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-ink-muted">Saldo pendiente actual</span>
+              <strong className="tabular-nums">{formatCop(selectedCustomer.debt)}</strong>
+            </div>
+            <div className="mt-1 flex items-center justify-between gap-2">
+              <span className="text-ink-muted">Nuevo saldo después de esta venta</span>
+              <strong className="tabular-nums">{formatCop(Math.max(0, selectedCustomer.debt + fiado - saldo.applied))}</strong>
+            </div>
+            {selectedCustomer.debt > 0 ? (
+              <p className="mt-1 text-xs text-ink-muted">Este cliente ya tiene compras pendientes. Revisa su historial antes de autorizar más crédito.</p>
+            ) : null}
+          </section>
+        ) : null}
 
         {paymentKind === "partial" && (
           <AmountField
@@ -342,11 +351,11 @@ export default function CobrarPage() {
             <SectionHead title="Productos" />
             <div className="overflow-hidden rounded-[var(--r-lg)] border border-border bg-surface">
               <ul className="divide-y divide-border">
-                {lines.map((l) => (
-                  <li key={l.productId + ":" + (l.variantId ?? "base")} className="flex min-h-14 items-center gap-3 px-3 py-2">
+                {lines.map((l, lineIndex) => (
+                  <li key={l.productId} className="flex min-h-14 items-center gap-3 px-3 py-2">
                     <ProductThumbnail secureUrl={l.imageUrl} alt={l.name} size="xs" />
                     <span className="min-w-0 flex-1 truncate text-sm text-ink">
-                      {l.name}{l.variantLabel ? " · " + l.variantLabel : ""} ×{l.qty}
+                      {l.name} ×{l.qty}
                       {l.unitPrice !== l.catalogPrice && (
                         <span className="ml-1 text-ink-muted">({formatCop(l.unitPrice)})</span>
                       )}
