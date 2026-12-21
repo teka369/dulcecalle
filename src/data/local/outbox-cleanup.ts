@@ -101,9 +101,15 @@ export async function cleanupOutboxLocalEffect(
         if (!productOverwrittenByServer) {
           const product = await db.products.get(move.productId);
           if (product && product.businessId === businessId) {
+            const nextVariants = move.variantId
+              ? (product.variants ?? []).map((variant) =>
+                  variant.id === move.variantId ? { ...variant, stock: variant.stock - move.delta } : variant,
+                )
+              : product.variants;
             await db.products.put({
               ...product,
               stock: product.stock - move.delta,
+              ...(nextVariants ? { variants: nextVariants } : {}),
               updatedAt: now,
             });
           }
