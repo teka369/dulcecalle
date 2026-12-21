@@ -161,7 +161,7 @@ await runPreparation(BIZ);
 
   it("loop/v1 paged history: a device prepared at PREP_VERSION 9 (history cut at 200 by the paged server) reads stale and re-prepares", async () => {
     await runPreparation(BIZ);
-    expect(PREP_VERSION).toBe(12);
+    expect(PREP_VERSION).toBe(13);
     const db = getLocalDb();
     const row = (await db.prepState.get("readiness::" + BIZ))!;
     await db.prepState.put({ ...row, prepVersion: 9 });
@@ -207,6 +207,13 @@ await runPreparation(BIZ);
     api.layaways.list.mockClear();
     await runPreparation(BIZ);
     expect(api.layaways.list).not.toHaveBeenCalled();
+  });
+
+  it("marks readiness stale if the Apartados snapshot is missing", async () => {
+    await runPreparation(BIZ);
+    expect((await checkReadiness(BIZ)).status).toBe("ready");
+    await getLocalDb().snapshots.delete(`${BIZ}::layaways`);
+    expect((await checkReadiness(BIZ)).status).toBe("stale");
   });
 
   it("goes stale when a catalog snapshot disappears", async () => {
