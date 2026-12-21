@@ -145,21 +145,21 @@ await runPreparation(BIZ);
     expect((await checkReadiness(OTHER_BIZ)).status).toBe("not_ready");
   });
 
-  it("an existing device prepared before /mas/caja/gestionar was required reads stale, re-prepares, ready (PREP_VERSION unchanged)", async () => {
+  it("an existing device prepared before Apartados was added reads stale and re-prepares the Apartados document", async () => {
     const stored = installCacheStubs();
     await runPreparation(BIZ);
     expect((await checkReadiness(BIZ)).status).toBe("ready");
-    expect(PREP_VERSION).toBe(11);
-    stored.delete("/mas/caja/gestionar"); // old device: doc never cached
+    expect(PREP_VERSION).toBe(12);
+    stored.delete("/apartados"); // old device: Apartados document was not part of preparation version 11
     expect((await checkReadiness(BIZ)).status).toBe("stale");
     await runPreparation(BIZ);
-    expect(stored.has("/mas/caja/gestionar")).toBe(true);
+    expect(stored.has("/apartados")).toBe(true);
     expect((await checkReadiness(BIZ)).status).toBe("ready");
   });
 
   it("loop/v1 paged history: a device prepared at PREP_VERSION 9 (history cut at 200 by the paged server) reads stale and re-prepares", async () => {
     await runPreparation(BIZ);
-    expect(PREP_VERSION).toBe(11);
+    expect(PREP_VERSION).toBe(12);
     const db = getLocalDb();
     const row = (await db.prepState.get("readiness::" + BIZ))!;
     await db.prepState.put({ ...row, prepVersion: 9 });
@@ -316,11 +316,12 @@ await runPreparation(BIZ);
 
   it("task list covers documents, catalogs and summaries", () => {
     const defs = prepTaskDefs();
-    expect(defs.filter((d) => d.group === "app")).toHaveLength(21);
+    expect(defs.filter((d) => d.group === "app")).toHaveLength(22);
     expect(defs.filter((d) => d.group === "catalogos")).toHaveLength(3);
     expect(defs.filter((d) => d.group === "resumen")).toHaveLength(4);
-    expect(defs).toHaveLength(28);
+    expect(defs).toHaveLength(29);
     const keys = defs.map((d) => d.key);
+    expect(keys).toContain("doc:/apartados");
     expect(keys).toContain("doc:/inventario/proveedores/nuevo");
     expect(keys).not.toContain("doc:/inventario/proveedores");
     expect(keys).toContain("doc:/mas/estadisticas");
