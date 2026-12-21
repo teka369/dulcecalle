@@ -280,6 +280,7 @@ async function createLocalSale(
           id: newEntityId(),
           businessId,
           productId: row.product.id,
+          ...(row.variantId ? { variantId: row.variantId } : {}),
           delta: -row.qty,
           reason: "sale",
           unitCost: row.product.avgCost,
@@ -586,9 +587,15 @@ async function ensureSaleOptimistic(businessId: string, operationId: string): Pr
   for (const line of lines) {
     const product = await db.products.get(line.productId);
     if (product && product.businessId === businessId) {
+      const nextVariants = line.variantId
+        ? (product.variants ?? []).map((variant) =>
+            variant.id === line.variantId ? { ...variant, stock: variant.stock - line.qty } : variant,
+          )
+        : product.variants;
       await db.products.put({
         ...product,
         stock: product.stock - line.qty,
+        ...(nextVariants ? { variants: nextVariants } : {}),
         updatedAt: now,
       });
     }
@@ -596,6 +603,7 @@ async function ensureSaleOptimistic(businessId: string, operationId: string): Pr
       id: newEntityId(),
       businessId,
       productId: line.productId,
+      ...(line.variantId ? { variantId: line.variantId } : {}),
       delta: -line.qty,
       reason: "sale",
       unitCost: line.unitCost,
