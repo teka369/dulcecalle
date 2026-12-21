@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/Input";
 import { PublicProductCard, toFashionShape } from "./PublicProductCard";
 import { PublicProductDetail } from "./PublicProductDetail";
 import { PublicCenteredNotice, PublicSkeletonGrid } from "./PublicStates";
+import { parsePalette } from "@/theme/palettes";
 
 function dateKeyForTz(iso: string, tz: string): string {
   try {
@@ -111,7 +112,7 @@ export function PublicCatalog({ token }: { token: string }) {
     : "";
 
   return (
-    <div data-theme="neutral" data-mode="light" className="min-h-dvh bg-bg text-ink" data-testid="public-catalog-root">
+    <div data-theme={state.kind === "ok" ? parsePalette(state.data.business.themePalette) : "neutral"} data-mode="light" className="min-h-dvh bg-bg text-ink" data-testid="public-catalog-root">
       {state.kind === "ok" ? (
         <header className="sticky top-0 z-30 -mx-4 border-b border-border bg-bg/95 px-4 backdrop-blur">
           <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 md:h-20">
