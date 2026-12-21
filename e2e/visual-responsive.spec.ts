@@ -106,10 +106,80 @@ for (const width of WIDTHS) {
         await expect(page.getByTestId("income-table")).toBeVisible({ timeout: 15_000 });
         await expect(page.getByTestId("income-row")).toHaveCount(2);
         await expect(page.getByTestId("income-card")).toHaveCount(0);
+        // OBS-71-1: all 8 columns (plus the ⓘ legend button) fit without internal horizontal scroll,
+        // and «Día · N°» stays on a single line.
+        const fit = await page.evaluate(() => {
+          const table = document.querySelector<HTMLTableElement>("[data-testid=income-table]")!;
+          const wrap = document.querySelector<HTMLElement>("[data-testid=income-table-wrap]")!;
+          const wrapRight = wrap.getBoundingClientRect().right;
+          const lastCells = [...table.querySelectorAll<HTMLElement>("thead th:last-child, [data-testid=income-row] > td:last-child")];
+          const dayLines = [...table.querySelectorAll<HTMLElement>("[data-testid=income-row] > td:first-child button")].map((btn) => {
+            const range = document.createRange();
+            range.selectNodeContents(btn);
+            return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+          });
+          return {
+            tableScroll: table.scrollWidth,
+            wrapClient: wrap.clientWidth,
+            wrapScroll: wrap.scrollWidth,
+            lastCellRight: Math.max(...lastCells.map((c) => c.getBoundingClientRect().right)),
+            wrapRight,
+            legendVisible: !!table.querySelector("[data-testid=day-legend-button]"),
+            columns: table.querySelectorAll("thead th").length,
+            dayLines,
+          };
+        });
+        expect(fit.columns).toBe(8);
+        expect(fit.legendVisible, "the ⓘ legend button is rendered").toBe(true);
+        expect(fit.tableScroll, "table fits its container").toBeLessThanOrEqual(fit.wrapClient);
+        expect(fit.wrapScroll, "no internal horizontal scroll").toBeLessThanOrEqual(fit.wrapClient);
+        expect(fit.lastCellRight, "ESTADO is fully visible").toBeLessThanOrEqual(fit.wrapRight + 0.5);
+        expect(fit.dayLines.length).toBeGreaterThan(0);
+        for (const lines of fit.dayLines) expect(lines, "Día · N° stays on one line").toBe(1);
         await page.getByTestId("income-row").first().click();
         await expect(page.getByRole("dialog").first()).toBeVisible();
       }
       await noOverflow(page);
     });
+  });
+}
+
+// OBS-71-1: tablet portrait and landscape, the ledger table fits its container without internal scroll.
+for (const [width, height] of [
+  [768, 1024],
+  [1024, 768],
+  [1440, 900],
+] as const) {
+  test(`ledger: ${width}x${height} the IncomeEntryTable shows all columns without internal horizontal scroll`, async ({ context, page }) => {
+    await page.setViewportSize({ width, height });
+    await installFakeApi(context, { mode: "ledger" });
+    await ledgerEntries(context);
+    await warmUp(page);
+    await page.goto("/ingresos");
+    await expect(page.getByTestId("income-table")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("income-row")).toHaveCount(2);
+    const fit = await page.evaluate(() => {
+      const table = document.querySelector<HTMLTableElement>("[data-testid=income-table]")!;
+      const wrap = document.querySelector<HTMLElement>("[data-testid=income-table-wrap]")!;
+      const last = table.querySelector<HTMLElement>("thead th:last-child")!;
+      const dayLines = [...table.querySelectorAll<HTMLElement>("[data-testid=income-row] > td:first-child button")].map((btn) => {
+        const range = document.createRange();
+        range.selectNodeContents(btn);
+        return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+      });
+      return {
+        tableScroll: table.scrollWidth,
+        wrapClient: wrap.clientWidth,
+        wrapScroll: wrap.scrollWidth,
+        lastRight: last.getBoundingClientRect().right,
+        wrapRight: wrap.getBoundingClientRect().right,
+        dayLines,
+      };
+    });
+    expect(fit.tableScroll).toBeLessThanOrEqual(fit.wrapClient);
+    expect(fit.wrapScroll).toBeLessThanOrEqual(fit.wrapClient);
+    expect(fit.lastRight).toBeLessThanOrEqual(fit.wrapRight + 0.5);
+    for (const lines of fit.dayLines) expect(lines).toBe(1);
+    await noOverflow(page);
   });
 }

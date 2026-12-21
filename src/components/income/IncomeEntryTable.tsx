@@ -9,8 +9,12 @@ import { formatCop } from "@/domain/money";
 
 export type IncomeDayGroup = { key: string; rows: RemoteIncomeEntry[] };
 
-const TH = "px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-ink-muted";
-const NUM = "text-right tabular-nums";
+// Tablet (md/lg): the content column is 768 px, so cells are compact (px-2, text-xs) until xl (1280 px),
+// where the column grows to 1152 px and the generous spacing returns.
+const TH =
+  "whitespace-nowrap px-2 py-2 text-left text-xs font-semibold uppercase tracking-wide text-ink-muted xl:px-3";
+const TD = "px-2 py-2 xl:px-3";
+const NUM = "whitespace-nowrap text-right text-xs tabular-nums xl:text-sm";
 
 /**
  * Tablet / desktop view of the asientos: a spreadsheet-style table at the width of the column.
@@ -57,21 +61,26 @@ export function IncomeEntryTable({
                   onClick={() => onOpen(e.id)}
                   className="min-h-11 cursor-pointer border-t border-border hover:bg-surface-2"
                 >
-                  <td className="relative min-h-11 py-2 pl-4 pr-3 tabular-nums">
+                  <td className="relative min-h-11 whitespace-nowrap py-2 pl-3 pr-2 text-xs tabular-nums xl:pl-4 xl:pr-3 xl:text-sm">
                     <DayStripe businessDate={e.businessDate} />
-                    <button type="button" className="min-h-11 text-left underline-offset-2 hover:underline" aria-label={"Abrir asiento " + (e.number ?? day)}>
+                    <button type="button" className="min-h-11 whitespace-nowrap text-left underline-offset-2 hover:underline" aria-label={"Abrir asiento " + (e.number ?? day)}>
                       {day} · {e.number ?? "—"}
                     </button>
                   </td>
-                  <td className="px-3 py-2">{e.category}</td>
-                  <td className="px-3 py-2">{METHOD_SHORT[e.method] ?? e.method}</td>
-                  <td className="max-w-[28ch] truncate px-3 py-2 text-ink-muted" title={e.description ?? undefined}>
+                  <td className={TD + " max-w-[12ch] truncate xl:max-w-none"} title={e.category}>
+                    {e.category}
+                  </td>
+                  <td className={TD + " whitespace-nowrap"}>{METHOD_SHORT[e.method] ?? e.method}</td>
+                  <td
+                    className={TD + " max-w-[12ch] truncate text-ink-muted xl:max-w-[28ch]"}
+                    title={e.description ?? undefined}
+                  >
                     {e.description ?? "—"}
                   </td>
-                  <td className={"px-3 py-2 " + NUM}>{formatCop(e.grossCOP)}</td>
-                  <td className={"px-3 py-2 " + NUM}>{e.taxCOP === 0 ? "—" : formatCop(e.taxCOP)}</td>
-                  <td className={"px-3 py-2 font-semibold " + NUM}>{formatCop(e.netCOP)}</td>
-                  <td className="px-3 py-2">
+                  <td className={TD + " " + NUM}>{formatCop(e.grossCOP)}</td>
+                  <td className={TD + " " + NUM}>{e.taxCOP === 0 ? "—" : formatCop(e.taxCOP)}</td>
+                  <td className={TD + " font-semibold " + NUM}>{formatCop(e.netCOP)}</td>
+                  <td className={TD + " whitespace-nowrap"}>
                     {e.status === "reversado" ? <Badge tone="warning">{INCOME_COPY.reversed}</Badge> : null}
                     {e.status === "reverso" ? <Badge tone="info">{INCOME_COPY.reversal}</Badge> : null}
                   </td>
