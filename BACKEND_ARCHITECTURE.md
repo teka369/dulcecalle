@@ -1,4 +1,4 @@
-# DulceCalle — Backend architecture
+# VENTIKA — Backend architecture
 
 Specification only. Do **not** treat this file as permission to ship Nest/Prisma.
 Business rules live in [DOMAIN.md](DOMAIN.md). This file says **how** a server must implement them.

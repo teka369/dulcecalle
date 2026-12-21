@@ -1,4 +1,6 @@
-# Registro de tiendas
+# Registro de negocios en VENTIKA
+
+VENTIKA es la plataforma; cada negocio que se registra conserva su propio nombre y logo dentro de la app. El nombre del negocio es el «nombre de la tienda» del formulario.
 
 ## Modo de registro
 
@@ -45,7 +47,7 @@ Las cuentas que ya existían no pasan por este flujo. Su correo, su contraseña,
 
 **La zona horaria solo se elige aquí.** Después de aprobada, `PATCH /v1/business` la rechaza con `TIMEZONE_READ_ONLY` y «Mi negocio» la muestra de solo lectura.
 
-**El logo no se pide en el registro.** Se sube después de la aprobación, desde Más › Mi negocio, con el flujo de logo que ya existe (Cloudinary firmado; sin Cloudinary responde 503 `MEDIA_NOT_CONFIGURED`). Motivo: antes de aprobar no hay negocio ni carpeta, y una subida anónima sería una puerta de abuso.
+**El logo no se pide en el registro.** Se sube después, desde Más › Mi negocio (en el registro directo, apenas se crea la cuenta; con aprobación, después de aprobada), con el flujo de logo que ya existe (Cloudinary firmado; sin Cloudinary responde 503 `MEDIA_NOT_CONFIGURED`). Motivo: antes de aprobar no hay negocio ni carpeta, y una subida anónima sería una puerta de abuso.
 
 ## Estados
 
@@ -83,7 +85,7 @@ Cada venta y cada abono guardan el prefijo con el que nacieron (`doc_prefix`). S
 
 ## Correo
 
-Los correos no llevan marca de ninguna tienda: colores neutros y el nombre genérico «Sistema de gestión».
+Los correos no llevan marca de ningún negocio: colores de la marca VENTIKA (verde petróleo, terracota y marfil) y el nombre de la plataforma, **VENTIKA** (constante `MAIL_PRODUCT_NAME` en `backend/src/identity/email-templates.ts`).
 
 | Variable | Uso |
 |---|---|

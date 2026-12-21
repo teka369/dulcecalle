@@ -1,4 +1,4 @@
-# DulceCalle — Business Domain Contract (frozen)
+# VENTIKA — Business Domain Contract (frozen)
 
 Local-first PWA. IndexedDB/Dexie is the source of truth.
 This document is what a future NestJS + Prisma + PostgreSQL backend must implement.
