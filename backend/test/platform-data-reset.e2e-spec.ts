@@ -78,7 +78,9 @@ describe("platform data reset guard", () => {
     expect(await prisma.registrationRequest.count()).toBe(0);
     expect(await prisma.platformAuditLog.count()).toBe(0);
     expect(await prisma.user.findMany({ select: { email: true } })).toEqual([{ email: "reset-admin@test.co" }]);
-    expect(await prisma.$queryRaw<Array<{ count: bigint }>>`SELECT COUNT(*)::bigint AS count FROM "_prisma_migrations"`).at(0)?.count).toBeGreaterThan(0n);
-    expect(await prisma.$queryRaw<Array<{ count: bigint }>>`SELECT COUNT(*)::bigint AS count FROM "businesses"`).at(0)?.count).toBe(0n);
+    const migrationRows = await prisma.$queryRaw<Array<{ count: bigint }>>`SELECT COUNT(*)::bigint AS count FROM "_prisma_migrations"`;
+    const businessRows = await prisma.$queryRaw<Array<{ count: bigint }>>`SELECT COUNT(*)::bigint AS count FROM "businesses"`;
+    expect(migrationRows[0]?.count ?? 0n).toBeGreaterThan(0n);
+    expect(businessRows[0]?.count ?? 0n).toBe(0n);
   });
 });

@@ -94,17 +94,17 @@ describe("manual registration approval without SMTP", () => {
       .expect((response) => expect(response.body.error.code).toBe("PENDING_APPROVAL"));
 
     await api().get("/v1/admin/registrations")
-      .set({ Authorization: \`Bearer ${admin.accessToken}\` })
+      .set({ Authorization: `Bearer ${admin.accessToken}` })
       .expect(200)
       .expect((response) => expect(response.body.some((row: { id: string }) => row.id === pending.id)).toBe(true));
 
     await api().get("/v1/admin/mail-status")
-      .set({ Authorization: \`Bearer ${admin.accessToken}\` })
+      .set({ Authorization: `Bearer ${admin.accessToken}` })
       .expect(200)
       .expect((response) => expect(response.body.configured).toBe(false));
 
-    const approved = await api().post(\`/v1/admin/registrations/${pending.id}/approve\`)
-      .set({ Authorization: \`Bearer ${admin.accessToken}\` })
+    const approved = await api().post(`/v1/admin/registrations/${pending.id}/approve`)
+      .set({ Authorization: `Bearer ${admin.accessToken}` })
       .send({})
       .expect(200);
     expect(approved.body).toMatchObject({ status: "APPROVED", idempotent: false, mail: "not_configured" });

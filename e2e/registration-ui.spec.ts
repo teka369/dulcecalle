@@ -291,9 +291,11 @@ test.describe("panel administrativo", () => {
     expiresAt: "2026-11-24T11:00:00.000Z",
   };
 
-  test("sin sesión vuelve al login", async ({ page }) => {
+  test("sin sesión vuelve al acceso privado de plataforma", async ({ page }) => {
     await page.goto("/admin/registros");
-    await expect(page).toHaveURL(/\/login/);
+    await expect(page).toHaveURL(/\/admin$/);
+    await expect(page.getByRole("heading", { name: "Súper administrador" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Entrar al panel" })).toBeVisible();
   });
 
   test("un usuario normal ve el rechazo y no los botones de decisión", async ({ page }) => {

@@ -59,48 +59,48 @@ describe("platform Super Admin", () => {
   });
 
   const api = () => request(app.getHttpServer());
-  const adminAuth = { Authorization: `Bearer ${admin.accessToken}` };
-  const ownerAuth = {
+  const adminAuth = () => ({ Authorization: `Bearer ${admin.accessToken}` });
+  const ownerAuth = () => ({
     Authorization: `Bearer ${owner.accessToken}`,
     "X-Business-Id": owner.business.id,
-  };
+  });
 
   it("only an allowlisted platform admin can see the global dashboard and store directory", async () => {
     await api().get("/v1/admin/overview").expect(401);
     await api().get("/v1/admin/overview").set({ Authorization: `Bearer ${owner.accessToken}` }).expect(403);
-    const overview = await api().get("/v1/admin/overview").set(adminAuth).expect(200);
+    const overview = await api().get("/v1/admin/overview").set(adminAuth()).expect(200);
     expect(overview.body.businesses.total).toBeGreaterThanOrEqual(2);
     expect(overview.body.registrations).toMatchObject({ pending: expect.any(Number), waitingApproval: expect.any(Number) });
-    const listing = await api().get("/v1/admin/businesses").query({ q: "Tienda de prueba", status: "all" }).set(adminAuth).expect(200);
+    const listing = await api().get("/v1/admin/businesses").query({ q: "Tienda de prueba", status: "all" }).set(adminAuth()).expect(200);
     expect(listing.body.total).toBe(1);
     expect(listing.body.items[0]).toMatchObject({ id: owner.business.id, name: "Tienda de prueba", owners: ["owner@test.co"] });
-    const firstPage = await api().get("/v1/admin/businesses").query({ status: "all", page: 1, limit: 1 }).set(adminAuth).expect(200);
-    const secondPage = await api().get("/v1/admin/businesses").query({ status: "all", page: 2, limit: 1 }).set(adminAuth).expect(200);
+    const firstPage = await api().get("/v1/admin/businesses").query({ status: "all", page: 1, limit: 1 }).set(adminAuth()).expect(200);
+    const secondPage = await api().get("/v1/admin/businesses").query({ status: "all", page: 2, limit: 1 }).set(adminAuth()).expect(200);
     expect(firstPage.body).toMatchObject({ page: 1, limit: 1, pages: 2 });
     expect(secondPage.body).toMatchObject({ page: 2, limit: 1, pages: 2 });
     expect(firstPage.body.items[0].id).not.toBe(secondPage.body.items[0].id);
   });
 
   it("lets an admin edit, suspend and reactivate a store with an audit trail", async () => {
-    await api().patch(`/v1/admin/businesses/${owner.business.id}`).set(adminAuth)
+    await api().patch(`/v1/admin/businesses/${owner.business.id}`).set(adminAuth())
       .send({ name: "Tienda editada", contactPhone: "+57 300 123 4567" }).expect(200);
 
-    const detail = await api().get(`/v1/admin/businesses/${owner.business.id}`).set(adminAuth).expect(200);
+    const detail = await api().get(`/v1/admin/businesses/${owner.business.id}`).set(adminAuth()).expect(200);
     expect(detail.body).toMatchObject({
       name: "Tienda editada",
       contactPhone: "+57 300 123 4567",
       memberships: [{ user: { email: "owner@test.co" }, role: "owner" }],
     });
 
-    await api().post(`/v1/admin/businesses/${owner.business.id}/suspend`).set(adminAuth)
+    await api().post(`/v1/admin/businesses/${owner.business.id}/suspend`).set(adminAuth())
       .send({ reason: "Revisión solicitada por soporte" }).expect(201);
-    await api().get("/v1/products").set(ownerAuth).expect(403);
+    await api().get("/v1/products").set(ownerAuth()).expect(403);
 
-    await api().post(`/v1/admin/businesses/${owner.business.id}/reactivate`).set(adminAuth)
+    await api().post(`/v1/admin/businesses/${owner.business.id}/reactivate`).set(adminAuth())
       .send({}).expect(201);
-    await api().get("/v1/products").set(ownerAuth).expect(200);
+    await api().get("/v1/products").set(ownerAuth()).expect(200);
 
-    const logs = await api().get("/v1/admin/audit-logs").set(adminAuth).expect(200);
+    const logs = await api().get("/v1/admin/audit-logs").set(adminAuth()).expect(200);
     expect(logs.body.map((row: { action: string }) => row.action)).toEqual(
       expect.arrayContaining(["business.updated", "business.suspended", "business.reactivated"]),
     );

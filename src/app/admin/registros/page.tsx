@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ApiError, NetworkError } from "@/data/errors";
 import { apiBaseUrl } from "@/data/backend";
@@ -30,6 +31,7 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 export default function AdminRegistrationsPage() {
+  const router = useRouter();
   const [status, setStatus] = useState<string>("PENDING_ADMIN_APPROVAL");
   const [rows, setRows] = useState<RegistrationRow[]>([]);
   const [detail, setDetail] = useState<RegistrationDetail | null>(null);
@@ -68,8 +70,12 @@ export default function AdminRegistrationsPage() {
   }, [repo, status]);
 
   useEffect(() => {
+    if (!getPwaAuthSession().authenticated) {
+      router.replace("/admin");
+      return;
+    }
     void load();
-  }, [load]);
+  }, [load, router]);
 
   useEffect(() => {
     let alive = true;

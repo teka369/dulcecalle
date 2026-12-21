@@ -12,14 +12,6 @@ import {
 describe("registration mode", () => {
   const smtp = { MAIL_HOST: "smtp.example.test", MAIL_FROM: "no-reply@example.test" };
 
-  it("is a normal immediate signup by default", () => {
-    expect(registrationRequiresApproval({})).toBe(false);
-    expect(registrationRequiresApproval({ ...smtp })).toBe(false);
-    expect(registrationRequiresApproval({ REGISTRATION_REQUIRE_APPROVAL: "false", ...smtp })).toBe(false);
-    expect(registrationRequiresApproval({ REGISTRATION_REQUIRE_APPROVAL: "1", ...smtp })).toBe(false);
-    expect(registrationRequiresApproval({ REGISTRATION_REQUIRE_APPROVAL: "" })).toBe(false);
-  });
-
   it("requires approval by default and only allows explicitly disabling it", () => {
     expect(registrationRequiresApproval({})).toBe(true);
     expect(registrationRequiresApproval({ ...smtp })).toBe(true);

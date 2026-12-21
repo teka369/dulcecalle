@@ -10,6 +10,7 @@ test("login: 7 quick taps on the Ventika logo open the protected Super Admin por
   await page.waitForTimeout(300);
   await expect(page).toHaveURL(/\/login$/);
   await logo.click();
-  await expect(page).toHaveURL(/\/acceso-tienda$/);
-  await expect(page.getByRole("button", { name: "Entrar a la tienda" })).toBeVisible();
+  await expect(page).toHaveURL(/\/admin$/);
+  await expect(page.getByRole("heading", { name: "Súper administrador" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Entrar al panel" })).toBeVisible();
 });
