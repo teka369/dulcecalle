@@ -3,7 +3,7 @@
  * The server is the one that enforces it; the client only hides what is not offered.
  *
  * candy   (Dulcería): the current app, intact.
- * fashion (Ropa y calzado): Inicio / Vender / Inventario / Apartados / Más; clientes in Más; no fiado; no combos/preparar; no «Me lo comí».
+ * fashion (Ropa y calzado): Inicio / Inventario / Apartados / Más + circular Vender action; clientes in Más; no fiado; no combos/preparar; no «Me lo comí».
  * ledger  (Registro de ingresos): Inicio / Ingresos / Estadísticas / Más; no caja, no inventario, no fiado.
  */
 export type BusinessMode = "candy" | "fashion" | "ledger";
@@ -43,7 +43,6 @@ const NAV: Record<BusinessMode, readonly NavItem[]> = {
   ],
   fashion: [
     { href: "/", label: "Inicio", icon: "home" },
-    { href: "/ventas/nueva", label: "Vender", icon: "tag" },
     { href: "/inventario", label: "Inventario", icon: "package" },
     { href: "/apartados", label: "Apartados", icon: "bookmark" },
     { href: "/mas", label: "Más", icon: "more" },
@@ -70,9 +69,10 @@ export function activeNavHref(items: readonly NavItem[], pathname: string): stri
   return best;
 }
 
-/** The circular «Nueva venta» action: candy only (fashion has the Vender tab; ledger does not sell from stock). */
+/** The circular sale action is shared by candy and fashion; ledger does not sell from stock. */
 export function modeShowsFab(mode: BusinessMode | null | undefined): boolean {
-  return (mode ?? "candy") === "candy";
+  const m = mode ?? "candy";
+  return m === "candy" || m === "fashion";
 }
 
 /** Más rows per mode. candy keeps every row it had. */
