@@ -10,6 +10,7 @@ describe("security headers", () => {
     expect(csp).toMatch(/connect-src [^;]*https:\/\/dulcecalle-teka369\.onrender\.com/);
     expect(csp).toMatch(/connect-src [^;]*https:\/\/api-preview\.example\.com/);
     expect(csp).toMatch(/connect-src [^;]*https:\/\/api\.cloudinary\.com/);
+    expect(csp).toMatch(/connect-src [^;]*https:\/\/res\.cloudinary\.com/);
     expect(csp).toMatch(/img-src [^;]*https:\/\/res\.cloudinary\.com/);
     expect(csp).toMatch(/font-src 'self' data:(;|$)/);
     expect(csp).toMatch(/style-src 'self' 'unsafe-inline'(;|$)/);

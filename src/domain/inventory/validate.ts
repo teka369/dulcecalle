@@ -28,6 +28,7 @@ export const INVENTORY_TOASTS = {
   meLoComi: "Listo, descontado del stock",
   regalo: "Regalo registrado",
   perdido: "Pérdida registrada",
+  ajuste: "Ajuste registrado",
   supplierSaved: "Proveedor guardado",
   productSaved: "Producto guardado",
   productUpdated: "Producto actualizado",
@@ -35,11 +36,11 @@ export const INVENTORY_TOASTS = {
 } as const;
 
 /** Note on the `inicial` stockMove when the opening units were a gift. */
-export const GIFTED_STOCK_NOTE = "Me lo regalaron / costo desconocido";
+export const GIFTED_STOCK_NOTE = "Me lo regalaron";
 
 export type ShrinkReason = Extract<
   StockMoveReason,
-  "me_lo_comi" | "regalar" | "perdido"
+  "me_lo_comi" | "regalar" | "perdido" | "adjust"
 >;
 
 /**

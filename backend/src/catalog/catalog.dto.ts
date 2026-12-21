@@ -8,7 +8,9 @@ import {
   Matches,
   Min,
   Max,
+  MaxLength,
   MinLength,
+  ValidateIf,
 } from "class-validator";
 import { MAX_COP_AMOUNT, MAX_COP_MESSAGE } from "../shared/money";
 import { PAY_METHODS, type PayMethod } from "../shared/pay-methods";
@@ -17,6 +19,17 @@ export class CreateProductDto {
   @IsString()
   @MinLength(1)
   name!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  category?: string;
+
+  @ValidateIf((_, v) => v !== null)
+  @IsOptional()
+  @IsString()
+  @MaxLength(240)
+  description?: string | null;
 
   @IsInt()
   @Min(0)
@@ -62,6 +75,17 @@ export class PatchProductDto {
   @IsString()
   @MinLength(1)
   name?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  category?: string;
+
+  @ValidateIf((_, v) => v !== null)
+  @IsOptional()
+  @IsString()
+  @MaxLength(240)
+  description?: string | null;
 
   @IsOptional()
   @IsInt()
@@ -201,8 +225,8 @@ export class ShrinkDto {
   @Min(1)
   qty!: number;
 
-  @IsEnum(["me_lo_comi", "regalar", "perdido"])
-  reason!: "me_lo_comi" | "regalar" | "perdido";
+  @IsEnum(["me_lo_comi", "regalar", "perdido", "adjust"])
+  reason!: "me_lo_comi" | "regalar" | "perdido" | "adjust";
 
   @IsOptional()
   @IsString()

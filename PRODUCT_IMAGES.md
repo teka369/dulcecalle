@@ -145,6 +145,13 @@ never fake success:
   (`src/data/pwa/cloudinary-cache.ts`). Antes, el logo desaparecía de la tarjeta
   compartida si ya se había visto en pantalla.
 
+## CSP y recuperación de imágenes y logo
+
+- **CSP `connect-src`.** La política (`src/security-headers.ts`) ahora permite `https://res.cloudinary.com` también en `connect-src`, además de `https://api.cloudinary.com` (subidas firmadas), la API del backend y `'self'`. `img-src` ya lo permitía. Sin esto el navegador bloqueaba las lecturas CORS por `fetch` a las imágenes: las que hace el service worker (Serwist) al cachear las fotos y las que se dibujan en canvas con `crossOrigin="anonymous"`, como las tarjetas de Compartir y de Estados de WhatsApp; un `<img>` simple no las necesita. Cubierto en `src/security-headers.test.ts`.
+- **Logo.** Si la imagen del logo no carga, `BrandLogo` muestra las **iniciales** del negocio en lugar de un icono roto, y vuelve a intentar cuando cambia la URL del logo.
+- **Fotos de producto.** `ProductImageView` reinicia su estado de «cargando» y «falló» cuando cambia la URL de la imagen, así una foto que falló se recupera al subir o reemplazar otra. Cuando cambian las fotos de un producto (subir o borrar desde el administrador de fotos, o al refrescar la copia local), el mapa de miniaturas de las listas se recarga solo (evento interno `dulcecalle:product-images-changed`, identificador técnico histórico).
+- Las fotos con su **miniatura** aparecen también en el formulario de tallas y colores (ver `VARIANTES.md`). El catálogo público usa las mismas fotos (`secureUrl` en orden de `position`); ver `CATALOGO.md`.
+
 ## Delivery
 
 `src/data/media/urls.ts`: one transformation segment after `/upload/`,

@@ -84,7 +84,7 @@ export function AdminSizeChips({
       router.push(`/inventario/${product.id}/surtir?variante=${variant.id}&cantidad=${target - variant.stock}`);
       return;
     }
-    if (target < variant.stock) setAdjust({ qty: String(variant.stock - target), reason: "me_lo_comi", note: "" });
+    if (target < variant.stock) setAdjust({ qty: String(variant.stock - target), reason: "adjust", note: "" });
     else close();
   }
   async function confirmAdjust() {
@@ -93,7 +93,7 @@ export function AdminSizeChips({
     const max = variant.stock - (variant.reserved ?? 0);
     const q = validateShrinkQty(adjust.qty, max);
     if ("error" in q) return setError(q.error);
-    if (adjust.reason === "perdido") {
+    if (adjust.reason === "perdido" || adjust.reason === "adjust") {
       const m = validateMotivo(adjust.note);
       if (m) return setError(m);
     }
@@ -104,8 +104,8 @@ export function AdminSizeChips({
         productId: product.id,
         qtyRaw: adjust.qty,
         reason: adjust.reason,
-        note: adjust.reason === "perdido" ? undefined : adjust.note.trim() || undefined,
-        motivoRaw: adjust.reason === "perdido" ? adjust.note : undefined,
+        note: adjust.reason === "perdido" || adjust.reason === "adjust" ? undefined : adjust.note.trim() || undefined,
+        motivoRaw: adjust.reason === "perdido" || adjust.reason === "adjust" ? adjust.note : undefined,
         requestId: keyRef.current,
         variantId: variant.id,
       });

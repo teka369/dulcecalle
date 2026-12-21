@@ -1,6 +1,7 @@
 import { ApiError, NetworkError } from "../errors";
 import type { RemoteProductImage } from "../http/mappers";
 import { getPwaApi } from "./api";
+import { notifyProductImagesChanged } from "./product-image-map";
 import { getPwaAuthSession } from "../http/session";
 import { getLocalDb } from "../local/db";
 import { getLocalStore } from "../local/store";
@@ -127,6 +128,7 @@ async function refreshLocalImages(businessId: string, productId: string): Promis
   const local = await getLocalStore().products.get(businessId, productId);
   if (!local) return;
   await getLocalStore().products.put({ ...local, images: remote.images, updatedAt: Date.now() });
+  notifyProductImagesChanged();
 }
 
 async function pendingBytes(businessId: string): Promise<number> {

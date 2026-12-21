@@ -17,7 +17,7 @@ describe("B3 mode policy", () => {
     expect(labels("candy")).toEqual(["Inicio", "Ventas", "Clientes", "Inventario", "Más"]);
     expect(labels(null)).toEqual(labels("candy"));
     expect(modeShowsFab("candy")).toBe(true);
-    expect(masRowsForMode("candy")).toEqual({ caja: true, estadisticas: true, gastos: true, clientes: false, ventas: false, portal: true, impuestos: false });
+    expect(masRowsForMode("candy")).toEqual({ caja: true, estadisticas: true, gastos: true, clientes: false, ventas: false, portal: true, impuestos: false, catalogoPublico: false, estadosWhatsapp: false });
     expect(dashboardForMode("candy")).toEqual({ cajaPill: true, inventory: true, fiado: true, sellBanner: true });
     for (const p of ["/inventario", "/mas/caja", "/clientes/x/abono", "/clientes/x/deuda-inicial", "/ventas/nueva"]) {
       expect(blockedFeatureForPath("candy", p)).toBeNull();
@@ -36,6 +36,15 @@ describe("B3 mode policy", () => {
     expect(blockedFeatureForPath("fashion", "/clientes/abc/deuda-inicial")).toBe("credit");
     expect(blockedFeatureForPath("fashion", "/inventario/nuevo")).toBeNull();
     expect(blockedFeatureForPath("fashion", "/mas/caja")).toBeNull();
+    expect(masRowsForMode("fashion").catalogoPublico).toBe(true);
+    expect(masRowsForMode("fashion").estadosWhatsapp).toBe(true);
+    expect(blockedFeatureForPath("fashion", "/inventario/p1/preparar")).toBe("preparations");
+    expect(blockedFeatureForPath("fashion", "/inventario/p1/me-lo-comi")).toBe("consumo");
+    expect(blockedFeatureForPath("fashion", "/mas/catalogo-publico")).toBeNull();
+    expect(blockedFeatureForPath("fashion", "/mas/estados-whatsapp")).toBeNull();
+    expect(blockedFeatureForPath("candy", "/mas/catalogo-publico")).toBe("fashionOnly");
+    expect(blockedFeatureForPath("candy", "/mas/estados-whatsapp")).toBe("fashionOnly");
+    expect(blockedFeatureForPath("ledger", "/mas/catalogo-publico")).toBe("fashionOnly");
   });
 
   it("ledger: Inicio / Ingresos / Estadísticas / Más; no caja and no inventory anywhere", () => {

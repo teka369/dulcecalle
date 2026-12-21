@@ -33,7 +33,7 @@ IDs today: Dexie `++id` (device-local integers). `requestId` is a client UUID st
 
 \* `avgCost` is written by `surtir` (weighted average). `productRepository.update` can patch it (tests only; no UI). Backend should only change avgCost via restock.
 
-`StockMoveReason.adjust` exists in the type and **is never written**. Keep reserved; do not show in UI.
+`StockMoveReason.adjust` is written only by the shrink flow, with a mandatory note («Ajuste» in the `fashion` UI). See §8.
 
 ---
 
@@ -159,9 +159,9 @@ No mixed-tender sale (one method per ticket). Do not invent split payments in th
 
 ## 8. Inventory
 
-Reasons actually written: `inicial`, `surtir`, `sale`, `me_lo_comi`, `regalar`, `perdido`, `devolucion`.
+Reasons actually written: `inicial`, `surtir`, `sale`, `me_lo_comi`, `regalar`, `perdido`, `devolucion`, `adjust`.
 
-`adjust`: type-only, unused. Keep internal; no UI.
+`me_lo_comi` is `candy` only (the server rejects it in other modes). `adjust` is a shrink reason that requires a note; the `fashion` UI shows it as «Ajuste». Combos and preparations are `candy` only.
 
 Stock never `< 0`. Direct `products.stock` patch is rejected. `inicial` and `devolucion` cannot go through `applyMove` (only create product / createReturn).
 
@@ -173,7 +173,7 @@ Two legal births, both `StockMove(reason=inicial)`. Neither is a compra, aporte,
 
 **A. Known cost.** `stock > 0` and `avgCost > 0`. Default.
 
-**B. Gifted / unknown cost.** `stock > 0` and `avgCost = 0` only when the user **explicitly** sets `gifted: true` at create time (“Me lo regalaron / no sé el costo”). The flag is **not** stored on Product. The inicial move keeps `unitCost` 0 and note `Me lo regalaron / costo desconocido`.
+**B. Gifted / unknown cost.** `stock > 0` and `avgCost = 0` only when the user **explicitly** sets `gifted: true` at create time (“Me lo regalaron”). The flag is **not** stored on Product. The inicial move keeps `unitCost` 0 and note `Me lo regalaron`. «No conozco el costo todavía» is **not** this case: the app creates the product with stock 0 and the units enter later through `surtir` with their real cost.
 
 Without that declaration, `stock > 0` + `avgCost <= 0` is rejected (`needCost`). Accidental $0 cost must not inflate ganancia.
 
@@ -189,7 +189,7 @@ Stock 0 may be created with cost 0 or cost > 0. No inicial move until there are 
 
 - Sale snapshots `product.avgCost` at that instant → `saleLine.unitCost`.
 - Return uses **that line’s** `unitCost` / `unitPrice`, not current catalog.
-- Product create with `stock > 0` requires `avgCost > 0`, unless the user explicitly declares gifted/unknown cost (`gifted: true`). That declaration is create-time only; Product is not a special type. Gifted units are `reason=inicial`, `unitCost` 0, note `Me lo regalaron / costo desconocido`. Not a compra. Later surtir reweights avgCost. Past sale snapshots stay put.
+- Product create with `stock > 0` requires `avgCost > 0`, unless the user explicitly declares gifted/unknown cost (`gifted: true`). That declaration is create-time only; Product is not a special type. Gifted units are `reason=inicial`, `unitCost` 0, note `Me lo regalaron`. Not a compra. Later surtir reweights avgCost. Past sale snapshots stay put.
 - Stock 0 may have cost 0 until first surtir.
 
 Do not replace this with FIFO unless the owner asks. It is coherent for a candy cart.

@@ -63,7 +63,7 @@ app
 
 `aporte` / `retiro` stay **CashMove.kind**. Do not invent tables.
 
-`adjust` stays a reserved stock reason. No UI, no new endpoint.
+`adjust` is a stock reason written by the shrink endpoint with a mandatory note (shown as «Ajuste» in `fashion`). No separate endpoint.
 
 ---
 

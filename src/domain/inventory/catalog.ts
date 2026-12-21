@@ -8,6 +8,7 @@
  * - Colors of a size are added together.
  */
 import { DEFAULT_SIZE_PRESETS, type FashionProduct, type FashionVariant } from "./fashion";
+import { colorSwatch, normalizeColorText } from "./colors";
 
 export type SizeGroup = {
   size: string;
@@ -199,6 +200,56 @@ export function shareCardFields(
     logoUrl: business.logoUrl,
     photoUrl,
     productInitials: p.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join(""),
+    businessInitials: business.businessInitials,
+  };
+}
+
+/** Phase 6 — canonical key for duplicate detection (Negra == negro, null == ""). */
+export function variantKey(size: string | null | undefined, color: string | null | undefined): string {
+  const s = (size ?? "").trim().toLowerCase();
+  const cNorm = normalizeColorText(color ?? "");
+  const cKey = cNorm ? (colorSwatch(cNorm).key ?? cNorm) : "";
+  return `${s}::${cKey}`;
+}
+
+/** Phase 8 — ONLY public fields for 9:16 WhatsApp Status image. Zero internal data or platform brand. */
+export function statusCardFields(
+  p: FashionProduct & { category?: string | null },
+  threshold: number,
+  presets: Record<string, string[]> | undefined,
+  business: { name: string | null; logoUrl: string | null; businessInitials: string; dateKey: string },
+  photoUrl: string | null,
+) {
+  const c = customerSizes(p, presets);
+  const status = customerStatus(p, threshold);
+  const colorSet = new Map<string, { label: string; css: string; known: boolean }>();
+  for (const v of p.variants ?? []) {
+    const avail = Math.max(0, v.stock - (v.reserved ?? 0));
+    if (avail <= 0 || !v.color?.trim()) continue;
+    const sw = colorSwatch(v.color);
+    const k = sw.key ?? normalizeColorText(v.color);
+    if (!colorSet.has(k)) {
+      colorSet.set(k, { label: v.color.trim(), css: sw.css, known: sw.known });
+    }
+  }
+  return {
+    productName: p.name,
+    price: p.price,
+    unitKind: c.kind,
+    sizes: c.shown.map((s) => s.short),
+    colors: [...colorSet.values()],
+    lowStock: status === "low",
+    soldOut: status === "out",
+    availability: availabilityLine(business.dateKey),
+    businessName: business.name,
+    logoUrl: business.logoUrl,
+    photoUrl,
+    productInitials: p.name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0]!.toUpperCase())
+      .join(""),
     businessInitials: business.businessInitials,
   };
 }

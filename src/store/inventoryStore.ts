@@ -217,6 +217,8 @@ export const inventoryStore = {
   },
   async createProduct(input: {
     name: string;
+    category?: string;
+    description?: string | null;
     priceRaw: string;
     stockRaw?: string;
     avgCostRaw?: string;
@@ -248,6 +250,8 @@ export const inventoryStore = {
       const result = await createProductWithOfflineFallback(
         {
           name,
+          ...(input.category !== undefined ? { category: input.category } : {}),
+          ...(input.description !== undefined ? { description: input.description } : {}),
           price,
           stock,
           avgCost,
@@ -328,6 +332,8 @@ export const inventoryStore = {
   async patchProduct(input: {
     productId: string;
     name: string;
+    category?: string;
+    description?: string | null;
     priceRaw: string;
     lowStockAtRaw: string;
     sellable?: boolean;
@@ -350,7 +356,14 @@ export const inventoryStore = {
     try {
       const result = await patchProductWithOfflineFallback(
         input.productId,
-        { name: trimmed, price, lowStockAt, sellable: input.sellable },
+        {
+          name: trimmed,
+          ...(input.category !== undefined ? { category: input.category } : {}),
+          ...(input.description !== undefined ? { description: input.description } : {}),
+          price,
+          lowStockAt,
+          sellable: input.sellable,
+        },
         input.requestId ?? crypto.randomUUID(),
       );
       await this.refreshProducts();
@@ -454,14 +467,14 @@ export const inventoryStore = {
     const parsed = validateShrinkQty(input.qtyRaw, variant ? variant.stock : product.stock);
     if ("error" in parsed) throw new Error(parsed.error);
 
-    if (input.reason === "perdido") {
-      const motivoErr = validateMotivo(input.motivoRaw ?? "");
+    if (input.reason === "perdido" || input.reason === "adjust") {
+      const motivoErr = validateMotivo(input.motivoRaw ?? input.note ?? "");
       if (motivoErr) throw new Error(motivoErr);
     }
 
     const note =
-      input.reason === "perdido"
-        ? (input.motivoRaw ?? "").trim()
+      input.reason === "perdido" || input.reason === "adjust"
+        ? (input.motivoRaw ?? input.note ?? "").trim()
         : input.note?.trim() || undefined;
 
     try {
@@ -481,7 +494,9 @@ export const inventoryStore = {
           ? INVENTORY_TOASTS.meLoComi
           : input.reason === "regalar"
             ? INVENTORY_TOASTS.regalo
-            : INVENTORY_TOASTS.perdido;
+            : input.reason === "adjust"
+              ? INVENTORY_TOASTS.ajuste
+              : INVENTORY_TOASTS.perdido;
       setState({ lastToast: toast });
       return move.mode === "offline" ? move.id : move.value.id;
     } catch (e) {

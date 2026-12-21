@@ -29,7 +29,11 @@ Every business table: `business_id UUID NOT NULL REFERENCES businesses(id)` — 
 | id | UUID PK | |
 | name | TEXT NOT NULL | The business's own name (each business keeps its own brand; not the platform name), e.g. «Mi negocio» |
 | timezone | TEXT NOT NULL DEFAULT `'America/Bogota'` | **never** use server TZ |
+| public_catalog_enabled | BOOLEAN NOT NULL DEFAULT false | Public catalog on/off (fashion). Migration `20261221120000_fashion_public_catalog_and_description` |
+| public_catalog_token | TEXT NULL UNIQUE | Random token of the public catalog link (index `businesses_public_catalog_token_key`). Kept when the catalog is disabled; replaced on rotate |
 | created_at | timestamptz | |
+
+This conceptual table lists only some columns; the full model is `backend/prisma/schema.prisma`.
 
 ### business_memberships
 | Column | Type | Notes |
@@ -64,7 +68,8 @@ Unique `(business_id, table_name, dexie_id)`. Also denormalized as `legacy_dexie
 | id | UUID PK | |
 | business_id | UUID | |
 | name | TEXT NOT NULL | |
-| category | TEXT NOT NULL DEFAULT `'General'` | |
+| category | TEXT NOT NULL DEFAULT `'General'` | Free text, ≤ 60 chars (DTO) |
+| description | TEXT NULL | Optional short description, ≤ 240 chars (DTO). Shown in the public catalog. Added by `20261221120000_fashion_public_catalog_and_description` (additive, no existing row changes) |
 | price | BIGINT NOT NULL CHECK >= 0 | selling price catalog |
 | avg_cost | BIGINT NOT NULL CHECK >= 0 | weighted average cache |
 | stock | INTEGER NOT NULL CHECK >= 0 | cache; **no client patch** |
@@ -138,13 +143,13 @@ App check: sum(returned qty per line) ≤ original qty.
 | unit_cost | BIGINT NOT NULL CHECK >= 0 | |
 | supplier_id | UUID NULL | surtir only |
 | ref_type / ref_id | TEXT / UUID | sale, product, return, … |
-| note | TEXT | gifted: `Me lo regalaron / costo desconocido` |
+| note | TEXT | gifted: `Me lo regalaron` (rows created before this change keep `Me lo regalaron / costo desconocido`); `adjust`: the mandatory explanation |
 | request_id | UUID NULL | unique per business |
 | occurred_on | DATE NOT NULL | commercial day; not `CURRENT_DATE` |
 | created_at | timestamptz | |
 | legacy_dexie_id | INTEGER NULL | import only |
 
-`adjust` exists in the enum, unused. Do not expose.
+`adjust` is written by `POST /products/:id/shrink` (reason `adjust`) and always carries a note. The `fashion` app shows it as «Ajuste»; `candy` keeps `me_lo_comi`, which `fashion` and `ledger` reject.
 
 Unique `(business_id, request_id)` WHERE request_id IS NOT NULL.
 

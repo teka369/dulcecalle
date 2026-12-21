@@ -20,6 +20,7 @@ const APP = join(__dirname, "../../app");
 const ONLINE_ONLY: Record<string, string> = {
   "/cliente/compras/[id]": "customer portal (separate session, not the business shell)",
   "/cliente/productos/[id]": "customer portal (separate session, not the business shell)",
+  "/catalogo/[token]": "public unauthenticated catalog (online-only, no admin shell)",
 };
 
 function dynamicRoutes(dir = APP): string[] {
@@ -45,6 +46,7 @@ const TABLE: Array<[string, string]> = [
   [`/inventario/${ID}/surtir`, "/inventario"],
   [`/inventario/${ID}/preparar`, "/inventario"],
   [`/inventario/${ID}/me-lo-comi`, "/inventario"],
+  [`/inventario/${ID}/ajuste`, "/inventario"],
   [`/inventario/${ID}/regalo`, "/inventario"],
   [`/inventario/${ID}/perdido`, "/inventario"],
   [`/inventario/proveedores/${ID}`, "/inventario"],
@@ -79,9 +81,9 @@ describe("SW routing table", () => {
     expect(swNavigationRoute(url)).toEqual({ kind: "entity", fallback: parent });
   });
 
-  it("has exactly 12 entity patterns", () => {
-    expect(TABLE).toHaveLength(12);
-    expect(new Set(TABLE.map(([u]) => u.replace(ID, ":id"))).size).toBe(12);
+  it("has exactly 13 entity patterns", () => {
+    expect(TABLE).toHaveLength(13);
+    expect(new Set(TABLE.map(([u]) => u.replace(ID, ":id"))).size).toBe(13);
   });
 
   it("gestionar detail -> gestionar list; no entity falls to /offline", () => {

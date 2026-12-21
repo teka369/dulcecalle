@@ -280,6 +280,8 @@
   --on-hero-muted: color-mix(in srgb, var(--bg) 72%, var(--ink));
   --hero-accent: var(--primary);
   --nav-pill: var(--ink);
+  --field-ro-bg: var(--surface-2);
+  --field-ro-fg: var(--ink-muted);
   --on-nav: var(--bg);
   --nav-active-bg: var(--bg);
   --nav-active-ink: var(--ink);
@@ -500,4 +502,15 @@ html[data-dc-boot-entity] main {
 }
 :root:not([data-mode="dark"]) .logo-dark {
   display: none;
+}
+
+/* Phase 5: read-only fields on fashion product detail (high contrast + iOS Safari) */
+.field-ro:disabled,
+.field-ro[aria-disabled="true"] {
+  opacity: 1;
+  cursor: default;
+  background: var(--field-ro-bg);
+  color: var(--field-ro-fg);
+  -webkit-text-fill-color: var(--field-ro-fg);
+  border: 1px dashed var(--border-strong);
 }

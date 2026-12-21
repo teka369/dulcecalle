@@ -19,7 +19,7 @@ El modo se elige en el registro y no cambia después. El servidor es quien manda
 | Modo | Para quién | Qué tiene | Documento |
 |---|---|---|---|
 | `candy` (Dulcería) | Dulcerías | Ventas, clientes con fiado, inventario, caja, preparaciones | este README, [PRODUCCION.md](PRODUCCION.md) |
-| `fashion` (Ropa y calzado) | Ropa y calzado | Ventas, inventario con tallas/colores, catálogo (chips «39 - 4»), **apartados sin fiados**, caja | [VARIANTES.md](VARIANTES.md), [CATALOGO.md](CATALOGO.md), [APARTADOS.md](APARTADOS.md) |
+| `fashion` (Ropa y calzado) | Ropa y calzado | Ventas, inventario con tallas/colores, catálogo (chips «39 - 4»), **apartados sin fiados**, caja, **catálogo público sin PIN** y **Estados de WhatsApp** (sin combos ni «Preparar») | [VARIANTES.md](VARIANTES.md), [CATALOGO.md](CATALOGO.md), [APARTADOS.md](APARTADOS.md) |
 | `ledger` (Libreta, registro de ingresos) | Quien solo necesita anotar ingresos | Ingresos, impuestos, estadísticas y exportación CSV. Sin caja ni inventario | [LIBRETA.md](LIBRETA.md) |
 
 Los apartados no son una deuda: nunca aparecen en fiado, en «Por cobrar» ni en los saldos de los clientes. Los colores diarios de ventas, apartados e ingresos están en [COLORES.md](COLORES.md).
@@ -51,7 +51,7 @@ M3: la PWA habla HTTP (UUID) con el backend Nest + PostgreSQL. Con conexión, ca
 
 - Dev: `NEXT_PUBLIC_API_URL` opcional; si falta, el cliente usa `/v1` (el PWA reescribe a Nest).
 - Producción: si falta `NEXT_PUBLIC_API_URL`, el cliente usa `https://dulcecalle-teka369.onrender.com/v1`.
-- Vercel Previews: si el preview habla con **otro** backend (staging, un servicio de Render de preview…), define `NEXT_PUBLIC_API_URL` en el entorno *Preview* de Vercel **antes del build**. Además de elegir la API, su origen entra en la CSP `connect-src` (`src/security-headers.ts`); sin ella el navegador bloquea las llamadas a ese backend (solo se permiten `'self'`, la API de producción y Cloudinary). Es una variable de build: cambiarla exige redeploy.
+- Vercel Previews: si el preview habla con **otro** backend (staging, un servicio de Render de preview…), define `NEXT_PUBLIC_API_URL` en el entorno *Preview* de Vercel **antes del build**. Además de elegir la API, su origen entra en la CSP `connect-src` (`src/security-headers.ts`); sin ella el navegador bloquea las llamadas a ese backend (solo se permiten `'self'`, la API de producción y Cloudinary: `https://api.cloudinary.com` y `https://res.cloudinary.com`). Es una variable de build: cambiarla exige redeploy.
 
 No pongas secrets en `NEXT_PUBLIC_*`.
 
@@ -128,7 +128,12 @@ No basta con deshabilitar el botón. El repositorio es la guarda (doble tap, ret
 
 Alta de producto con `stock > 0` escribe un `stockMove` `reason=inicial` (delta = stock, `unitCost` = `avgCost`). **No** es compra: no hay `cashMove`, no entra en Invertí, no pasa por el cierre del día.
 
-Si las unidades te las regalaron o no sabes el costo, marca **Me lo regalaron / no sé el costo**. Entonces `avgCost` queda en 0 (la ganancia de esa tanda será casi todo el precio). Sin esa marca, stock > 0 sigue exigiendo costo > 0.
+Hay dos casillas distintas al crear un producto:
+
+- **Me lo regalaron**: las unidades de verdad costaron $0. `avgCost` queda en 0, el movimiento `inicial` lleva la nota «Me lo regalaron» y la ganancia de esa tanda será casi todo el precio.
+- **No conozco el costo todavía**: el producto se crea con **stock 0** (para no inventar ganancias falsas) y las unidades se agregan después desde **Surtir** con su costo real. No es una marca del servidor: solo el cliente la usa. Las dos casillas no pueden estar activas a la vez.
+
+Sin ninguna, stock > 0 sigue exigiendo costo > 0.
 
 `product.stock` sigue siendo la cantidad viva. Los movimientos son el historial de cambios:
 
@@ -223,7 +228,7 @@ Si el servidor rechaza una operación de forma definitiva (4xx, p. ej. stock o v
 
 ## Limitaciones conocidas (P1 / P2)
 
-- **Motivos de inventario (P1):** existe `adjust` en el tipo, pero la UI usa `me_lo_comi` / `regalar` / `perdido`.
+- **Motivos de inventario:** en `candy` la UI usa `me_lo_comi` («Me lo comí») / `regalar` / `perdido`. En `fashion` no existe «Me lo comí»: usa `adjust` («Ajuste», con nota obligatoria) / `regalar` / `perdido`. Combos y «Preparar» existen solo en `candy`.
 - **Backend / sync (P2):** cada teléfono envía su outbox al servidor y lee de ahí; no hay sync directa entre teléfonos ni import Dexie→PG.
 
 ### Devoluciones
@@ -260,7 +265,7 @@ Una sola fecha efectiva: **hoy**. Inventario y caja salen juntos. Un día distin
 
 ### Alta de producto
 
-Stock inicial > 0 exige costo > 0, salvo que marques que te lo regalaron (costo 0 a propósito). Sin stock el costo puede ir en 0 y se llena al surtir.
+Stock inicial > 0 exige costo > 0, salvo que marques **Me lo regalaron** (costo 0 a propósito). Sin stock el costo puede ir en 0 y se llena al surtir; **No conozco el costo todavía** crea el producto en stock 0. En `fashion` el alta también pide categoría y descripción corta (opcionales).
 
 ### Integridad de mutaciones
 

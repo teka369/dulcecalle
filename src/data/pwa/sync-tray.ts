@@ -211,7 +211,7 @@ export function describeOutboxDetail(item: Pick<TrayItem, "entity" | "operation"
       const qty = asQty(payload.qty);
       if (qty == null) return null;
       const reason =
-        payload.reason === "me_lo_comi" ? "Consumo" : payload.reason === "regalar" ? "Regalo" : payload.reason === "perdido" ? "Pérdida" : null;
+        payload.reason === "me_lo_comi" ? "Consumo" : payload.reason === "regalar" ? "Regalo" : payload.reason === "perdido" ? "Pérdida" : payload.reason === "adjust" ? "Ajuste" : null;
       return reason ? `${qty} uds · ${reason}` : `${qty} uds`;
     }
     if ((item.entity === "customer" || item.entity === "supplier") && item.operation === "create") {
@@ -273,7 +273,7 @@ export function correctionFor(item: Pick<TrayItem, "entity" | "operation" | "pay
     return { href: `/inventario/${id(p.productId)}/surtir${q({ cantidad: qty })}`, note: `Abre el surtido del producto con la cantidad. ${AFTER_FIX}` };
   }
   if (key === "stockMove:shrink" && id(p.productId)) {
-    const page = p.reason === "me_lo_comi" ? "me-lo-comi" : p.reason === "regalar" ? "regalo" : "perdido";
+    const page = p.reason === "me_lo_comi" ? "me-lo-comi" : p.reason === "regalar" ? "regalo" : p.reason === "adjust" ? "ajuste" : "perdido";
     return { href: `/inventario/${id(p.productId)}/${page}${q({ cantidad: qty })}`, note: `Abre la salida del producto con la cantidad. ${AFTER_FIX}` };
   }
   if (key === "sale:create") {

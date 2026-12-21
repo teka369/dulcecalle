@@ -797,7 +797,7 @@ export async function shrinkWithOfflineFallback(
   input: {
     productId: string;
     qty: number;
-    reason: "me_lo_comi" | "regalar" | "perdido";
+    reason: "me_lo_comi" | "regalar" | "perdido" | "adjust";
     note?: string;
     variantId?: string;
   },
@@ -1054,7 +1054,7 @@ export async function syncPendingOperations(business: string) {
         const rawPayload = item.payload as {
           productId: string;
           qty: number;
-          reason: "me_lo_comi" | "regalar" | "perdido";
+          reason: "me_lo_comi" | "regalar" | "perdido" | "adjust";
           note?: string;
           optimisticApplied?: unknown;
         };

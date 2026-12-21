@@ -6,6 +6,7 @@ import { ApiError } from "@/data/errors";
 import type { RemoteBusiness } from "@/data/http/repository";
 import { getPwaApi } from "@/data/pwa/api";
 import { writeCachedBranding } from "@/data/pwa/business-branding";
+import { fashionConfig } from "@/domain/inventory/fashion";
 import { uploadToCloudinary } from "@/data/pwa/product-images";
 import { errorText } from "@/domain/ux/user-message";
 
@@ -89,7 +90,15 @@ export function BusinessLogoPanel({
 }
 
 function cache(b: RemoteBusiness) {
-  writeCachedBranding({ businessId: b.id, name: b.name, displayName: b.displayName, logoUrl: b.logoUrl, mode: b.mode });
+  writeCachedBranding({
+    businessId: b.id,
+    name: b.name,
+    displayName: b.displayName,
+    logoUrl: b.logoUrl,
+    mode: b.mode,
+    timezone: b.timezone ?? null,
+    lowStockThreshold: b.mode === "fashion" ? fashionConfig(b.modesConfig ?? null).lowStockThreshold : null,
+  });
 }
 
 /**

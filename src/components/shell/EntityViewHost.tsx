@@ -12,6 +12,7 @@ import ProductoFichaPage from "@/app/inventario/[id]/page";
 import SurtirPage from "@/app/inventario/[id]/surtir/page";
 import PrepararPage from "@/app/inventario/[id]/preparar/page";
 import MeLoComiPage from "@/app/inventario/[id]/me-lo-comi/page";
+import AjustePage from "@/app/inventario/[id]/ajuste/page";
 import RegaloPage from "@/app/inventario/[id]/regalo/page";
 import PerdidoPage from "@/app/inventario/[id]/perdido/page";
 import ClienteFichaPage from "@/app/clientes/[id]/page";
@@ -25,6 +26,7 @@ function EntityScreen({ view }: { view: EntityHref }) {
   if (view.kind === "product" && view.action === "surtir") return <SurtirPage />;
   if (view.kind === "product" && view.action === "preparar") return <PrepararPage />;
   if (view.kind === "product" && view.action === "me-lo-comi") return <MeLoComiPage />;
+  if (view.kind === "product" && view.action === "ajuste") return <AjustePage />;
   if (view.kind === "product" && view.action === "regalo") return <RegaloPage />;
   if (view.kind === "product" && view.action === "perdido") return <PerdidoPage />;
   if (view.kind === "product") return <ProductoFichaPage />;

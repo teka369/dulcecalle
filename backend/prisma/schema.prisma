@@ -195,7 +195,9 @@ model Business {
   /// B2: new businesses get SG; the ones that existed before keep DC.
   docPrefix    String       @default("SG") @map("doc_prefix")
   modesConfig  Json         @default("{}") @map("modes_config")
-  configuredAt DateTime?    @map("configured_at") @db.Timestamptz(3)
+  configuredAt         DateTime?    @map("configured_at") @db.Timestamptz(3)
+  publicCatalogEnabled Boolean      @default(false) @map("public_catalog_enabled")
+  publicCatalogToken   String?      @unique @map("public_catalog_token")
 
   memberships          BusinessMembership[]
   products             Product[]
@@ -255,6 +257,7 @@ model Product {
   businessId    String      @map("business_id") @db.Uuid
   name          String
   category      String      @default("General")
+  description   String?
   price         BigInt
   avgCost       BigInt      @map("avg_cost")
   stock         Int
