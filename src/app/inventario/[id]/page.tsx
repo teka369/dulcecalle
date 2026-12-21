@@ -15,7 +15,7 @@ import { RowGroup, RowGroupNote } from "@/components/ui/RowGroup";
 import { Row } from "@/components/ui/Row";
 import { StateBlock } from "@/components/ui/StateBlock";
 import { ListErrorState } from "@/components/ui/ListErrorState";
-import { SkeletonHero, SkeletonRows } from "@/components/ui/Skeleton";
+import { SkeletonHero, SkeletonSheet } from "@/components/ui/Skeleton";
 import { ProductThumbnail } from "@/components/product/ProductThumbnail";
 import { primaryImageUrl } from "@/data/media/urls";
 import { canPrepareFrom, dmy, inventoryValue, isCombo, isLowStock, moveDelta, moveMeta, units } from "@/components/inventory/inventory";
@@ -101,9 +101,9 @@ export default function ProductoFichaPage() {
 
   if (!ready) {
     return (
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col">
         <SkeletonHero title="Producto" />
-        <SkeletonRows />
+        <SkeletonSheet rows={3} />
       </div>
     );
   }

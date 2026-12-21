@@ -305,23 +305,32 @@
   --nav-active-ink: var(--bg);
 }
 
-/* Inicio header only (HeroBlock `arcs`): faint concentric arcs from the top-right corner.
-   Pure CSS, decorative, behind the content, no animation. The area below the header stays clean. */
-:root { --hero-arc-line: rgb(255 255 255 / 0.04); --hero-arc-step: 26px; }
-[data-mode="dark"] { --hero-arc-line: rgb(255 255 255 / 0.03); }
+/* Inicio header only (HeroBlock arcs): concentric arcs from the top-right corner of the COLUMN.
+   Pure CSS, decorative, behind the content, no animation. The area below the header stays clean.
+   --col-w is set by the shell (SHELL_COLUMN); the hero is full-bleed (.bleed-x), so the arc origin is
+   anchored to the column corner, not the viewport corner. */
+.bleed-x { margin-inline: calc(50% - 50vw); padding-inline: calc(50vw - 50%); }
+
+:root { --hero-arc-line: rgb(255 255 255 / 0.12); --hero-arc-step: 28px; --hero-arc-size: 20rem; }
+[data-mode="dark"] { --hero-arc-line: rgb(255 255 255 / 0.10); }
+@media (min-width: 48rem) { :root { --hero-arc-step: 30px; --hero-arc-size: 24rem; } }
+@media (min-width: 80rem) { :root { --hero-arc-step: 32px; --hero-arc-size: 28rem; } }
 
 .hero-block--arcs { position: relative; isolation: isolate; overflow: hidden; }
 @supports (mask-image: radial-gradient(#000, transparent)) or (-webkit-mask-image: radial-gradient(#000, transparent)) {
   .hero-block--arcs::before {
     content: ""; position: absolute; top: 0; right: 0; z-index: -1; pointer-events: none;
-    width: min(52%, 15rem); aspect-ratio: 1;
-    background: repeating-radial-gradient(circle at 100% 0, transparent 0 calc(var(--hero-arc-step) - 1px),
-                var(--hero-arc-line) calc(var(--hero-arc-step) - 1px) var(--hero-arc-step));
-    -webkit-mask-image: radial-gradient(circle farthest-side at 100% 0, #000 0, rgb(0 0 0 / .65) 30%, rgb(0 0 0 / .2) 60%, transparent 85%);
-            mask-image: radial-gradient(circle farthest-side at 100% 0, #000 0, rgb(0 0 0 / .65) 30%, rgb(0 0 0 / .2) 60%, transparent 85%);
+    --arc-x: max(0px, calc((100vw - var(--col-w, 100vw)) / 2));
+    width: calc(var(--hero-arc-size) + var(--arc-x)); height: var(--hero-arc-size);
+    background: repeating-radial-gradient(circle at calc(100% - var(--arc-x)) 0,
+                transparent 0 calc(var(--hero-arc-step) - 1.5px),
+                var(--hero-arc-line) calc(var(--hero-arc-step) - 1.5px) var(--hero-arc-step));
+    -webkit-mask-image: radial-gradient(circle var(--hero-arc-size) at calc(100% - var(--arc-x)) 0, #000 0, rgb(0 0 0 / .85) 18%, rgb(0 0 0 / .45) 38%, rgb(0 0 0 / .12) 58%, transparent 76%);
+            mask-image: radial-gradient(circle var(--hero-arc-size) at calc(100% - var(--arc-x)) 0, #000 0, rgb(0 0 0 / .85) 18%, rgb(0 0 0 / .45) 38%, rgb(0 0 0 / .12) 58%, transparent 76%);
   }
 }
 @media (forced-colors: active), (prefers-contrast: more) { .hero-block--arcs::before { display: none; } }
+[data-theme="contraste"] .hero-block--arcs::before { display: none; }
 
 /* Closed themes: full scheme, ignore data-mode (declared after dark rules). */
 [data-theme="cacao"],

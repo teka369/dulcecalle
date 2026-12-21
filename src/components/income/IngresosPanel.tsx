@@ -14,7 +14,9 @@ import { INCOME_METHODS, type IncomeMethod, type RemoteIncomeEntry, type RemoteI
 import { INCOME_COPY } from "@/domain/income";
 import { formatCop } from "@/domain/money";
 import { errorText } from "@/domain/ux/user-message";
+import { useMediaQuery } from "@/components/ui/use-media-query";
 import { IncomeEntryCard } from "./IncomeEntryCard";
+import { IncomeEntryTable } from "./IncomeEntryTable";
 import { IncomeEntryDetail } from "./IncomeEntryDetail";
 import { IncomeEntryForm } from "./IncomeEntryForm";
 
@@ -36,6 +38,7 @@ const inputCls = "min-h-11 w-full rounded-[var(--r-md)] border border-border bg-
 /** B7 §9 — Ingresos (ledger): filters, totals of the filter, list grouped by day with the B6 stripe. Online only. */
 export function IngresosPanel() {
   const online = useOnline();
+  const wide = useMediaQuery("(min-width: 48rem)");
   const { today } = useBusinessToday();
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -110,11 +113,11 @@ export function IngresosPanel() {
               {INCOME_COPY.online}
             </p>
           ) : null}
-          <div className="grid grid-cols-2 gap-2">
-            <Button type="button" onClick={() => setForm({ correcting: null })} disabled={!online}>
+          <div className="grid grid-cols-2 gap-2 md:flex md:justify-start">
+            <Button type="button" className="md:w-auto md:px-6" onClick={() => setForm({ correcting: null })} disabled={!online}>
               + {INCOME_COPY.add}
             </Button>
-            <Button type="button" variant="secondary" onClick={exportCsv} disabled={!online || exporting}>
+            <Button type="button" variant="secondary" className="md:w-auto md:px-6" onClick={exportCsv} disabled={!online || exporting}>
               {exporting ? "Exportando…" : INCOME_COPY.export}
             </Button>
           </div>
@@ -132,9 +135,9 @@ export function IngresosPanel() {
             </p>
           ) : null}
 
-          <details className="rounded-[var(--r-md)] border border-border bg-surface p-3" open={filtered}>
+          <details className="rounded-[var(--r-md)] border border-border bg-surface p-3" open={filtered || wide}>
             <summary className="min-h-11 cursor-pointer content-center text-sm font-semibold text-ink">Filtros{filtered ? " (activos)" : ""}</summary>
-            <div className="mt-2 grid grid-cols-2 gap-2" role="group" aria-label="Filtros">
+            <div className="mt-2 grid grid-cols-2 gap-2 md:grid-cols-4" role="group" aria-label="Filtros">
               <label className="flex flex-col gap-1 text-xs text-ink-muted">
                 Desde
                 <input type="date" value={from} max={to || today} onChange={(e) => setFrom(e.target.value)} className={inputCls} />
@@ -154,7 +157,7 @@ export function IngresosPanel() {
                   ))}
                 </select>
               </label>
-              <div className="col-span-2 flex flex-wrap gap-2" role="group" aria-label="Medio">
+              <div className="col-span-2 flex flex-wrap gap-2 md:col-span-4" role="group" aria-label="Medio">
                 {(["", ...INCOME_METHODS] as const).map((m) => (
                   <button
                     key={m || "todos"}
@@ -170,7 +173,7 @@ export function IngresosPanel() {
               {filtered ? (
                 <button
                   type="button"
-                  className="col-span-2 min-h-11 text-left text-sm font-semibold underline"
+                  className="col-span-2 min-h-11 text-left text-sm font-semibold underline md:col-span-4"
                   onClick={() => {
                     setFrom("");
                     setTo("");
@@ -217,11 +220,14 @@ export function IngresosPanel() {
           ) : null}
 
           {data && data.entries.length > 0 ? (
+            wide ? (
+              <IncomeEntryTable groups={groups} today={today} onOpen={setOpenId} />
+            ) : (
             <div className="flex flex-col gap-3" aria-label="Lista de ingresos">
               {groups.map((g, gi) => (
                 <section key={g.key} className="flex flex-col gap-2">
                   <DayGroupHead businessDate={g.key} today={today} legend={gi === 0} />
-                  <div className="grid gap-2 md:grid-cols-2">
+                  <div className="grid gap-2">
                     {g.rows.map((e) => (
                       <IncomeEntryCard key={e.id} entry={e} onOpen={() => setOpenId(e.id)} />
                     ))}
@@ -229,6 +235,7 @@ export function IngresosPanel() {
                 </section>
               ))}
             </div>
+            )
           ) : null}
           {!data && online && !error ? <p className="text-sm text-ink-muted">Cargando…</p> : null}
         </div>

@@ -22,5 +22,5 @@ export function registrationAdminEmail(env: NodeJS.ProcessEnv = process.env): st
 
 export function appPublicUrl(env: NodeJS.ProcessEnv = process.env): string {
   const value = env.APP_PUBLIC_URL?.trim().replace(/\/+$/, "");
-  return value || "https://dulcecalle.vercel.app";
+  return value || "https://ventikaa.vercel.app";
 }

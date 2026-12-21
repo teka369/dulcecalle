@@ -56,7 +56,7 @@ export function CustomerPicker({
       )}
 
       {open && (
-        <div className="fixed inset-0 z-[80] flex items-end justify-center">
+        <div className="fixed inset-0 z-[80] flex items-end justify-center md:items-center">
           <button
             type="button"
             aria-label="Cerrar"
@@ -67,7 +67,7 @@ export function CustomerPicker({
             role="dialog"
             aria-modal="true"
             aria-label="Selecciona cliente"
-            className="relative flex max-h-[80dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-[28px] bg-bg pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+            className="relative flex max-h-[80dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-[28px] md:rounded-[28px] bg-bg pb-[max(0.75rem,env(safe-area-inset-bottom))]"
           >
             <div className="bg-hero px-4 pb-4 pt-4 text-on-hero">
               <p className="text-base font-semibold">Selecciona cliente</p>

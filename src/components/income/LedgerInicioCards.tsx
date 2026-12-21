@@ -49,7 +49,7 @@ export function LedgerInicioCards() {
     };
   }, [online, today]);
   return (
-    <div className="flex flex-col gap-2" data-testid="ledger-inicio">
+    <div className="flex flex-col gap-2 md:col-span-2 md:max-w-3xl" data-testid="ledger-inicio">
       <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2">
         <Card title="Hoy" t={day} testId="ledger-card-hoy" />
         <Card title="Este mes" t={month} testId="ledger-card-mes" />

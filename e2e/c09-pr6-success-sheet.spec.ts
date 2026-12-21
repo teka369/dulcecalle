@@ -9,7 +9,7 @@ import { C0, CUS, installFakeApi, PROD, readiness, type Fake } from "./fixtures"
  */
 const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota" }).format(new Date());
 const RID = (n: number) => `00000000-0000-4000-8000-${String(9000 + n).padStart(12, "0")}`;
-const LINK_URL = "https://dulcecalle.vercel.app/cliente/comprobante/tok_QA-123";
+const LINK_URL = "https://ventikaa.vercel.app/cliente/comprobante/tok_QA-123";
 
 type Seen = { linkPosts: Array<{ path: string; key: string | null }> };
 

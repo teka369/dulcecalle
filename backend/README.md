@@ -13,7 +13,7 @@ Blueprint: [`../render.yaml`](../render.yaml). Creates:
 - Web: `dulcecalle-teka369` → `https://dulcecalle-teka369.onrender.com`
 - Postgres 16 free: `dulcecalle-db` (expires after **30 days** on the free plan)
 
-JWT secrets are generated on first deploy. CORS allows `https://dulcecalle.vercel.app`.
+JWT secrets are generated on first deploy. CORS allows `https://ventikaa.vercel.app`.
 
 Health: `GET /v1/health` → `{ ok: true, db: "up" }`.
 

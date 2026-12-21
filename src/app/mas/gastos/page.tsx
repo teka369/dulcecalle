@@ -11,7 +11,7 @@ import { Sheet } from "@/components/ui/Sheet";
 import { SectionHead } from "@/components/ui/SectionHead";
 import { RowGroup, RowGroupNote } from "@/components/ui/RowGroup";
 import { Row } from "@/components/ui/Row";
-import { SkeletonHero, SkeletonRows } from "@/components/ui/Skeleton";
+import { SkeletonHero, SkeletonSheet } from "@/components/ui/Skeleton";
 import { GASTOS_OFFLINE_NOCACHE, cashOfflineView, cashPageGate, sumAmounts } from "@/components/cash/cash";
 import { StateBlock } from "@/components/ui/StateBlock";
 import { useSync } from "@/store/syncStore";
@@ -56,9 +56,9 @@ export default function GastosPage() {
 
   if (!ready) {
     return (
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col">
         <SkeletonHero title={CASH_COPY.masGastos} />
-        <SkeletonRows />
+        <SkeletonSheet rows={3} />
       </div>
     );
   }

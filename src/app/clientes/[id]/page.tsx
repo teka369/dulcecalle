@@ -16,7 +16,7 @@ import { Sheet } from "@/components/ui/Sheet";
 import { SectionHead } from "@/components/ui/SectionHead";
 import { QuickTiles } from "@/components/ui/QuickTiles";
 import { StateBlock } from "@/components/ui/StateBlock";
-import { SkeletonHero, SkeletonRows } from "@/components/ui/Skeleton";
+import { SkeletonHero, SkeletonSheet } from "@/components/ui/Skeleton";
 import { formatCop } from "@/domain/money";
 import { getCachedCustomer } from "@/data/pwa/catalog";
 import { ApiError } from "@/data/errors";
@@ -106,9 +106,9 @@ export default function ClienteFichaPage() {
 
   if (!ready) {
     return (
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col">
         <SkeletonHero title="Cliente" />
-        <SkeletonRows />
+        <SkeletonSheet rows={3} />
       </div>
     );
   }

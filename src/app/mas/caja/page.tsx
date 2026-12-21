@@ -14,7 +14,7 @@ import { RowGroup, RowGroupNote } from "@/components/ui/RowGroup";
 import { Row } from "@/components/ui/Row";
 import { AmountField, amountInputInvalid } from "@/components/ui/AmountField";
 import { StateBlock } from "@/components/ui/StateBlock";
-import { SkeletonHero, SkeletonRows } from "@/components/ui/Skeleton";
+import { SkeletonHero, SkeletonSheet } from "@/components/ui/Skeleton";
 import { ActionBar, ACTION_BAR_SPACE } from "@/components/ui/ActionBar";
 import { ActionToast } from "@/components/ui/ActionToast";
 import { usePrefill } from "@/components/ui/use-prefill";
@@ -142,9 +142,9 @@ export default function CajaPage() {
 
   if (!ready || !summary) {
     return (
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col">
         <SkeletonHero title={CASH_COPY.titleCaja} />
-        <SkeletonRows />
+        <SkeletonSheet rows={3} />
       </div>
     );
   }

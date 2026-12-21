@@ -11,7 +11,7 @@ import { Row } from "@/components/ui/Row";
 import { AmountField, amountInputInvalid } from "@/components/ui/AmountField";
 import { ChoiceSegmented } from "@/components/ui/ChoiceSegmented";
 import { StateBlock } from "@/components/ui/StateBlock";
-import { SkeletonHero, SkeletonRows } from "@/components/ui/Skeleton";
+import { SkeletonHero, SkeletonSheet } from "@/components/ui/Skeleton";
 import { ActionBar } from "@/components/ui/ActionBar";
 import { kindLabel, moveSign, shortDay } from "@/components/cash/cash";
 import { formatCop } from "@/domain/money";
@@ -127,9 +127,9 @@ export default function GestionarCajaDetailPage() {
 
   if (!detail) {
     return (
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col">
         <SkeletonHero title="Caja" />
-        <SkeletonRows />
+        <SkeletonSheet rows={3} />
       </div>
     );
   }

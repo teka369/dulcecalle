@@ -23,7 +23,7 @@ import { RowGroup, RowGroupNote } from "@/components/ui/RowGroup";
 import { Row } from "@/components/ui/Row";
 import { StateBlock } from "@/components/ui/StateBlock";
 import { ListErrorState } from "@/components/ui/ListErrorState";
-import { SkeletonHero, SkeletonRows } from "@/components/ui/Skeleton";
+import { SkeletonHero, SkeletonSheet } from "@/components/ui/Skeleton";
 
 export default function ProveedorFichaPage() {
   const offlineBand = useOfflineBand();
@@ -68,9 +68,9 @@ export default function ProveedorFichaPage() {
 
   if (!ready) {
     return (
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col">
         <SkeletonHero title="Proveedor" />
-        <SkeletonRows />
+        <SkeletonSheet rows={3} />
       </div>
     );
   }

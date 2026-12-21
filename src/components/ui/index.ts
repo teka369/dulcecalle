@@ -20,6 +20,6 @@ export { ChoiceSegmented, type Choice, type ChoiceSegmentedProps } from "./Choic
 export { AmountField, digitsOnly, type AmountFieldProps } from "./AmountField";
 export { ActionBar, ACTION_BAR_SPACE, type ActionBarProps } from "./ActionBar";
 export { StateBlock, type StateBlockProps } from "./StateBlock";
-export { SkeletonHero, SkeletonRows } from "./Skeleton";
+export { SkeletonHero, SkeletonRows, SkeletonSheet } from "./Skeleton";
 export { PendingBadge } from "./StatusBadge";
 export { GlyphIcon, Chevron, Cloud, type Glyph } from "./icons";

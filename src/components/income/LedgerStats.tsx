@@ -83,7 +83,7 @@ export function LedgerStats() {
                   </Link>
                 </p>
               ) : null}
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
                 <Kpi label="Bruto" value={formatCop(t.grossCOP)} prev={variation(t.grossCOP, p.grossCOP)} testId="kpi-bruto" />
                 <Kpi label="Impuestos" value={formatCop(t.taxCOP)} prev={variation(t.taxCOP, p.taxCOP)} testId="kpi-impuestos" />
                 <Kpi label="Neto" value={formatCop(t.netCOP)} prev={variation(t.netCOP, p.netCOP)} testId="kpi-neto" />

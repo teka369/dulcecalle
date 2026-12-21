@@ -172,7 +172,7 @@ export function FashionQuickSale() {
         </p>
       ) : null}
 
-      <div className="grid grid-cols-2 gap-2 p-4 md:grid-cols-3 lg:grid-cols-5" aria-label="Productos">
+      <div className="grid grid-cols-2 gap-2 p-4 md:grid-cols-3 xl:grid-cols-5" aria-label="Productos">
         {shown.length === 0 ? (
           <p className="col-span-full text-sm text-ink-muted">{sellable.length === 0 ? "Aún no tienes productos." : `Nada con «${query.trim()}».`}</p>
         ) : (
@@ -200,7 +200,7 @@ export function FashionQuickSale() {
       </div>
 
       {open ? (
-        <div role="dialog" aria-label={open.name} className="fixed inset-x-0 bottom-0 z-30 flex max-h-[85dvh] flex-col gap-3 overflow-y-auto rounded-t-2xl border-t border-border bg-surface p-4 shadow-lg">
+        <div role="dialog" aria-label={open.name} className="fixed inset-x-0 bottom-0 z-30 flex max-h-[85dvh] flex-col gap-3 overflow-y-auto rounded-t-2xl border-t border-border bg-surface p-4 shadow-lg md:inset-x-auto md:left-1/2 md:w-[min(48rem,100%)] md:-translate-x-1/2 md:border">
           <div className="flex gap-3">
             <ProductImageView secureUrl={primaryImageUrl(open.images)} alt={open.name} className="h-32 w-24 shrink-0" variant="detail" />
             <div className="flex min-w-0 flex-1 flex-col">
@@ -280,7 +280,7 @@ export function FashionQuickSale() {
       ) : null}
 
       {lines.length > 0 && !open ? (
-        <div className="fixed inset-x-0 bottom-0 z-20 flex flex-col gap-2 border-t border-border bg-surface p-4 shadow-lg" aria-label="Carrito">
+        <div className="fixed inset-x-0 bottom-0 z-20 flex flex-col gap-2 border-t border-border bg-surface p-4 shadow-lg md:inset-x-auto md:left-1/2 md:w-[min(48rem,100%)] md:-translate-x-1/2 md:rounded-t-2xl md:border" aria-label="Carrito">
           <ul className="flex max-h-40 flex-col gap-1 overflow-y-auto text-sm">
             {lines.map((l) => (
               <li key={l.key} className="flex items-center justify-between gap-2">

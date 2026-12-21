@@ -67,12 +67,14 @@ export function LayawaysPanel() {
       <Sheet>
         <div className="flex flex-col gap-3">
           {selected ? (
-            <LayawayDetail
-              layaway={selected}
-              online={online}
-              onBack={() => setOpenId(null)}
-              onChange={(n) => setRows((prev) => (prev ?? []).map((x) => (x.id === n.id ? n : x)))}
-            />
+            <div className="mx-auto w-full max-w-2xl">
+              <LayawayDetail
+                layaway={selected}
+                online={online}
+                onBack={() => setOpenId(null)}
+                onChange={(n) => setRows((prev) => (prev ?? []).map((x) => (x.id === n.id ? n : x)))}
+              />
+            </div>
           ) : (
             <>
               {!online ? <OfflineLayawayNotice /> : null}
@@ -112,7 +114,7 @@ export function LayawaysPanel() {
                   {groups.map((g, gi) => (
                     <section key={g.key} className="flex flex-col gap-2">
                       <DayGroupHead businessDate={g.key} today={today} legend={gi === 0} />
-                      <div className="grid gap-2 md:grid-cols-2 lg:grid-cols-3">
+                      <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
                         {g.rows.map((l) => (
                           <LayawayCard key={l.id} layaway={l} onOpen={() => setOpenId(l.id)} />
                         ))}

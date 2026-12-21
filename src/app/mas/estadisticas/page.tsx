@@ -99,32 +99,42 @@ function SalesStatsPage() {
         ) : null}
       </HeroBlock>
 
-      <Sheet>
-        {loading ? <SkeletonRows /> : null}
+      <Sheet cols={2}>
+        {loading ? (
+          <div className="md:col-span-2">
+            <SkeletonRows />
+          </div>
+        ) : null}
         {!loading && error ? (
-          <StateBlock
-            kind="error"
-            title={STATS_COPY.errorLoad}
-            action={
-              <Button type="button" variant="primary" onClick={() => void refresh(period)}>
-                {STATS_COPY.reintentar}
-              </Button>
-            }
-          />
+          <div className="md:col-span-2">
+            <StateBlock
+              kind="error"
+              title={STATS_COPY.errorLoad}
+              action={
+                <Button type="button" variant="primary" onClick={() => void refresh(period)}>
+                  {STATS_COPY.reintentar}
+                </Button>
+              }
+            />
+          </div>
         ) : null}
         {ok ? (
           <>
-            {stats.emptyPeriod ? <StateBlock kind="empty" title={STATS_COPY.emptyPeriodo} /> : null}
+            {stats.emptyPeriod ? (
+              <div className="md:col-span-2">
+                <StateBlock kind="empty" title={STATS_COPY.emptyPeriodo} />
+              </div>
+            ) : null}
 
-            <section className="flex flex-col gap-2">
+            <section className="flex flex-col gap-2 md:col-span-2">
               <SectionHead title="Dinero" />
-              <div className="grid grid-cols-2 overflow-hidden rounded-[var(--r-lg)] border border-border bg-surface">
+              <div className="grid grid-cols-2 md:grid-cols-3 overflow-hidden rounded-[var(--r-lg)] border border-border bg-surface">
                 {dineroCells(stats)
                   .filter((c) => (c.key === "porCobrar" ? credit : c.key === "inverti" ? inventory : true))
                   .map((c, i) => (
                   <div
                     key={c.key}
-                    className={`flex min-w-0 flex-col gap-1 p-3 ${i % 2 ? "border-l border-border" : ""} ${i > 1 ? "border-t border-border" : ""}`}
+                    className={`flex min-w-0 flex-col gap-1 p-3 ${i % 2 ? "border-l border-border" : ""} ${i > 1 ? "border-t border-border" : ""} md:border-l-0 md:border-t-0 md:[&:nth-child(3n+2)]:border-l md:[&:nth-child(3n+3)]:border-l md:[&:nth-child(n+4)]:border-t md:border-border`}
                   >
                     <span className="text-xs font-semibold uppercase tracking-wide text-ink-muted">{c.label}</span>
                     <span className="truncate text-lg font-semibold tabular-nums text-ink">{formatCop(c.value)}</span>
@@ -191,7 +201,7 @@ function SalesStatsPage() {
             ) : null}
 
             {modeAllows(mode, "caja") ? (
-            <Link href="/mas/caja" className="min-h-11 text-center text-sm font-semibold text-ink underline underline-offset-2">
+            <Link href="/mas/caja" className="min-h-11 text-center md:col-span-2 text-sm font-semibold text-ink underline underline-offset-2">
               {STATS_COPY.irACaja}
             </Link>
             ) : null}
