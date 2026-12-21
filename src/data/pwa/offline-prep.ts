@@ -20,6 +20,7 @@ import {
   listCachedSuppliers,
 } from "./catalog";
 import { formatStorageProbeDetail, readOriginStorage } from "./origin-storage";
+import { QUOTA_EXCEEDED_MESSAGE, freeExpendableCaches, isQuotaExceededError } from "./storage-priority";
 import {
   DASHBOARD_SNAPSHOT_KIND,
   loadDashboardWithOfflineFallback,
@@ -295,7 +296,7 @@ async function checkServiceWorker(): Promise<string> {
 }
 
 async function checkStorage(): Promise<string> {
-  // Measure only. persist() is reserved for the explicit button on /sincronizacion.
+  // Measure only. persist() belongs to storage-persistence.ts (automatic, once) and the retry button in Más → Datos.
   const snapshot = await readOriginStorage();
   return formatStorageProbeDetail(snapshot);
 }
@@ -463,13 +464,26 @@ async function runPreparationInternal(
         onProgress?.({ key: def.key, status: "done", error: null, detail: "Ya preparado", completed, total: defs.length });
         continue;
       }
-      await def.run();
+      try {
+        await def.run();
+      } catch (first) {
+        // Out of space: drop only the rebuildable caches (rank 5), then retry
+        // this step once. Outbox, drafts and local data are never deleted.
+        if (!isQuotaExceededError(first)) throw first;
+        const scope = typeof window === "undefined" ? undefined : (window as unknown as { caches?: CacheStorage });
+        await freeExpendableCaches(scope?.caches);
+        await def.run();
+      }
       completed += 1;
       const detail = detailOf(def.key);
       records.push({ key: def.key, status: "done", error: null, finishedAt: Date.now(), detail });
       onProgress?.({ key: def.key, status: "done", error: null, detail, completed, total: defs.length });
     } catch (e) {
-      const message = e instanceof Error && e.message ? e.message : "No se pudo preparar.";
+      const message = isQuotaExceededError(e)
+        ? QUOTA_EXCEEDED_MESSAGE
+        : e instanceof Error && e.message
+          ? e.message
+          : "No se pudo preparar.";
       records.push({ key: def.key, status: "failed", error: message, finishedAt: Date.now() });
       onProgress?.({ key: def.key, status: "failed", error: message, completed, total: defs.length });
     }

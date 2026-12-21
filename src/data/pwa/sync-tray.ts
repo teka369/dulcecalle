@@ -41,10 +41,10 @@ export type EnrichedTrayItem = TrayItem & {
 };
 
 export function orphanLocalNote(label: string): string {
-  return `Dependía de «${label}», que se descartó y nunca llegó al servidor, así que no se puede enviar. Descártalo y vuelve a crearlo.`;
+  return `Dependía de «${label}», que se descartó y nunca llegó a tu cuenta, así que no se puede enviar. Descártalo y vuelve a crearlo.`;
 }
 export const ORPHAN_LOCAL_UNKNOWN_PARENT_NOTE =
-  "Dependía de una operación que se descartó y nunca llegó al servidor, así que no se puede enviar. Descártalo y vuelve a crearlo.";
+  "Dependía de una operación que se descartó y nunca llegó a tu cuenta, así que no se puede enviar. Descártalo y vuelve a crearlo.";
 export const ORPHAN_UNDETERMINED_NOTE =
   "Dependía de una operación que se descartó. No podemos confirmar si se puede enviar sin ella, así que por seguridad solo se puede descartar. Descártalo y vuelve a crearlo.";
 

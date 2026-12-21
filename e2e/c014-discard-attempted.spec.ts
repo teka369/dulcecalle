@@ -10,7 +10,7 @@ const REJECTED_ID = "00000000-0000-4000-8000-00000000c140";
 const SALE_ID = "00000000-0000-4000-8000-00000000c147";
 const REQUEST_ID = "00000000-0000-4000-8000-00000000c149";
 const WARNING =
-  "Ya se intentó enviar. Puede que haya llegado al servidor: revisa antes de registrarla de nuevo.";
+  "Ya se intentó enviar. Puede que haya llegado a tu cuenta: revisa antes de registrarla de nuevo.";
 
 async function ready(page: Page) {
   await page.goto("/");

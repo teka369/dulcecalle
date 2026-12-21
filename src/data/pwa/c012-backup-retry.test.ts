@@ -91,14 +91,14 @@ describe("C01.2 — a server trace survives a transient 4xx (C011-INV-02)", () =
     expect(failed?.lastError).toBe("Datos inválidos.");
   });
 
-  it("pending traces are counted as «respaldos pendientes»", async () => {
+  it("pending traces are counted as «registros por confirmar»", async () => {
     await rejectedWithTrace();
     await syncStore.refresh();
     const counts = syncStore.getSnapshot().counts;
     expect(counts.backups).toBe(1);
-    expect(backupsPendingText(1)).toBe("1 respaldo pendiente");
-    expect(backupsPendingText(2)).toBe("2 respaldos pendientes");
-    expect(syncPillLabel(true, { pending: 0, active: 0, failed: 0, permanent: 0, total: 0, backups: 2 }, null)).toBe("○ 2 respaldos pendientes");
+    expect(backupsPendingText(1)).toBe("1 registro por confirmar");
+    expect(backupsPendingText(2)).toBe("2 registros por confirmar");
+    expect(syncPillLabel(true, { pending: 0, active: 0, failed: 0, permanent: 0, total: 0, backups: 2 }, null)).toBe("○ 2 registros por confirmar");
   });
   it("C012-INV-01: a failing trace does not hold back a later expense in the same run", async () => {
     const { trace } = await rejectedWithTrace();

@@ -10,7 +10,7 @@ VENTIKA es una PWA (Next.js App Router + NestJS) para llevar ventas, inventario,
 - **VENTIKA** es el nombre de la plataforma. Aparece en el login, el registro, la ayuda y el material de la plataforma. No representa una tienda específica.
 - **Cada negocio conserva su propio nombre y logo.** Después de entrar a un negocio, sus pantallas, su catálogo compartido y sus comprobantes muestran el nombre y el logo de ESE negocio, no los de VENTIKA.
 - Lineamientos de marca, paleta y archivos del logo: [VENTIKA-BRAND.md](VENTIKA-BRAND.md).
-- Los identificadores técnicos (repositorio `teka369/dulcecalle`, servicio de Render `dulcecalle-teka369`, dominio de Vercel `dulcecalle.vercel.app`, bases locales `dulcecalle` / `dulcecalle-local`, prefijo `DC` de documentos ya emitidos) conservan el nombre anterior. Cambiarlos rompería despliegues y datos existentes.
+- Los identificadores técnicos (servicio de Render `dulcecalle-teka369`, dominio de Vercel `dulcecalle.vercel.app`, bases locales `dulcecalle` / `dulcecalle-local`, prefijo `DC` de documentos ya emitidos) conservan el nombre anterior; el repositorio ya se llama `teka369/ventika`. Cambiarlos rompería despliegues y datos existentes.
 
 ## Qué puede hacer cada negocio (3 modos)
 
@@ -30,7 +30,7 @@ Los apartados no son una deuda: nunca aparecen en fiado, en «Por cobrar» ni en
 - **Aprobación opcional.** Solo se activa con `REGISTRATION_REQUIRE_APPROVAL=true` **y** SMTP configurado (`MAIL_HOST` y `MAIL_FROM`). Entonces la persona verifica su correo y un administrador de la plataforma aprueba la cuenta. Ver [REGISTRO.md](REGISTRO.md).
 - **Logos y fotos de producto:** se suben a Cloudinary (firmado desde el servidor). Sin las variables `CLOUDINARY_*` esa función no está disponible y el resto de la app sigue igual. Ver [PRODUCT_IMAGES.md](PRODUCT_IMAGES.md).
 
-[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/teka369/dulcecalle)
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/teka369/ventika)
 
 ## Stack
 
@@ -169,8 +169,11 @@ No se guardan tres valores independientes inconsistentes.
 
 La fuente de verdad es el **servidor** (Nest + PostgreSQL en Render). Este teléfono guarda una copia en IndexedDB (`dulcecalle-local`) para trabajar sin conexión, más la cola de envíos pendientes (outbox).
 
-- **Más → Datos:** preparar el dispositivo para trabajar sin conexión y cerrar sesión. Cerrar sesión no borra lo que ya está en el servidor.
-- **Sincronización** (`/sincronizacion`): lo que falta por enviar, lo que el servidor rechazó (con el motivo, **Corregir** o **Descartar**) y el espacio usado en el teléfono.
+- **Más → Datos:** la sección **Sincronización y almacenamiento** (control manual del envío, estado de la protección del dispositivo y espacio usado), la preparación para trabajar sin conexión y el cierre de sesión. Cerrar sesión no borra lo que ya está en tu cuenta.
+- **Preparación offline y sincronización automáticas.** Al iniciar sesión y cargar el negocio, el dispositivo se prepara solo para trabajar sin conexión (si ya está preparado, no vuelve a descargar nada; sin conexión no hace peticiones y retoma al volver internet) y envía lo pendiente a tu cuenta **en segundo plano, sin que la persona haga nada**. Solo aplica a Dulcería y Ropa y calzado: el **Registro de ingresos** trabaja con conexión y no descarga ni pide protección. En estado normal, Inicio no muestra «Listo» ni «En el servidor». Solo si hace falta atención (sin conexión, algo pendiente que tarda, un envío rechazado, preparación incompleta) aparece una píldora discreta que abre el detalle.
+- **Control manual:** **Más → Datos → Sincronización y almacenamiento** (`/mas/datos`; el detalle de pendientes está en `/sincronizacion`, «Ver pendientes y detalle»). Ahí se ve lo que falta por enviar, lo que se rechazó (con el motivo, **Corregir** o **Descartar**), el espacio usado y, si hace falta, se puede forzar el envío o **Actualizar preparación offline**.
+- **Protección del almacenamiento.** Después de iniciar sesión, la app pide **una sola vez** al navegador que no borre solo los datos de la app (`navigator.storage.persist()`); si ya estaba protegido no hace nada. En **Más → Datos** se ve el estado real: «**Protegido**» solo si el navegador lo confirmó, «**Sin protección**» si no, «**Sin confirmar**» si no se pudo comprobar y «**No disponible**» si el navegador no lo permite. El espacio se muestra como «Espacio usado en este dispositivo: ~124 MB de ~2,0 GB disponibles (aprox.)» y avisa cuando queda poco. Si no está protegido, el botón **Proteger mis datos en este dispositivo** (solo ahí) vuelve a pedirlo.
+- **Proteger no es una copia de seguridad.** Proteger evita que el dispositivo borre tus datos solo por falta de espacio. No impide que se pierdan si borras los datos del navegador o lo desinstalas: lo que aún no se envió se perdería. Lo que ya se envió sigue en tu cuenta.
 - Inicio vacío → **Cargar demo** (sigue existiendo; no se tocó en loop/v1).
 
 ## Estadísticas (S5)
@@ -213,6 +216,8 @@ npm run build
 Serwist precachea el *shell* (HTML/CSS/JS, `/offline`, icons, manifest). El negocio vive en PostgreSQL vía Nest; el service worker no guarda datos de negocio.
 
 Sin conexión (M6.5+): ventas, abonos, deuda inicial, devoluciones, clientes/proveedores nuevos, caja (abrir, aporte, retiro, gasto, cerrar), surtir, mermas y preparaciones se guardan en el outbox de este teléfono y se envían solas al volver la conexión, en orden (FIFO) y con la misma `Idempotency-Key` en cada reintento (nunca se duplican en el servidor). Con varias pestañas abiertas, una sola envía (Web Locks) y las demás se actualizan al terminar.
+
+La preparación del dispositivo (descargar lo necesario para trabajar sin conexión) y el envío del outbox ocurren en silencio y de forma automática. El control manual está en **Más → Datos → Sincronización y almacenamiento**. Tras iniciar sesión también se pide la protección del almacenamiento (ver «Datos: servidor + copia en este teléfono»); **proteger no es una copia de seguridad**.
 
 Si el servidor rechaza una operación de forma definitiva (4xx, p. ej. stock o validación), queda visible en Sincronización con el motivo; las operaciones que dependen de ella esperan, las independientes siguen. Ver [M6.md](M6.md).
 

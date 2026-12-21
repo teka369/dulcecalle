@@ -1,16 +1,14 @@
 "use client";
 
 import { useSync } from "@/store/syncStore";
-import { usePrep } from "@/store/prepStore";
 import { activityLabel } from "@/data/pwa/sync-tray";
 import {
   SyncOperationList,
-  formatDateTime,
   timeAgo,
   useSyncItems,
 } from "./sync-items";
 import { SyncStatusSummary } from "./SyncStatusSummary";
-import { StorageProtectionCard } from "./StorageProtectionCard";
+import Link from "next/link";
 
 export function SyncCenter() {
   const {
@@ -24,7 +22,6 @@ export function SyncCenter() {
     closeCenter,
     syncNow,
   } = useSync();
-  const { phase: prepPhase, lastReadyAt: prepReadyAt } = usePrep();
   const { items, loading } = useSyncItems();
 
   if (!centerOpen) return null;
@@ -61,15 +58,14 @@ export function SyncCenter() {
         lastDoneAt={lastDoneAt}
       />
 
-      <div className="mt-4">
-        <StorageProtectionCard />
-      </div>
-
-      {prepPhase === "ready" && prepReadyAt && (
-        <p className="mt-2 text-xs text-ink-muted">
-          Listo para trabajar sin conexión desde {formatDateTime(prepReadyAt)}
-        </p>
-      )}
+      {/* The storage protection and the offline preparation controls live in Más → Datos. */}
+      <Link
+        href="/mas/datos"
+        onClick={closeCenter}
+        className="mt-4 flex min-h-11 w-full items-center justify-center rounded-[var(--r-md)] border border-border bg-bg text-sm font-semibold text-ink"
+      >
+        Ver detalle y almacenamiento
+      </Link>
 
       {flushing && flushing.total > 0 && (
         <div className="mt-4">

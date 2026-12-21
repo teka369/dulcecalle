@@ -29,7 +29,7 @@ export function SyncStatusSummary({
       <p className="leading-snug">{copy.lead}</p>
       <ul className="grid grid-cols-1 gap-px overflow-hidden rounded-[var(--r-lg)] border border-border bg-border min-[420px]:grid-cols-3" aria-label="Estado de sincronización">
         <li className="bg-surface p-3">
-          <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">En el servidor</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">En tu cuenta</p>
           <p className="mt-1 leading-snug text-ink">{copy.server}</p>
         </li>
         <li className="bg-surface p-3">
@@ -43,7 +43,7 @@ export function SyncStatusSummary({
       </ul>
       {(counts.backups ?? 0) > 0 && (
         <p data-testid="backups-pending" className="text-xs text-warning">
-          {backupsPendingText(counts.backups ?? 0)}: la traza de lo rechazado o descartado todavía no está en el servidor.
+          {backupsPendingText(counts.backups ?? 0)}: el registro de lo rechazado o descartado aún no llegó a tu cuenta.
         </p>
       )}
       <p className="text-xs text-ink-muted">{lastCompletedSyncLine(lastDoneAt, clear)}</p>

@@ -91,7 +91,7 @@ export function DiscardedHistory({ refreshKey }: { refreshKey?: unknown }) {
               <p className="mt-1 text-xs">Reemplazada por {localRef(r.replacedBy, r.discardedAt)}</p>
             ) : null}
             <p className="mt-1 text-xs text-ink-muted" data-testid="history-backup">
-              {r.backup === "server" ? "Respaldada en el servidor" : r.backup === "other-device" ? "Registrada en otro dispositivo" : "Sin respaldar en el servidor todavía"}
+              {r.backup === "server" ? "Guardada en tu cuenta" : r.backup === "other-device" ? "Registrada en otro dispositivo" : "Sin respaldar en el servidor todavía"}
             </p>
             {r.backup === "local" && traces.get(r.operationId)?.status === "failed" ? (
               <div className="mt-2 flex flex-col gap-1">

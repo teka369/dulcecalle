@@ -8,6 +8,7 @@ import {
 import { resetLocalStoreSingleton } from "@/data/local/store";
 import { resetCatalogReadCache } from "@/data/local/read-cache";
 import { getPwaAuthSession } from "@/data/http/session";
+import { BRANDING_STORAGE_KEY } from "@/data/pwa/business-branding";
 import { prepStore } from "./prepStore";
 
 const BIZ = "11111111-1111-4111-8111-111111111111";
@@ -30,6 +31,17 @@ const api = {
 };
 
 vi.mock("@/data/pwa/api", () => ({ getPwaApi: () => api, getPrepPwaApi: () => api }));
+
+/** Business mode as the branding cache holds it once the business has loaded. */
+function seedMode(mode: string | null) {
+  const store = new Map<string, string>();
+  if (mode) store.set(BRANDING_STORAGE_KEY, JSON.stringify({ businessId: BIZ, mode }));
+  vi.stubGlobal("localStorage", {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, v),
+    removeItem: (k: string) => void store.delete(k),
+  });
+}
 
 function installStubs(online = true) {
   const stored = new Map<string, Response>();
@@ -70,6 +82,7 @@ describe("prepStore evaluate/start", () => {
     api.customers.list.mockResolvedValue([]);
     api.suppliers.list.mockResolvedValue([]);
     installStubs(true);
+    seedMode("candy");
   });
 
   it("stays idle without a business session", async () => {

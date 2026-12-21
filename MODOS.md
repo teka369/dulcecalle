@@ -44,4 +44,8 @@ Nuevo método de pago `Transferencia`, aditivo (`ALTER TYPE "PayMethod" ADD VALU
 
 ## Inicio en el celular
 
-El indicador de sincronización ya no flota sobre la lista «Fiados pendientes»: en Inicio va dentro del encabezado. En las demás pantallas sigue flotando sobre la barra como antes.
+En estado normal el encabezado de Inicio queda limpio: no muestra «Listo» ni «En el servidor». Solo si hace falta atención (sin conexión, algo pendiente que tarda, un envío rechazado, preparación incompleta) aparece una píldora discreta dentro del encabezado, que abre el detalle de pendientes; en las demás pantallas esa píldora flota sobre la barra solo en esos casos. El control manual (pendientes, último envío, reintentar, estado offline, actualizar preparación y protección del almacenamiento) vive en **Más → Datos → Sincronización y almacenamiento**.
+
+El **Registro de ingresos** (`ledger`) trabaja con conexión: no prepara el dispositivo para usar sin internet ni pide protección del almacenamiento. En Dulcería y Ropa y calzado ambas cosas ocurren solas al iniciar sesión.
+
+El encabezado verde de Inicio lleva unos arcos concéntricos muy suaves en la esquina superior derecha (solo ahí, solo decoración); el resto de la pantalla queda limpio.

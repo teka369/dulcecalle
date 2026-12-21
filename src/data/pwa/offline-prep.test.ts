@@ -119,7 +119,7 @@ describe("offline preparation", () => {
     const row = await runPreparation(BIZ);
     const storage = row.tasks.find((t) => t.key === "sys:storage");
     expect(storage?.status).toBe("done");
-    expect(storage?.detail).toBe("10.0 MB de 100.0 MB · protección: no");
+    expect(storage?.detail).toBe("10 MB de 100 MB · protección: no");
     expect(order).not.toContain("persist");
     expect(order).toContain("persisted");
     expect(order).toContain("estimate");

@@ -2,25 +2,30 @@ import type { SyncCounts } from "@/store/syncStore";
 
 /** Shown wherever discard is offered. Does not describe a data delete. */
 export const DISCARD_NOTICE =
-  "Descartar elimina este envío pendiente de este dispositivo. No deshace nada que ya esté guardado en el servidor. El registro puede seguir apareciendo en este teléfono hasta que los datos locales se actualicen o se eliminen mediante el flujo correspondiente.";
+  "Descartar borra este envío pendiente de este dispositivo. No deshace lo que ya está en tu cuenta. Puede seguir viéndose aquí hasta que se actualicen los datos.";
 
 /** C01 / INV-03 — the POST may already have landed on the server. */
 export const DISCARD_ATTEMPTED_WARNING =
-  "Ya se intentó enviar. Puede que haya llegado al servidor: revisa antes de registrarla de nuevo.";
+  "Ya se intentó enviar. Puede que haya llegado a tu cuenta: revisa antes de registrarla de nuevo.";
 
 export const NOT_A_BACKUP = "Esto no es una copia de seguridad.";
 
-/** C01.2 / C011-INV-02 — «1 respaldo pendiente» / «N respaldos pendientes». */
+/** C01.2 / C011-INV-02 — «1 registro por confirmar» / «N registros por confirmar». */
 export function backupsPendingText(n: number): string {
-  return n === 1 ? "1 respaldo pendiente" : `${n} respaldos pendientes`;
+  return n === 1 ? "1 registro por confirmar" : `${n} registros por confirmar`;
 }
 
+/**
+ * Status chip text, or null when everything is calm (online, nothing pending,
+ * nothing to review). A calm state shows no chip: Inicio stays clean and the
+ * manual controls live in Más → Datos. Errors and pending work always show.
+ */
 export function syncPillLabel(
   online: boolean,
   counts: SyncCounts,
   flushing: { completed: number; total: number } | null,
   authRequired = false,
-): string {
+): string | null {
   if (!online) {
     return counts.total > 0
       ? `○ Sin conexión · ${savedHere(counts.total)}`
@@ -42,7 +47,50 @@ export function syncPillLabel(
   if ((counts.backups ?? 0) > 0) {
     return `○ ${backupsPendingText(counts.backups ?? 0)}`;
   }
-  return "✓ En el servidor";
+  return null;
+}
+
+export type SyncPillTone = "danger" | "warning" | "neutral";
+
+/** danger: needs the person. warning: saved here, not confirmed yet. neutral: informational. */
+export function syncPillTone(
+  online: boolean,
+  counts: SyncCounts,
+  flushing: { completed: number; total: number } | null,
+  authRequired = false,
+): SyncPillTone {
+  if (!online) return "neutral";
+  if (authRequired) return "danger";
+  if (flushing && flushing.total > 0) return "neutral";
+  if (counts.permanent > 0) return "danger";
+  if (counts.total > 0 || (counts.backups ?? 0) > 0) return "warning";
+  return "neutral";
+}
+
+/**
+ * Online, sending fine, nothing failed: «N guardadas aquí» is expected for a moment
+ * right after a sale, so the chip waits a few seconds before showing.
+ */
+export function syncPillIsQuiet(
+  online: boolean,
+  counts: SyncCounts,
+  flushing: { completed: number; total: number } | null,
+  authRequired = false,
+): boolean {
+  return (
+    online &&
+    !authRequired &&
+    !(flushing && flushing.total > 0) &&
+    counts.total > 0 &&
+    counts.failed === 0 &&
+    counts.permanent === 0 &&
+    (counts.backups ?? 0) === 0
+  );
+}
+
+/** Screen-reader text: the label without the decorative glyph (✓ ! ↑ ○). */
+export function syncPillAriaLabel(label: string): string {
+  return `Ver pendientes: ${label.replace(/^[✓!↑○↻]\s*/, "")}`;
 }
 
 function savedHere(total: number): string {
@@ -112,7 +160,7 @@ export function syncPlaceCopy(input: {
   if (!online) {
     lead =
       counts.total > 0
-        ? "Sin conexión. Lo guardado aquí no se ha perdido. Se enviará cuando vuelva la conexión y todavía no está en el servidor."
+        ? "Sin conexión. Lo guardado aquí no se ha perdido. Se enviará cuando vuelva la conexión y todavía no está en tu cuenta."
         : "Sin conexión. No hay nada pendiente de enviar en este teléfono.";
   } else if (authRequired) {
     lead = "Entra para enviar lo guardado aquí. Nada se perdió en este teléfono.";
@@ -130,14 +178,14 @@ export function syncPlaceCopy(input: {
     ? "El envío está en curso. Lo que aún no termine sigue solo en este teléfono."
     : counts.total === 0 && !authRequired
       ? "No hay operaciones pendientes de enviar desde este dispositivo."
-      : "Lo que sigue pendiente todavía no está confirmado por el servidor.";
+      : "Lo que sigue pendiente todavía no está confirmado en tu cuenta.";
 
   const device =
     saved === 0
       ? "No hay operaciones esperando envío."
       : saved === 1
-        ? "1 operación guardada en este teléfono, sin confirmar por el servidor."
-        : `${saved} operaciones guardadas en este teléfono, sin confirmar por el servidor.`;
+        ? "1 operación guardada en este dispositivo, sin confirmar en tu cuenta."
+        : `${saved} operaciones guardadas en este dispositivo, sin confirmar en tu cuenta.`;
 
   const attention =
     counts.permanent === 0
@@ -166,7 +214,7 @@ export function syncOperationNotes(item: {
   const lines = [
     `Estado: ${status}`,
     `Creada: ${formatDateTime(item.localCreatedAt)}`,
-    `Intentos: ${item.attempts}`,
+    `Intentos de envío: ${item.attempts}`,
   ];
   if (item.status === "failed" && item.nextAttemptAt != null) {
     lines.push("Se reintentará automáticamente.");

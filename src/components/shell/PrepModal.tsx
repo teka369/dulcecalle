@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { usePrep } from "@/store/prepStore";
 import { useActiveBranding } from "@/components/brand/use-active-branding";
+import { BRANDING_CHANGED_EVENT } from "@/data/pwa/business-branding";
 import { resolveBranding } from "@/domain/branding/branding";
 
 const GROUP_TITLES = {
@@ -55,9 +56,15 @@ export function PrepModal() {
   const pathname = usePathname();
   useEffect(() => {
     void evaluate();
-    const onOnline = () => void evaluate();
+    // Connection back: resume now (skips the retry wait). Business loaded: its mode is known.
+    const onOnline = () => void evaluate({ force: true });
+    const onBusiness = () => void evaluate();
     window.addEventListener("online", onOnline);
-    return () => window.removeEventListener("online", onOnline);
+    window.addEventListener(BRANDING_CHANGED_EVENT, onBusiness);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener(BRANDING_CHANGED_EVENT, onBusiness);
+    };
   }, [evaluate, pathname]);
 
   useEffect(() => {

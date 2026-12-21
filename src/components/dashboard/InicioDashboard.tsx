@@ -152,7 +152,7 @@ function WeekChart({ days }: { days: WeekDay[] }) {
 
 /** Full-bleed hero shell shared by dashboard, skeleton and error states. */
 export function InicioHero({ children, busy }: { children: ReactNode; busy?: boolean }) {
-  return <HeroBlock busy={busy}>{children}</HeroBlock>;
+  return <HeroBlock busy={busy} arcs>{children}</HeroBlock>;
 }
 
 export function InicioDashboard({
@@ -229,8 +229,9 @@ export function InicioDashboard({
           </div>
           {show.cajaPill ? <HeroPill href={pill.href} label={pill.label} dot={pill.dot} /> : null}
         </header>
-        {/* B3: sync status sits inline here; on Inicio it never floats over the lists. */}
-        <div className="mt-3 flex flex-wrap items-center gap-2">
+        {/* Status chips only appear when something needs attention (pending, error, offline,
+            preparing). In the normal state this wrapper is empty and takes no space. */}
+        <div className="mt-3 flex flex-wrap items-center gap-2 empty:hidden">
           <SyncPill inline />
           <PrepIndicator inline />
         </div>

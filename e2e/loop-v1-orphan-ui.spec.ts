@@ -52,7 +52,7 @@ test("orphan row: chip not «En espera», copy says Descartar, focus in/out, AA 
   await trigger.click();
   const dialog = row.getByRole("alertdialog", { name: "¿Descartar este envío?" });
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText(/^.*Descartar elimina/);
+  await expect(dialog).toContainText(/^.*Descartar borra/);
   await expect(dialog).not.toContainText("No enviar");
   // Focus moved into the confirmation.
   expect(await dialog.evaluate((d) => d.contains(document.activeElement))).toBe(true);
