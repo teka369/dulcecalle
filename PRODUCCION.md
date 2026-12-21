@@ -2,6 +2,10 @@
 
 Compra → combo/insumo → preparación → producto terminado → venta/fi ado/devolución.
 
+## Disponibilidad por modo
+
+Combos, **Preparar** y las preparaciones existen **solo en modo `candy`** (Dulcería). En `fashion` el servidor responde 400 `PREPARATIONS_NOT_AVAILABLE_FOR_MODE` a `POST /preparations` y a crear (o cambiar a) un producto `kind=combo`, y la app no ofrece «Combo para preparar» ni el botón «Preparar». En `ledger` responde `INVENTORY_NOT_AVAILABLE_FOR_MODE`. Ver `MODOS.md`.
+
 ## Modelo
 
 - **Combo = `Product` con `sellable: false`.** Se compra con el flujo

@@ -44,6 +44,7 @@ Error envelope:
 | 503 | `MAIL_NOT_CONFIGURED` | el registro y el login ya no lo devuelven (el registro directo no usa correo). Queda en el catálogo de errores por compatibilidad |
 | 400 | `CREDIT_NOT_AVAILABLE_FOR_MODE` | B3: the active business is `fashion` or `ledger`: fiado/parcial sales, `applyCredit`, abonos (`POST customers/:id/payments`), `credit/apply`, `credit/refund`, payment `review`, `balance-check` and `initial-debts` |
 | 400 | `INVENTORY_NOT_AVAILABLE_FOR_MODE` | B3: the active business is `ledger`: product create/patch/archive/surtir/shrink/moves, product images, preparations, supplier create/patch and `suppliers/:id/surtidas` (product/supplier reads stay available) |
+| 400 | `PREPARATIONS_NOT_AVAILABLE_FOR_MODE` | Combos and preparations exist only in `candy`: in `fashion`, `POST /v1/preparations` and creating (or patching to) `kind=combo` → «Los combos y preparaciones solo están disponibles en modo Dulcería.». In `ledger` the same routes answer `INVENTORY_NOT_AVAILABLE_FOR_MODE` |
 | 400 | `VARIANTS_NOT_AVAILABLE_FOR_MODE` | B4: creating/editing/archiving sizes and colors (`products/:id/variants*`) outside `fashion` |
 | 400 | `VARIANT_REQUIRED` | B4: sale line, surtir or shrink without `variantId` on a product that has active variants |
 | 409 | `VARIANT_DUPLICATE` | B4: an active variant with the same size+color (case-insensitive) already exists |
@@ -123,14 +124,18 @@ Selector: header `X-Business-Id` must be a membership of the user. Do not send i
 
 **CreateProductDto** (client may send):
 
-- name, price, stock?, avgCost?, lowStockAt?, **gifted?**, requestId
+- name, price, stock?, avgCost?, lowStockAt?, **gifted?**, **category?** (≤ 60 chars; empty → `"General"`), **description?** (≤ 240 chars or `null`; empty → `null`), requestId
 
 Server sets: id, businessId, avgCost (0 if gifted), inicial move, **not** cash.
 
 Reject: stock>0 and avgCost<=0 and gifted≠true → `NEED_COST`.  
 Reject: client `id`, `businessId`.
 
-No PATCH stock. PATCH name/price/lowStockAt/sellable/kind only.
+No PATCH stock. PATCH name/category/description/price/lowStockAt/sellable/kind only (`category` and `description` follow the same limits and trimming as create; `description: null` clears it).
+
+Product JSON carries `description: string | null` (migration `20261221120000_fashion_public_catalog_and_description`). The API accepts `category` and `description` in any mode; the app only shows them in `fashion`.
+
+The gifted note written on the `inicial` move is now «Me lo regalaron» (older rows keep «Me lo regalaron / costo desconocido»; no data was rewritten). «No conozco el costo todavía» is a client choice, not an API flag: the product is created with `stock: 0`, no cost and `gifted` unset, and the units come later through `surtir` with their real cost.
 
 **Product kind (TICKET-A).** Every product JSON carries `kind: "standard" | "combo"`
 (clients must treat a missing `kind` as unknown — older servers).
@@ -141,7 +146,7 @@ No PATCH stock. PATCH name/price/lowStockAt/sellable/kind only.
   the portal catalog only lists `sellable=true AND kind=standard`.
 - `PATCH kind` → 409 `KIND_LOCKED` once the product has stock > 0 or any stock move
   (kind changes cost semantics). `PATCH {sellable:true}` on a combo → 400.
-- `POST /v1/preparations`: the source must be `kind=combo`, otherwise 400
+- `POST /v1/preparations` (and `kind=combo` on create/patch) is a `candy`-only feature: `fashion` → 400 `PREPARATIONS_NOT_AVAILABLE_FOR_MODE`; `ledger` → 400 `INVENTORY_NOT_AVAILABLE_FOR_MODE`. In `candy` the source must be `kind=combo`, otherwise 400
   "Solo se prepara desde un combo." Cost rules unchanged (lot value; excess rejected;
   weighted average on the target; same `Idempotency-Key` applies once).
 - Cost semantics stay keyed on `sellable=false` (lot value in `avgCost`), so legacy
@@ -167,6 +172,35 @@ No PATCH stock. PATCH name/price/lowStockAt/sellable/kind only.
 Product JSON carries `variants: [{ id, productId, size, color, sku, stock, archivedAt }]` (active only; `[]` without variants).
 `SaleLineDto.variantId?`, `SurtirDto.variantId?`, `ShrinkDto.variantId?`; sale/return lines and stock moves echo `variantId` only when set.
 Sale payload hash includes `variantId` per line **only when present**, so pre-B4 hashes are unchanged.
+
+### Public catalog (fashion, no PIN)
+
+Owner-managed link that lets anyone read a product list. It is **not** the customer portal (code + PIN, `/v1/customer/*`) and exposes no financial or internal data. Screens: `CATALOGO.md`.
+
+| Method | Path | Auth | Notes |
+|--------|------|------|-------|
+| GET | `/v1/business/public-catalog` | owner/staff + `X-Business-Id` | `{ enabled: boolean, token: string \| null }` |
+| POST | `/v1/business/public-catalog/enable` | owner | Sets `enabled = true` and creates a token if there is none (an existing one is kept). Same body shape as GET. 20/min |
+| POST | `/v1/business/public-catalog/rotate` | owner | New token; the old one stops working at once. Keeps `enabled` as it was. 20/min |
+| POST | `/v1/business/public-catalog/disable` | owner | Sets `enabled = false`; the token is kept, so enabling again gives the same link. 20/min |
+| GET | `/v1/public/catalog/:token` | **none** (no JWT, no `X-Business-Id`) | Public read, 60/min per IP. Headers `Cache-Control: private, max-age=30` and `X-Robots-Tag: noindex` |
+
+- The four `/business/public-catalog*` routes need `fashion`; other modes → 400 `VARIANTS_NOT_AVAILABLE_FOR_MODE` (same feature gate as sizes and colors). Staff may only read; enable/rotate/disable are owner-only (403 otherwise).
+- Token: 24 random bytes, base64url (32 chars), stored in `businesses.public_catalog_token` (unique).
+- `GET /v1/public/catalog/:token` → 404 `NOT_FOUND` for an empty or > 128-char token, an unknown or rotated token, or a business that is not `fashion`; **410 `LINK_REVOKED`** «Este catálogo no está disponible por ahora.» when the catalog is disabled.
+- Response `200`:
+
+```json
+{ "business": { "name": "…", "logoUrl": "…|null", "timezone": "America/Bogota" },
+  "generatedAt": "ISO-8601", "timezone": "America/Bogota",
+  "products": [ { "id": "…", "name": "…", "category": "General", "description": "…|null", "price": 120000,
+                  "available": 5,
+                  "images": [ { "url": "…", "position": 0, "isPrimary": true } ],
+                  "variants": [ { "size": "40", "color": "Negro", "available": 2 } ] } ] }
+```
+
+- Only active (`archived_at IS NULL`), `sellable`, `kind = standard` products, ordered by name. `business.name` is `displayName` when set, otherwise `name`.
+- `available` = stock − units held by active apartados (never below 0), per product and per variant; variants with 0 available are left out. No cost, physical stock, reserved units, SKU, ids of variants, customers or sales are returned.
 
 ### Customers
 POST name, phone?. `Idempotency-Key` required (M6.0). Debt starts at 0. `code` (`DC-NNNN`) is assigned by the server, including archived, never reused. Client must not invent a code. Same requestId → same customer. Initial debt is a **separate** POST.
@@ -239,9 +273,12 @@ Kinds on cash_moves, not new tables. UI today requires an open session; keep tha
 
 `POST /v1/products/:id/surtir` qty, unitCost, totalCost, method, supplierId?, requestId. Today only (`occurred_on` = today). Cash `compra` if total>0. Reweights avg_cost.
 
-`POST /v1/products/:id/shrink` reason: me_lo_comi \| regalar \| perdido, qty, note, requestId.
+`POST /v1/products/:id/shrink` reason: me_lo_comi \| regalar \| perdido \| adjust, qty, note, requestId (and `variantId` when the product has variants).
 
-No `adjust` endpoint. No client `createdAt` in the past (Dexie tests only).
+- `me_lo_comi` is `candy` only: any other mode → 400 `VALIDATION` «El motivo «Me lo comí» solo aplica en modo Dulcería.».
+- `adjust` requires a non-empty `note` (trimmed): otherwise 400 `VALIDATION` «Escribe una nota explicando el ajuste.». The `fashion` app offers it as «Ajuste» (and also requires a note for «Perdido / dañado»).
+
+There is no separate adjust endpoint: `adjust` is just a shrink reason. No client `createdAt` in the past (Dexie tests only).
 
 ---
 
@@ -346,6 +383,8 @@ No extra BI. The PWA stats page reads this endpoint.
 | archive product/customer | no | yes |
 | reversals (void sale, reverse/correct abono, list, voucher) | no | yes |
 | memberships, wipe, import | no | yes |
+| public catalog: read status | yes | yes |
+| public catalog: enable / rotate / disable | no | yes |
 
 ---
 
