@@ -7,6 +7,7 @@
 import type { BusinessBrandingInput } from "@/domain/branding/branding";
 import type { AuthStorage } from "@/data/http/session";
 import { fashionConfig } from "@/domain/inventory/fashion";
+import { parsePalette, type PaletteId } from "@/theme/palettes";
 
 export const BRANDING_STORAGE_KEY = "dulcecalle.branding";
 export const BRANDING_CHANGED_EVENT = "dulcecalle:branding-changed";
@@ -17,6 +18,8 @@ export type CachedBranding = BusinessBrandingInput & {
   lowStockThreshold?: number | null;
   /** B6 — IANA zone of the business: «Hoy» and the day colors follow it, not the device. */
   timezone?: string | null;
+  themePalette?: PaletteId;
+  role?: "owner" | "staff" | null;
 };
 
 function num(v: unknown): number | null {
@@ -46,7 +49,7 @@ export function readCachedBranding(
     if (!raw) return null;
     const p = JSON.parse(raw) as Record<string, unknown>;
     if (p.businessId !== businessId) return null;
-    return { businessId, name: str(p.name), displayName: str(p.displayName), logoUrl: str(p.logoUrl), mode: str(p.mode), ...(num(p.lowStockThreshold) != null ? { lowStockThreshold: num(p.lowStockThreshold) } : {}), ...(str(p.timezone) ? { timezone: str(p.timezone) } : {}) };
+    return { businessId, name: str(p.name), displayName: str(p.displayName), logoUrl: str(p.logoUrl), mode: str(p.mode), themePalette: parsePalette(str(p.themePalette)), role: p.role === "owner" || p.role === "staff" ? p.role : null, ...(num(p.lowStockThreshold) != null ? { lowStockThreshold: num(p.lowStockThreshold) } : {}), ...(str(p.timezone) ? { timezone: str(p.timezone) } : {}) };
   } catch {
     return null;
   }
@@ -66,6 +69,8 @@ export function writeCachedBranding(
         displayName: value.displayName ?? null,
         logoUrl: value.logoUrl ?? null,
         mode: value.mode ?? null,
+        themePalette: value.themePalette ?? "neutral",
+        role: value.role ?? null,
         lowStockThreshold: value.lowStockThreshold ?? null,
         timezone: value.timezone ?? null,
       }),
@@ -125,7 +130,7 @@ export function clearCachedBranding(storage: AuthStorage | null = browserStorage
 /** Minimal API surface (HttpRepository.business.get) so tests can fake it. */
 export type BrandingSource = {
   session: { businessId: string | null; authenticated: boolean };
-  business: { get: () => Promise<BusinessBrandingInput & { id: string; modesConfig?: Record<string, unknown> | null; timezone?: string | null }> };
+  business: { get: () => Promise<BusinessBrandingInput & { id: string; modesConfig?: Record<string, unknown> | null; timezone?: string | null; role?: "owner" | "staff"; themePalette?: string | null }> };
 };
 
 /**
@@ -147,6 +152,8 @@ export async function refreshActiveBranding(
       displayName: b.displayName ?? null,
       logoUrl: b.logoUrl ?? null,
       mode: b.mode ?? null,
+      themePalette: parsePalette(b.themePalette),
+      role: b.role ?? null,
       timezone: b.timezone ?? null,
       lowStockThreshold: b.mode === "fashion" ? fashionConfig(b.modesConfig ?? null).lowStockThreshold : null,
     };

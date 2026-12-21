@@ -18,6 +18,7 @@ export type BusinessBrandingInput = {
   logoUrl?: string | null;
   /** B3: the business mode rides with the branding cache (null when unknown). */
   mode?: string | null;
+  themePalette?: string | null;
 };
 
 export type ResolvedBranding =
