@@ -418,13 +418,14 @@ async function closeCashOffline(
       const moves = await db.cashMoves.where("businessId").equals(business).toArray();
       const expected = expectedLocal(
         session,
-        moves.filter((move) => move.occurredOn === session.localDate),
+        moves.filter((move) => move.sessionId === session.id || move.pendingForSessionId === session.id),
       );
       const difference = expected.efectivoKnown ? subCop(countedEfectivo, expected.efectivo) : null;
       const dependsOn = await openDependency(db, business);
       await db.cashSessions.put({
         ...session,
         closedAt: now,
+        closeMode: "counted",
         closingCount: countedEfectivo,
         expectedEfectivo: expected.efectivoKnown ? expected.efectivo : null,
         expectedNequi: expected.nequi,
@@ -473,20 +474,40 @@ async function carryCashOffline(
 ): Promise<OfflineOperationResult<Record<string, unknown>>> {
   const db = getLocalDb();
   const now = Date.now();
-  const id = await db.transaction("rw", [db.cashSessions, db.outbox], async () => {
+  const id = await db.transaction("rw", [db.cashSessions, db.cashMoves, db.outbox], async () => {
     const session = await db.cashSessions.get(sessionId);
     if (session?.businessId !== business) throw new Error("La caja no pertenece al negocio seleccionado.");
     if (!session || session.closedAt) throw new Error("Esa caja ya fue regularizada.");
+    const rows = await db.cashMoves.where("businessId").equals(business).toArray();
+    const ownedMoves = rows.filter((move) => move.sessionId === sessionId || move.pendingForSessionId === sessionId);
+    const expected = expectedLocal(session, ownedMoves);
+    const counted = input.mode === "counted" ? input.countedEfectivo ?? 0 : null;
+    const expectedSnapshot = expected.efectivoKnown ? expected.efectivo : null;
+    const difference =
+      input.mode === "counted" && expected.efectivoKnown
+        ? subCop(counted!, expected.efectivo)
+        : null;
     const opens = (await db.cashSessions.where("businessId").equals(business).toArray())
       .filter((row) => row.closedAt == null && row.id !== sessionId)
       .sort((a, b) => a.localDate.localeCompare(b.localDate));
     const destination = opens[0];
-    await db.cashSessions.put({ ...session, closedAt: now, closeMode: input.mode, updatedAt: now });
+    await db.cashSessions.put({
+      ...session,
+      closedAt: now,
+      closeMode: input.mode,
+      closingCount: counted,
+      expectedEfectivo: expectedSnapshot,
+      expectedNequi: expected.nequi,
+      difference,
+      updatedAt: now,
+    });
     if (destination) {
-      const continuity = input.mode === "counted" ? input.countedEfectivo ?? 0 : session.openingFloat;
+      const continuity = input.mode === "counted" ? counted! : expected.efectivo;
+      const continuityKnown = input.mode === "counted" || expected.efectivoKnown;
       await db.cashSessions.put({
         ...destination,
         carriedEfectivo: (destination.carriedEfectivo ?? 0) + continuity,
+        openingFloatKnown: destination.openingFloatKnown !== false && continuityKnown,
         updatedAt: now,
       });
     }
