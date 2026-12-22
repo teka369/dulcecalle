@@ -60,7 +60,7 @@ test("old unclosed caja: notice + link, listed as pending, detail correct, close
 
   await pendingRow.click();
   await expect.poll(() => new URL(page.url()).pathname).toBe(`/mas/caja/gestionar/${OLD}`);
-  await expect(page.locator("main")).toContainText(/Efectivo inicial \$\s?20\.000 · 2 movimientos/, { timeout: 15_000 });
+  await expect(page.locator("main")).toContainText(/Base de efectivo \$\s?20\.000 · 2 movimientos/, { timeout: 15_000 });
   await expect(page.getByText("Movimientos de esta caja")).toBeVisible();
   await expect(page.locator("main")).toContainText(/7\.000/);
   await expect(page.locator("main")).toContainText(/2\.000/);
