@@ -23,6 +23,8 @@ describe("cash open advisory lock", () => {
   let otherBiz = "";
   let automaticToken = "";
   let automaticBiz = "";
+  let manualToken = "";
+  let manualBiz = "";
 
   beforeAll(async () => {
     if (process.env.E2E_DATABASE_URL) {
@@ -48,12 +50,15 @@ describe("cash open advisory lock", () => {
     const owner = await seedOwner(app, "open-lock@test.co", "Open Lock");
     const other = await seedOwner(app, "open-lock-other@test.co", "Otro");
     const automatic = await seedOwner(app, "cash-auto-open@test.co", "Cash Auto Open");
+    const manual = await seedOwner(app, "cash-manual-open@test.co", "Cash Manual Open");
     token = owner.accessToken;
     biz = owner.business.id;
     otherToken = other.accessToken;
     otherBiz = other.business.id;
     automaticToken = automatic.accessToken;
     automaticBiz = automatic.business.id;
+    manualToken = manual.accessToken;
+    manualBiz = manual.business.id;
   }, 180000);
 
   afterAll(async () => {
@@ -153,8 +158,8 @@ describe("cash open advisory lock", () => {
   it("manual one-tap open accepts an omitted openingFloat and does not invent a zero balance", async () => {
     const res = await request(app.getHttpServer())
       .post("/v1/cash/sessions")
-      .set("Authorization", `Bearer ${automaticToken}`)
-      .set("X-Business-Id", automaticBiz)
+      .set("Authorization", `Bearer ${manualToken}`)
+      .set("X-Business-Id", manualBiz)
       .set("Idempotency-Key", randomUUID())
       .send({});
 
