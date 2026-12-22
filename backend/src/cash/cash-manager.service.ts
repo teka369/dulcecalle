@@ -30,10 +30,11 @@ function parseLimit(raw: string | undefined): number {
 function summaryJson(
   session: {
     id: string; localDate: Date; openedAt: Date; closedAt: Date | null; openingFloat: bigint;
+    openingFloatKnown: boolean; openedAutomatically: boolean;
     closingCount: bigint | null; difference: bigint | null; closeMode: string | null; note: string | null;
     unresolvedCount?: number | null; unresolvedAmount?: bigint | null;
   },
-  expected: { efectivo: bigint; nequi: bigint },
+  expected: { efectivo: bigint | null; nequi: bigint },
   moveCount: number,
   lastMoveAt: Date | null,
   stamped: number,
@@ -46,7 +47,9 @@ function summaryJson(
     openedAt: session.openedAt,
     closedAt: session.closedAt,
     openingFloat: copToJson(session.openingFloat),
-    expectedEfectivo: copToJson(expected.efectivo),
+    openingFloatKnown: session.openingFloatKnown,
+    openedAutomatically: session.openedAutomatically,
+    expectedEfectivo: expected.efectivo == null ? null : copToJson(expected.efectivo),
     expectedNequi: copToJson(expected.nequi),
     closingCount: session.closingCount == null ? null : copToJson(session.closingCount),
     difference: session.difference == null ? null : copToJson(session.difference),
@@ -140,14 +143,23 @@ export class CashManagerService {
         (acc, m) => (acc == null || m.createdAt > acc ? m.createdAt : acc),
         null,
       );
-      const expected = session.closedAt
-        ? { efectivo: session.expectedEfectivo ?? 0n, nequi: session.expectedNequi ?? 0n }
+      const rawExpected = session.closedAt
+        ? {
+            efectivo: session.expectedEfectivo ?? 0n,
+            efectivoKnown: session.expectedEfectivo != null,
+            nequi: session.expectedNequi ?? 0n,
+          }
         : sessionExpected({
             sessionId: session.id,
             openingFloat: asCop(session.openingFloat),
             carriedEfectivo: asCop(session.carriedEfectivo ?? 0n),
+            openingFloatKnown: session.openingFloatKnown,
             moves: moves as never,
           });
+      const expected = {
+        efectivo: rawExpected.efectivoKnown ? rawExpected.efectivo : null,
+        nequi: rawExpected.nequi,
+      };
       const laterOpen = openDates.filter((d) => d > session.localDate.getTime()).length;
       return summaryJson(session, expected, own.length, last, stamped, laterOpen, today);
     });
@@ -298,6 +310,7 @@ export class CashManagerService {
         sessionId: previous.id,
         openingFloat: previous.openingFloat,
         carriedEfectivo: previous.carriedEfectivo,
+        openingFloatKnown: previous.openingFloatKnown,
         moves: ownedMoves,
       });
       const pending = sessionExpected({
@@ -306,11 +319,13 @@ export class CashManagerService {
         carriedEfectivo: 0n,
         moves: stamped.map((move) => ({ ...move, sessionId: null, pendingForSessionId: previous.id })),
       });
+      const rawExpectedEfectivo = owned.efectivo + pending.efectivo;
+      const expectedEfectivoKnown = owned.efectivoKnown;
       const expected = {
-        efectivo: owned.efectivo + pending.efectivo,
+        efectivo: expectedEfectivoKnown ? rawExpectedEfectivo : null,
         nequi: owned.nequi + pending.nequi,
       };
-      const counted = mode === "counted" ? asCop(countedEfectivo ?? 0) : expected.efectivo;
+      const counted = mode === "counted" ? asCop(countedEfectivo ?? 0) : rawExpectedEfectivo;
       if (mode === "counted" && counted < 0n) {
         throw new AppError(ERROR_CODES.VALIDATION, "Revisa el monto contado.");
       }
@@ -327,10 +342,14 @@ export class CashManagerService {
         data: {
           closedAt: new Date(),
           closeMode: mode,
-          closingCount: counted,
+          // An assumed carry is a calculated hand-off, never a physical count.
+          closingCount: mode === "counted" ? counted : null,
           expectedEfectivo: expected.efectivo,
           expectedNequi: expected.nequi,
-          difference: mode === "assumed" ? 0n : subCop(counted, expected.efectivo),
+          difference:
+            mode === "counted" && expectedEfectivoKnown
+              ? subCop(counted, rawExpectedEfectivo)
+              : null,
           note: mode === "assumed" ? ASSUMED_NOTE : previous.note,
         },
       });
@@ -345,6 +364,8 @@ export class CashManagerService {
             openedAt: new Date(),
             closedAt: null,
             openingFloat: float,
+            openingFloatKnown: mode === "counted" ? true : owned.efectivoKnown,
+            openedAutomatically: false,
             carriedEfectivo: 0n,
             closeMode: null,
           },
@@ -353,9 +374,16 @@ export class CashManagerService {
         const continuity = mode === "counted" ? counted : owned.efectivo;
         await tx.cashSession.update({
           where: { id: current.id },
-          data: { carriedEfectivo: current.carriedEfectivo + continuity },
+          data: {
+            carriedEfectivo: current.carriedEfectivo + continuity,
+            openingFloatKnown: current.openingFloatKnown && (mode === "counted" || owned.efectivoKnown),
+          },
         });
-        current = { ...current, carriedEfectivo: current.carriedEfectivo + continuity };
+        current = {
+          ...current,
+          carriedEfectivo: current.carriedEfectivo + continuity,
+          openingFloatKnown: current.openingFloatKnown && (mode === "counted" || owned.efectivoKnown),
+        };
       }
       if (stamped.length) {
         await tx.cashMove.updateMany({
@@ -394,6 +422,8 @@ export class CashManagerService {
       expectedEfectivo: bigint | null;
       expectedNequi: bigint | null;
       difference: bigint | null;
+      openingFloatKnown: boolean;
+      openedAutomatically: boolean;
       closeMode: string | null;
       note: string | null;
     },
@@ -461,6 +491,8 @@ function sessionBrief(session: {
   openedAt: Date;
   closedAt: Date | null;
   openingFloat: bigint;
+  openingFloatKnown: boolean;
+  openedAutomatically: boolean;
   closeMode: string | null;
   note: string | null;
   closingCount: bigint | null;
@@ -472,6 +504,8 @@ function sessionBrief(session: {
     openedAt: session.openedAt,
     closedAt: session.closedAt,
     openingFloat: copToJson(session.openingFloat),
+    openingFloatKnown: session.openingFloatKnown,
+    openedAutomatically: session.openedAutomatically,
     closeMode: session.closeMode,
     note: session.note,
     closingCount: session.closingCount == null ? null : copToJson(session.closingCount),
