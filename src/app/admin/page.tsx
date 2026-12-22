@@ -172,7 +172,7 @@ export default function PlatformAdminPage() {
           <Card><p className="text-sm text-ink-muted">Verificando permisos de administrador…</p></Card>
         ) : null}
 
-        {passwordNotice ? <Card><p role="status" className="text-sm font-medium text-success">{passwordNotice}</p></Card> : null}
+        {passwordNotice ? <Card><p role="status" className="text-sm font-medium text-ok">{passwordNotice}</p></Card> : null}
 
         {state === "signed-out" ? (
           <Card>
