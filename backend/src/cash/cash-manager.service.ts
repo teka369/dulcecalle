@@ -355,7 +355,8 @@ export class CashManagerService {
       });
       let current = destination;
       if (!current) {
-        const float = mode === "counted" ? counted : owned.efectivo;
+        // A counted close establishes a real physical opening float. An assumed
+        // close is only calculated continuity and belongs in carriedEfectivo.
         current = await tx.cashSession.create({
           data: {
             id: randomUUID(),
@@ -363,10 +364,10 @@ export class CashManagerService {
             localDate: today,
             openedAt: new Date(),
             closedAt: null,
-            openingFloat: float,
+            openingFloat: mode === "counted" ? counted : 0n,
             openingFloatKnown: mode === "counted" ? true : owned.efectivoKnown,
             openedAutomatically: false,
-            carriedEfectivo: 0n,
+            carriedEfectivo: mode === "counted" ? 0n : owned.efectivo,
             closeMode: null,
           },
         });
