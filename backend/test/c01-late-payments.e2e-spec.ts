@@ -89,7 +89,9 @@ describe("C01 late abonos and closed-day policy", () => {
     ana = (await post("/v1/customers", { name: "Ana" })).body.id;
     expect((await post(`/v1/customers/${ana}/initial-debts`, { amount: 50_000 })).status).toBe(201);
     const s = await post("/v1/cash/sessions", { openingFloat: 0 });
+    expect(s.status).toBe(201);
     sessionId = s.body.id;
+    await prisma.cashSession.update({ where: { id: sessionId }, data: { openingFloatKnown: true } });
   });
 
   it("an abono with an occurredAt from another day goes to the open day and keeps its occurredAt", async () => {
