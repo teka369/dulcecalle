@@ -197,7 +197,7 @@ export default function CajaPage() {
           <p className="mt-1 text-sm text-on-hero-muted">
             {hasPendingDay
               ? "Gestiona la jornada anterior antes de iniciar una nueva."
-              : "Tu caja está lista. Puedes empezar sin registrar dinero inicial."}
+              : "Puedes vender sin abrirla. Si haces la primera venta, Ventika iniciará la jornada automáticamente."}
           </p>
         </HeroBlock>
         <Sheet>
