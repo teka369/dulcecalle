@@ -25,6 +25,8 @@ describe("cash open advisory lock", () => {
   let automaticBiz = "";
   let manualToken = "";
   let manualBiz = "";
+  let saleToken = "";
+  let saleBiz = "";
 
   beforeAll(async () => {
     if (process.env.E2E_DATABASE_URL) {
@@ -51,6 +53,7 @@ describe("cash open advisory lock", () => {
     const other = await seedOwner(app, "open-lock-other@test.co", "Otro");
     const automatic = await seedOwner(app, "cash-auto-open@test.co", "Cash Auto Open");
     const manual = await seedOwner(app, "cash-manual-open@test.co", "Cash Manual Open");
+    const sale = await seedOwner(app, "cash-sale-auto@test.co", "Cash Sale Auto");
     token = owner.accessToken;
     biz = owner.business.id;
     otherToken = other.accessToken;
@@ -59,6 +62,8 @@ describe("cash open advisory lock", () => {
     automaticBiz = automatic.business.id;
     manualToken = manual.accessToken;
     manualBiz = manual.business.id;
+    saleToken = sale.accessToken;
+    saleBiz = sale.business.id;
   }, 180000);
 
   afterAll(async () => {
@@ -153,6 +158,48 @@ describe("cash open advisory lock", () => {
     expect(today.body.expected.efectivo).toBeNull();
     expect(today.body.expected.total).toBeNull();
     expect(today.body.expected.nequi).toBe(0);
+  });
+
+  it("a paid sale automatically opens its session and an idempotent replay adds no second cash movement", async () => {
+    const product = await request(app.getHttpServer())
+      .post("/v1/products")
+      .set("Authorization", `Bearer ${saleToken}`)
+      .set("X-Business-Id", saleBiz)
+      .set("Idempotency-Key", randomUUID())
+      .send({ name: "Producto prueba caja", price: 12000, stock: 2, avgCost: 6000 });
+
+    expect(product.status).toBe(201);
+
+    const requestId = randomUUID();
+    const body = {
+      lines: [{ productId: product.body.id, qty: 1 }],
+      paymentKind: "paid",
+      amountReceived: 12000,
+      method: "Efectivo",
+    };
+    const headers = {
+      Authorization: `Bearer ${saleToken}`,
+      "X-Business-Id": saleBiz,
+      "Idempotency-Key": requestId,
+    };
+    const first = await request(app.getHttpServer()).post("/v1/sales").set(headers).send(body);
+    expect(first.status).toBe(201);
+
+    const replay = await request(app.getHttpServer()).post("/v1/sales").set(headers).send(body);
+    expect(replay.status).toBe(201);
+    expect(replay.body.id).toBe(first.body.id);
+
+    const session = await prisma.cashSession.findUniqueOrThrow({
+      where: { businessId_localDate: { businessId: saleBiz, localDate: new Date(new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" })) } },
+    });
+    expect(session.openedAutomatically).toBe(true);
+    expect(session.openingFloatKnown).toBe(false);
+
+    const moves = await prisma.cashMove.findMany({
+      where: { businessId: saleBiz, kind: "sale", refId: first.body.id },
+    });
+    expect(moves).toHaveLength(1);
+    expect(moves[0].sessionId).toBe(session.id);
   });
 
   it("manual one-tap open accepts an omitted openingFloat and does not invent a zero balance", async () => {
