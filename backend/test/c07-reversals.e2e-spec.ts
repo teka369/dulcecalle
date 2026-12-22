@@ -66,7 +66,13 @@ describe("C07 reversals (DC-05)", () => {
     const p = await post(b, "/v1/products", { name: "Bombón", price: 1000, stock: 10_000, avgCost: 400 });
     expect(p.status).toBe(201);
     b.productId = p.body.id;
-    if (openCaja) expect((await post(b, "/v1/cash/sessions", { openingFloat: opening })).status).toBe(201);
+    if (openCaja) {
+      const opened = await post(b, "/v1/cash/sessions", { openingFloat: opening });
+      expect(opened.status).toBe(201);
+      // This suite exercises legacy known-zero accounting. The public API now
+      // treats a prefilled legacy $0 as unknown, so establish the fixture basis explicitly.
+      await prisma.cashSession.update({ where: { id: opened.body.id }, data: { openingFloatKnown: true } });
+    }
     return b;
   }
 
