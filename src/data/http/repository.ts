@@ -366,6 +366,12 @@ export class HttpRepository {
   };
 
   readonly platformAdmin = {
+    changePassword: async (input: { currentPassword: string; newPassword: string; confirmPassword: string }) =>
+      this.http.request<{ ok: true; refreshSessionsRevoked: true }>("PATCH", "/admin/password", {
+        body: input,
+        skipBusiness: true,
+      }),
+
     overview: async (): Promise<PlatformAdminOverview> =>
       this.http.request<PlatformAdminOverview>("GET", "/admin/overview", { skipBusiness: true }),
 

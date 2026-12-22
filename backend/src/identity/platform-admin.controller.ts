@@ -4,13 +4,23 @@ import type { AuthedUser } from "./auth.types";
 import { SkipBusiness } from "../shared/http/decorators";
 import { PlatformAdminGuard } from "./platform-admin.guard";
 import { PlatformAdminService } from "./platform-admin.service";
+import { IdentityService } from "./identity.service";
+import { ChangePlatformAdminPasswordDto } from "./change-platform-admin-password.dto";
 import { PatchPlatformBusinessDto, SuspendPlatformBusinessDto } from "./platform-admin.dto";
 
 @Controller("admin")
 @SkipBusiness()
 @UseGuards(PlatformAdminGuard)
 export class PlatformAdminController {
-  constructor(private readonly admin: PlatformAdminService) {}
+  constructor(
+    private readonly admin: PlatformAdminService,
+    private readonly identity: IdentityService,
+  ) {}
+
+  @Patch("password")
+  changePassword(@CurrentUser() actor: AuthedUser, @Body() dto: ChangePlatformAdminPasswordDto) {
+    return this.identity.changePlatformAdminPassword(actor.id, dto);
+  }
 
   @Get("overview")
   overview() {
