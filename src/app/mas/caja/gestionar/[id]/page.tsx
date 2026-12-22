@@ -24,7 +24,8 @@ type Detail = {
   id: string;
   localDate: string;
   openingFloat: number;
-  expectedEfectivo: number;
+  openingFloatKnown?: boolean;
+  expectedEfectivo: number | null;
   expectedNequi: number;
   moveCount: number;
   laterActivity: boolean;
@@ -162,10 +163,12 @@ export default function GestionarCajaDetailPage() {
         size="medium"
         back={{ href: "/mas/caja/gestionar", label: "Volver a Gestionar cajas" }}
         title={`Caja del ${shortDay(detail.localDate)}`}
-        subtitle={`Efectivo inicial ${formatCop(detail.openingFloat)} · ${detail.moveCount} movimientos`}
+        subtitle={`Efectivo inicial ${detail.openingFloatKnown === false ? "por establecer" : formatCop(detail.openingFloat)} · ${detail.moveCount} movimientos`}
       >
         <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-on-hero-muted">Esperado efectivo</p>
-        <p className="mt-1 text-4xl font-semibold tabular-nums">{formatCop(detail.expectedEfectivo)}</p>
+        <p className="mt-1 text-4xl font-semibold tabular-nums">
+          {detail.expectedEfectivo == null ? "Por establecer" : formatCop(detail.expectedEfectivo)}
+        </p>
         <p className="mt-1 text-sm text-on-hero-muted">Nequi {formatCop(detail.expectedNequi)}</p>
       </HeroBlock>
       <Sheet>
@@ -204,8 +207,9 @@ export default function GestionarCajaDetailPage() {
               <AmountField label="¿Cuánto efectivo había en esta caja?" value={counted} onChange={(v) => { closeRequestIdRef.current = null; carryRequestIdRef.current = null; setCounted(v); }} />
             ) : (
               <p className="text-sm text-ink-muted">
-                Cerrar por paso de saldo no es un conteo físico. Se usa el efectivo esperado como continuidad. El faltante se
-                ve cuando cuentes una caja posterior.
+                {detail.expectedEfectivo == null
+                  ? "Cerrar por paso de saldo no es un conteo físico. Como no existe una base confiable, el efectivo seguirá sin establecerse hasta que realices un conteo físico."
+                  : "Cerrar por paso de saldo no es un conteo físico. Se usa el efectivo esperado como continuidad. La diferencia real se verá cuando cuentes una caja posterior."}
               </p>
             )}
           </section>
