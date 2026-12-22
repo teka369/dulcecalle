@@ -1174,6 +1174,8 @@ export async function mergePendingCashIntoServer(
         openedAt: localSession.openedAt,
         closedAt: localSession.closedAt,
         openingFloat: localSession.openingFloat,
+        openingFloatKnown: localSession.openingFloatKnown !== false,
+        openedAutomatically: localSession.openedAutomatically ?? false,
         closingCount: localSession.closingCount,
         expectedEfectivo: localSession.expectedEfectivo,
         expectedNequi: localSession.expectedNequi,
@@ -1218,7 +1220,12 @@ export async function mergePendingCashIntoServer(
   }));
   const mergedMoves = [...today.moves, ...pendingRemoteMoves].sort((a, b) => a.createdAt - b.createdAt);
 
-  let efectivo = localSessionUsed ? (session?.openingFloat ?? 0) : today.expected.efectivo;
+  let efectivoKnown = localSessionUsed
+    ? session?.openingFloatKnown !== false
+    : today.expected.efectivo != null;
+  let efectivo = localSessionUsed
+    ? session?.openingFloat ?? 0
+    : today.expected.efectivo ?? 0;
   let nequi = localSessionUsed ? 0 : today.expected.nequi;
   const movesToSum = localSessionUsed ? mergedMoves : pendingRemoteMoves;
   for (const move of movesToSum) {
@@ -1234,7 +1241,11 @@ export async function mergePendingCashIntoServer(
       session,
       closed,
       canOpen: session == null && !closed,
-      expected: { efectivo, nequi, total: addCop(efectivo, nequi) },
+      expected: {
+        efectivo: efectivoKnown ? efectivo : null,
+        nequi,
+        total: efectivoKnown ? addCop(efectivo, nequi) : null,
+      },
       moves: mergedMoves,
     },
     expenses: [...mapLocalExpenses(localExpenses), ...serverExpenses].sort((a, b) => b.createdAt - a.createdAt),
