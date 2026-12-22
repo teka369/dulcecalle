@@ -175,6 +175,7 @@ export async function getLocalCashSnapshot(): Promise<{
             openingFloat: session.openingFloat,
             openingFloatKnown: session.openingFloatKnown !== false,
             openedAutomatically: session.openedAutomatically ?? false,
+            carriedEfectivo: session.carriedEfectivo ?? 0,
             closingCount: session.closingCount,
             expectedEfectivo: session.expectedEfectivo,
             expectedNequi: session.expectedNequi,
