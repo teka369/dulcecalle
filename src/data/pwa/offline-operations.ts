@@ -195,6 +195,7 @@ export async function getLocalCashSnapshot(): Promise<{
         openedAt: row.openedAt,
         openingFloat: row.openingFloat,
         openingFloatKnown: row.openingFloatKnown !== false,
+        carriedEfectivo: row.carriedEfectivo ?? 0,
       })),
       needsReviewCount: 0,
       conflict: false,
