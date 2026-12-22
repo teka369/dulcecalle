@@ -158,6 +158,20 @@ describe("cash open advisory lock", () => {
     expect(today.body.expected.efectivo).toBeNull();
     expect(today.body.expected.total).toBeNull();
     expect(today.body.expected.nequi).toBe(0);
+
+    // A physical count closes normally, but cannot produce a difference
+    // when the opening cash base was unknown.
+    const closed = await request(app.getHttpServer())
+      .post(`/v1/cash/sessions/${today.body.session.id}/close`)
+      .set("Authorization", `Bearer ${automaticToken}`)
+      .set("X-Business-Id", automaticBiz)
+      .set("Idempotency-Key", randomUUID())
+      .send({ countedEfectivo: 80000 });
+
+    expect(closed.status).toBe(201);
+    expect(closed.body.closingCount).toBe(80000);
+    expect(closed.body.expectedEfectivo).toBeNull();
+    expect(closed.body.difference).toBeNull();
   });
 
   it("a paid sale automatically opens its session and an idempotent replay adds no second cash movement", async () => {
