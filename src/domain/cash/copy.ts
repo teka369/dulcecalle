@@ -18,7 +18,7 @@ export const CASH_COPY = {
   entradas: "Entradas",
   salidas: "Salidas",
   emptyAbierta: "Aún no hay movimientos.",
-  emptyCerrada: "Abre la caja para registrar movimientos.",
+  emptyCerrada: "Puedes vender sin abrirla; Ventika iniciará la jornada con el primer movimiento de dinero.",
   abrirCaja: "Abrir caja",
   toastCajaAbierta: "Caja abierta",
   conCuantoAbres: "¿Con cuánto abres?",
