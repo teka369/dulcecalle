@@ -25,7 +25,8 @@ type Row = {
   localDate: string;
   openedAt: string;
   openingFloat: number;
-  expectedEfectivo: number;
+  openingFloatKnown?: boolean;
+  expectedEfectivo: number | null;
   expectedNequi: number;
   moveCount: number;
   laterActivity: boolean;
@@ -236,7 +237,7 @@ export default function GestionarCajasPage() {
                       title={`Caja del ${shortDay(row.localDate)} · ${ago(row.ageDays)}`}
                       meta={
                         <>
-                          Esperado {formatCop(row.expectedEfectivo)} · Nequi {formatCop(row.expectedNequi)} · {row.moveCount} mov.
+                          Esperado {row.expectedEfectivo == null ? "Por establecer" : formatCop(row.expectedEfectivo)} · Nequi {formatCop(row.expectedNequi)} · {row.moveCount} mov.
                           {row.requiresCarry ? (
                             <span className="block text-ink">⚠ Hay que pasar el saldo. No se puede cerrar solo contando.</span>
                           ) : null}
