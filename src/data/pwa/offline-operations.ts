@@ -197,7 +197,10 @@ export async function getLocalCashSnapshot(): Promise<{
       })),
       needsReviewCount: 0,
       conflict: false,
-      canOpen: openRows.length === 0 && session?.closedAt == null,
+      // If offline sales/moves already exist without a local session, let sync
+      // create today's session atomically on the server instead of opening a
+      // second local session that could race that automatic opening.
+      canOpen: openRows.length === 0 && session?.closedAt == null && moves.length === 0,
       moves: moves.map((move) => ({
         id: move.id,
         amount: move.amount,
@@ -1268,7 +1271,9 @@ export async function mergePendingCashIntoServer(
       ...today,
       session,
       closed,
-      canOpen: session == null && !closed,
+      // Local pending money moves will create today's session during their
+      // ordered server replay. Do not enqueue a second manual open behind them.
+      canOpen: session == null && !closed && mergedMoves.length === 0,
       expected: {
         efectivo: efectivoKnown ? efectivo : null,
         nequi,
