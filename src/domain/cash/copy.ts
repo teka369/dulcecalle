@@ -13,7 +13,6 @@ export const CASH_COPY = {
   estadoAbierta: "Caja abierta",
   estadoCerrada: "Caja cerrada",
   estadoSinAbrir: "Sin abrir",
-  abrirCajaHint: "Fondo con el que arrancas. No cuentes lo vendido hoy.",
   enCaja: "Efectivo + Nequi",
   entradas: "Entradas",
   salidas: "Salidas",
