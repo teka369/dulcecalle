@@ -202,6 +202,13 @@ export default function CajaPage() {
         </HeroBlock>
         <Sheet>
           {notices}
+          {!online && summary.moves.length > 0 && !hasPendingDay ? (
+            <StateBlock
+              kind="offline-miss"
+              title="Hay movimientos guardados en este teléfono."
+              body="No necesitas detener las ventas. Al recuperar la conexión, Ventika sincronizará los movimientos e iniciará automáticamente la jornada en el servidor."
+            />
+          ) : null}
           {error ? <StateBlock kind="error" title="No se pudo abrir la caja." body={error} /> : null}
           {!hasPendingDay ? (
             <p className="text-sm text-ink-muted">
