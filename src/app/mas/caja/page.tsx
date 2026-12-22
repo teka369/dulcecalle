@@ -179,7 +179,9 @@ export default function CajaPage() {
         <StateBlock kind="offline-miss" title="Hay movimientos sin caja. Revísalos en Gestionar cajas." />
       )}
       {summary.session?.openedAutomatically && !summary.closed && (
-        <StateBlock kind="success" title="Tu jornada se inició automáticamente con el primer movimiento." />
+        <p role="status" className="rounded-[var(--r-lg)] border border-border bg-surface px-3 py-3 text-sm">
+          Tu jornada se inició automáticamente con el primer movimiento.
+        </p>
       )}
     </>
   );
