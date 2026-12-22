@@ -486,6 +486,7 @@ export type RemotePendingSession = {
   openedAt: number;
   openingFloat: number;
   openingFloatKnown: boolean;
+  carriedEfectivo: number;
 };
 
 export type RemoteToday = {
@@ -526,6 +527,7 @@ export function mapToday(raw: Record<string, unknown>): RemoteToday {
             openedAt: asIsoEpoch(item.openedAt),
             openingFloat: asCopJson(item.openingFloat, "pending.openingFloat"),
             openingFloatKnown: item.openingFloatKnown == null ? true : Boolean(item.openingFloatKnown),
+            carriedEfectivo: item.carriedEfectivo == null ? 0 : asCopJson(item.carriedEfectivo, "pending.carriedEfectivo"),
           };
         })
       : [],
