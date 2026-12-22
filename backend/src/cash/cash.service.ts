@@ -385,6 +385,7 @@ export class CashService {
         openedAt: row.openedAt,
         openingFloat: copToJson(row.openingFloat),
         openingFloatKnown: row.openingFloatKnown,
+        carriedEfectivo: copToJson(row.carriedEfectivo),
       })),
       needsReviewCount,
       conflict: false,
