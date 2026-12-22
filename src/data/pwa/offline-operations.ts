@@ -1196,6 +1196,7 @@ export async function mergePendingCashIntoServer(
 
   let session = today.session;
   let localSessionUsed = false;
+  let localSessionCarriedEfectivo = 0;
   if (!session) {
     const localSession = await db.cashSessions
       .where("[businessId+localDate]")
@@ -1203,6 +1204,7 @@ export async function mergePendingCashIntoServer(
       .first();
     if (localSession && activeOpIds.has(localSession.id)) {
       localSessionUsed = true;
+      localSessionCarriedEfectivo = localSession.carriedEfectivo ?? 0;
       session = {
         id: localSession.id,
         localDate: localSession.localDate,
@@ -1211,6 +1213,7 @@ export async function mergePendingCashIntoServer(
         openingFloat: localSession.openingFloat,
         openingFloatKnown: localSession.openingFloatKnown !== false,
         openedAutomatically: localSession.openedAutomatically ?? false,
+        carriedEfectivo: localSession.carriedEfectivo ?? 0,
         closingCount: localSession.closingCount,
         expectedEfectivo: localSession.expectedEfectivo,
         expectedNequi: localSession.expectedNequi,
@@ -1259,7 +1262,7 @@ export async function mergePendingCashIntoServer(
     ? session?.openingFloatKnown !== false
     : today.expected.efectivo != null;
   let efectivo = localSessionUsed
-    ? addCop(session?.openingFloat ?? 0, localSession?.carriedEfectivo ?? 0)
+    ? addCop(session?.openingFloat ?? 0, session?.carriedEfectivo ?? localSessionCarriedEfectivo)
     : today.expected.efectivo ?? 0;
   let nequi = localSessionUsed ? 0 : today.expected.nequi;
   const movesToSum = localSessionUsed ? mergedMoves : pendingRemoteMoves;
