@@ -420,6 +420,7 @@ export class CashManagerService {
       openedAt: Date;
       closedAt: Date | null;
       openingFloat: bigint;
+      carriedEfectivo: bigint;
       closingCount: bigint | null;
       expectedEfectivo: bigint | null;
       expectedNequi: bigint | null;
