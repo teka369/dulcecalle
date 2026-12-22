@@ -51,7 +51,7 @@ describe("cash session opening basis", () => {
         expectedEfectivo: null,
         openingFloatKnown: true,
       }),
-    ).toEqual({ openingFloat: 0n, openingFloatKnown: false });
+    ).toEqual({ openingFloat: 0n, openingFloatKnown: false, carriedEfectivo: 0n });
   });
 
   it("keeps a negative assumed expected amount in carriedEfectivo, not openingFloat", () => {
