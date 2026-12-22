@@ -38,11 +38,8 @@ test("nuevo producto: precio «1500,50» / «200000000» typed → kept, error, 
 test("aporte: «1500,50» typed after a valid amount → kept, error, Confirmar sends nothing", async ({ context, page }) => {
   const fake = await installFakeApi(context);
   await warmUp(page);
-  await page.goto("/mas/caja");
-  await page.getByLabel(/Con cuánto abres/).fill("9000");
-  await page.getByRole("button", { name: "Abrir caja" }).click();
-  await expect(page.getByText("Efectivo esperado").first()).toBeVisible({ timeout: 15_000 });
   await page.goto("/mas/caja/aporte");
+  await expect(page.getByRole("heading", { name: "Aporte de capital" })).toBeVisible({ timeout: 15_000 });
   const monto = page.getByLabel("Monto");
   await monto.pressSequentially("1500", { delay: 25 });
   await monto.pressSequentially(",50", { delay: 25 });
