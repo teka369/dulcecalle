@@ -73,6 +73,16 @@ function cashPost(c: FakeCash, p: string, key: string | null, body: Record<strin
     return c.sessions.get(k);
   }
   if (p === "/cash/aportes" || p === "/cash/retiros") {
+    // The production API opens the day automatically on the first eligible
+    // monetary operation. Mirror that behavior in the fake API when no session
+    // exists, preserving an unknown physical opening basis (not a real $0).
+    if (c.sessions.size === 0) {
+      c.sessions.set(`auto:${today}`, {
+        id: crypto.randomUUID(), localDate: today, openedAt: new Date().toISOString(), closedAt: null,
+        openingFloat: 0, openingFloatKnown: false, openedAutomatically: true,
+        closingCount: null, expectedEfectivo: null, expectedNequi: 0, difference: null,
+      });
+    }
     if (!c.moves.has(k)) {
       c.moves.set(k, { id: crypto.randomUUID(), amount: Number(body.amount), direction: p === "/cash/aportes" ? "in" : "out", method: String(body.method), kind: p === "/cash/aportes" ? "aporte" : "retiro", refType: null, refId: null, occurredOn: today, createdAt: new Date().toISOString() });
     }
