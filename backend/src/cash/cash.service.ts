@@ -45,6 +45,7 @@ function sessionJson(s: {
   openingFloat: bigint;
   openingFloatKnown: boolean;
   openedAutomatically: boolean;
+  carriedEfectivo: bigint;
   closingCount: bigint | null;
   expectedEfectivo: bigint | null;
   expectedNequi: bigint | null;
@@ -62,6 +63,7 @@ function sessionJson(s: {
     openingFloat: copToJson(s.openingFloat),
     openingFloatKnown: s.openingFloatKnown,
     openedAutomatically: s.openedAutomatically,
+    carriedEfectivo: copToJson(s.carriedEfectivo),
     closingCount: s.closingCount == null ? null : copToJson(s.closingCount),
     expectedEfectivo:
       s.expectedEfectivo == null ? null : copToJson(s.expectedEfectivo),
