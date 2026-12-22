@@ -67,7 +67,11 @@ export default function GestionarCajaDetailPage() {
         const d = normalizeSessionDetail<Detail>(row);
         setDetail(d);
         // B9: prefill the counted field with the expected cash (user can edit it).
-        setCounted((prev) => (prev === "" && Number.isFinite(d.expectedEfectivo) ? String(Math.max(0, Math.round(d.expectedEfectivo))) : prev));
+        setCounted((prev) =>
+          prev === "" && d.expectedEfectivo != null && Number.isFinite(d.expectedEfectivo)
+            ? String(Math.max(0, Math.round(d.expectedEfectivo)))
+            : prev,
+        );
       })
       .catch((e: unknown) => setLoadError(errorText(e, "No se pudo cargar.")));
   }
