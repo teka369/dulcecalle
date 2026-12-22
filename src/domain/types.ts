@@ -210,8 +210,12 @@ export interface CashSession {
   localDate: string;
   openedAt: number;
   closedAt: number | null;
-  /** Opening float in Efectivo. */
+  /** Opening float in Efectivo; 0 is not proof of a physical zero when openingFloatKnown=false. */
   openingFloat: number;
+  /** Old stored sessions without this flag are treated as known for compatibility. */
+  openingFloatKnown?: boolean;
+  /** True when the first cash movement created the session automatically. */
+  openedAutomatically?: boolean;
   /** Physical Efectivo counted at close (Nequi excluded). */
   closingCount: number | null;
   /** Snapshot: expected Efectivo at close. */
