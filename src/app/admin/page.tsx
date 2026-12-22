@@ -142,7 +142,7 @@ export default function PlatformAdminPage() {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-      setPasswordNotice("Contraseña actualizada. Por seguridad, cerramos todas las sesiones. Inicia sesión nuevamente con tu nueva contraseña.");
+      setPasswordNotice("Contraseña actualizada. Tu sesión se cerró y las sesiones de renovación fueron revocadas. Inicia sesión nuevamente con tu nueva contraseña. Los tokens de acceso ya emitidos vencen en un máximo de 15 minutos.");
       setState("signed-out");
       setOverview(null);
       setLogs([]);
@@ -208,7 +208,7 @@ export default function PlatformAdminPage() {
             </div>
             <Card>
               <p className="font-semibold">Seguridad de la cuenta</p>
-              <p className="mt-1 text-sm text-ink-muted">Cambia tu contraseña temporal por una propia. Se cerrarán las demás sesiones activas.</p>
+              <p className="mt-1 text-sm text-ink-muted">Cambia tu contraseña temporal por una propia. Se revocarán las sesiones de renovación; los tokens de acceso ya emitidos pueden seguir vigentes hasta 15 minutos.</p>
               <form className="mt-4 flex flex-col gap-3" onSubmit={(event) => void changePassword(event)}>
                 <label className="text-sm font-medium" htmlFor="admin-current-password">Contraseña actual</label>
                 <Input id="admin-current-password" type="password" autoComplete="current-password" value={currentPassword}
