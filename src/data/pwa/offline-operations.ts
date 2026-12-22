@@ -92,7 +92,7 @@ export async function openDependency(db: DulceCalleLocalDB, business: string): P
 }
 
 function expectedLocal(session: LocalCashSession, moves: LocalCashMove[]) {
-  let efectivo = session.openingFloat;
+  let efectivo = addCop(session.openingFloat, session.carriedEfectivo ?? 0);
   const efectivoKnown = session.openingFloatKnown !== false;
   let nequi = 0;
   for (const move of moves) {
@@ -280,6 +280,7 @@ export async function openCashWithOfflineFallback(
         .filter((row) => row.closedAt != null && row.localDate < date)
         .sort((a, b) => b.localDate.localeCompare(a.localDate))[0];
       let derivedFloat = 0;
+      let derivedCarry = 0;
       let derivedKnown = false;
       if (previous?.closeMode === "counted" && previous.closingCount != null) {
         derivedFloat = previous.closingCount;
@@ -289,7 +290,8 @@ export async function openCashWithOfflineFallback(
         previous.openingFloatKnown !== false &&
         previous.expectedEfectivo != null
       ) {
-        derivedFloat = previous.expectedEfectivo;
+        // An assumed close is calculated continuity, not a physical float.
+        derivedCarry = previous.expectedEfectivo;
         derivedKnown = true;
       } else if (previous && previous.closeMode == null && previous.closingCount != null) {
         // Legacy sessions without closeMode still carry a real closing count.
@@ -299,6 +301,7 @@ export async function openCashWithOfflineFallback(
       const sessionId = newEntityId();
       const opening = openingFloat ?? derivedFloat;
       const openingKnown = openingFloat != null ? true : derivedKnown;
+      const carriedEfectivo = openingFloat != null ? 0 : derivedCarry;
       await db.cashSessions.put({
         id: sessionId,
         businessId: business,
@@ -307,6 +310,7 @@ export async function openCashWithOfflineFallback(
         closedAt: null,
         openingFloat: opening,
         openingFloatKnown: openingKnown,
+        carriedEfectivo,
         openedAutomatically: false,
         closingCount: null,
         expectedEfectivo: null,
@@ -1255,7 +1259,7 @@ export async function mergePendingCashIntoServer(
     ? session?.openingFloatKnown !== false
     : today.expected.efectivo != null;
   let efectivo = localSessionUsed
-    ? session?.openingFloat ?? 0
+    ? addCop(session?.openingFloat ?? 0, localSession?.carriedEfectivo ?? 0)
     : today.expected.efectivo ?? 0;
   let nequi = localSessionUsed ? 0 : today.expected.nequi;
   const movesToSum = localSessionUsed ? mergedMoves : pendingRemoteMoves;
