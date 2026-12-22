@@ -21,7 +21,7 @@ Money is integer COP. Never floats.
 | SaleReturnLine | `saleReturnLines` | Returned qty + historical price/cost | no | yes |
 | StockMove | `stockMoves` | Inventory event | no | yes |
 | CashMove | `cashMoves` | Money event (Efectivo \| Nequi) | no | yes |
-| CashSession | `cashSessions` | One per local calendar day | close fields once | opening immutable |
+| CashSession | `cashSessions` | One per local calendar day | close fields once | opening basis + date immutable |
 | CustomerPayment | `customerPayments` | Abono / cobro de deuda | no | yes |
 | InitialDebt | `initialDebts` | Pre-system debt. **Not a sale** | no | yes |
 | Expense | `expenses` | Gasto operativo | no | yes |
@@ -80,7 +80,7 @@ If I change the product tomorrow:
 
 Seed is the only code that later patches `createdAt` on demo sales (so Inicio shows “hoy”). Not a business path.
 
-CashSession: `openingFloat` / `localDate` stay; close writes `closedAt`, `closingCount`, expected snapshots, `difference` once. Re-close is rejected.
+CashSession: `openingFloat`, `openingFloatKnown`, `openedAutomatically` and `localDate` stay; the initial amount is inherited from the latest reliable close when available. A first-ever / unknown base has `openingFloatKnown=false` (the technical zero is not a physical count). Close writes `closedAt`, `closingCount`, expected snapshots and `difference` once. An assumed carry never writes a fake physical count or zero difference. Re-close is rejected.
 
 ---
 
@@ -91,12 +91,12 @@ CashSession: `openingFloat` / `localDate` stay; close writes `closedAt`, `closin
 | `product.stock` | StockMove (`inicial`, `surtir`, `sale`, shrink, `devolucion`) |
 | `product.avgCost` | Weighted average on `surtir` |
 | `customer.debt` | InitialDebt + sale.credit − abonos − return.debtReduced |
-| Caja esperado | Session.openingFloat + day’s CashMoves |
+| Caja esperado | `Session.openingFloat + carriedEfectivo + day’s assigned CashMoves`, only when `openingFloatKnown=true` |
 
 Must never: patch stock/debt without an event; emit an event without updating state. All writers do both in one Dexie transaction.
 
 `metricCaja` / `balance()` = Σ cashMoves (no opening float).
-`expectedBuckets.efectivo` = openingFloat + day’s Efectivo moves.
+`expectedBuckets.efectivo` = openingFloat + carriedEfectivo + assigned Efectivo moves only when the opening basis is known; otherwise it is `null`. Nequi is separate and Transferencia belongs to neither bucket.
 
 ---
 
@@ -151,7 +151,7 @@ Gasté = expenses only. Invertí = cashMoves `compra`. Recibido = sale inflows +
 
 \* Surtir changes **future** avgCost, not past sale margins.
 † Ventas brutas stay; **Devoluciones** metric increases.
-‡ `openingFloat` is on the session, not a cashMove. It **does** raise Caja esperado Efectivo.
+‡ `openingFloat` is on the session, not a cashMove. It raises Caja esperado only when `openingFloatKnown=true`; a technical zero with `openingFloatKnown=false` must never be shown as a real balance.
 
 No mixed-tender sale (one method per ticket). Do not invent split payments in the backend.
 
@@ -214,15 +214,15 @@ Do not replace this with FIFO unless the owner asks. It is coherent for a candy 
 
 | State | Meaning |
 |-------|---------|
-| Sin abrir | no session for `localDate`. Sales/surtir/returns allowed. Gasto/retiro/aporte UI require a session |
+| Sin iniciar | no session for `localDate`. Manual open is one tap with no amount. Any first money movement automatically creates and links today’s session if there is no older open session. Sales remain allowed when an older session is pending and are stamped for carry. |
 | Abierta | session exists, `closedAt` null |
 | Cerrada | `closedAt` set. **No** economic mutation for that local date |
 
 `assertDayEditable(atMs)`: if a session for that local date has `closedAt`, throw.
 
-Opening float = bills you **started** with, not the pocket after selling.
+Opening float is the actual physical cash starting point, inherited from the latest reliable physical count when available. The customer never has to type it to start a day. A new business / unknown basis remains unknown until a physical close count exists.
 
-Close counts **Efectivo only**. Nequi is snapshotted, not counted. Difference = counted − expected Efectivo.
+Close counts **Efectivo only**. Nequi is snapshotted, not counted. Difference = counted − expected Efectivo only if the opening basis is known; otherwise `difference=null`. A counted close establishes the next day’s opening basis. An assumed carry is not a physical count.
 
 Initial product stock and initial customer debt skip the closed-day lock (carga inicial).
 
