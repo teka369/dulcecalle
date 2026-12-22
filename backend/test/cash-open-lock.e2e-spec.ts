@@ -21,6 +21,8 @@ describe("cash open advisory lock", () => {
   let otherToken = "";
   let biz = "";
   let otherBiz = "";
+  let automaticToken = "";
+  let automaticBiz = "";
 
   beforeAll(async () => {
     if (process.env.E2E_DATABASE_URL) {
@@ -45,10 +47,13 @@ describe("cash open advisory lock", () => {
     prisma = app.get(PrismaService);
     const owner = await seedOwner(app, "open-lock@test.co", "Open Lock");
     const other = await seedOwner(app, "open-lock-other@test.co", "Otro");
+    const automatic = await seedOwner(app, "cash-auto-open@test.co", "Cash Auto Open");
     token = owner.accessToken;
     biz = owner.business.id;
     otherToken = other.accessToken;
     otherBiz = other.business.id;
+    automaticToken = automatic.accessToken;
+    automaticBiz = automatic.business.id;
   }, 180000);
 
   afterAll(async () => {
@@ -115,6 +120,48 @@ describe("cash open advisory lock", () => {
       where: { businessId: biz, closedAt: null },
     });
     expect(openCount).toBe(1);
+  });
+
+  it("first cash movement automatically opens the session with an unknown initial base", async () => {
+    const requestId = randomUUID();
+    const move = await request(app.getHttpServer())
+      .post("/v1/cash/aportes")
+      .set("Authorization", `Bearer ${automaticToken}`)
+      .set("X-Business-Id", automaticBiz)
+      .set("Idempotency-Key", requestId)
+      .send({ amount: 5000, method: "Efectivo" });
+
+    expect(move.status).toBe(201);
+
+    const today = await request(app.getHttpServer())
+      .get("/v1/cash/today")
+      .set("Authorization", `Bearer ${automaticToken}`)
+      .set("X-Business-Id", automaticBiz);
+
+    expect(today.status).toBe(200);
+    expect(today.body.session).toMatchObject({
+      openingFloat: 0,
+      openingFloatKnown: false,
+      openedAutomatically: true,
+    });
+    expect(today.body.expectedEfectivo).toBeNull();
+    expect(today.body.expected.efectivo).toBeNull();
+    expect(today.body.expected.total).toBeNull();
+    expect(today.body.expected.nequi).toBe(0);
+  });
+
+  it("manual one-tap open accepts an omitted openingFloat and does not invent a zero balance", async () => {
+    const res = await request(app.getHttpServer())
+      .post("/v1/cash/sessions")
+      .set("Authorization", `Bearer ${automaticToken}`)
+      .set("X-Business-Id", automaticBiz)
+      .set("Idempotency-Key", randomUUID())
+      .send({});
+
+    expect(res.status).toBe(201);
+    expect(res.body.openingFloat).toBe(0);
+    expect(res.body.openingFloatKnown).toBe(false);
+    expect(res.body.openedAutomatically).toBe(false);
   });
 
   it("lets another business open its own session at the same time", async () => {
