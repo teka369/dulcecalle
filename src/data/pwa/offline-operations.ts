@@ -522,7 +522,7 @@ async function carryCashOffline(
       await db.cashSessions.put({
         ...destination,
         carriedEfectivo: (destination.carriedEfectivo ?? 0) + continuity,
-        openingFloatKnown: destination.openingFloatKnown !== false && continuityKnown,
+        openingFloatKnown: input.mode === "counted" || continuityKnown,
         updatedAt: now,
       });
     }
