@@ -431,7 +431,7 @@ export class CashManagerService {
     const today = occurredOnDate(ctx.timezone);
     const expected = session.closedAt
       ? {
-          efectivo: session.expectedEfectivo ?? 0n,
+          efectivo: session.expectedEfectivo,
           nequi: session.expectedNequi ?? 0n,
         }
       : await this.cash.expectedForSession({ ...session, businessId: ctx.businessId });
