@@ -11,10 +11,11 @@ import { inventoryRepository } from "./inventoryRepository";
 import { assertDayEditable } from "./dayGuard";
 
 export type ExpectedBuckets = {
-  efectivo: number;
+  /** Null when there is no reliable physical opening basis. */
+  efectivo: number | null;
   nequi: number;
-  /** Efectivo + Nequi expected (display total; close count uses efectivo only). */
-  total: number;
+  /** Null whenever efectivo is unknown. */
+  total: number | null;
 };
 
 export type DayCashSummary = {
@@ -105,7 +106,8 @@ export class CashRepository {
    */
   async expectedBuckets(localDate: string = localDateKey()): Promise<ExpectedBuckets> {
     const session = await this.getSessionByLocalDate(localDate);
-    const opening = session ? asCop(session.openingFloat) : 0;
+    const openingKnown = session != null && session.openingFloatKnown !== false;
+    const opening = session ? addCop(asCop(session.openingFloat), asCop(session.carriedEfectivo ?? 0)) : 0;
     let efectivo = opening;
     let nequi = 0;
 
@@ -120,9 +122,9 @@ export class CashRepository {
     }
 
     return {
-      efectivo,
+      efectivo: openingKnown ? efectivo : null,
       nequi,
-      total: addCop(efectivo, nequi),
+      total: openingKnown ? addCop(efectivo, nequi) : null,
     };
   }
 
@@ -140,7 +142,9 @@ export class CashRepository {
     const counted =
       session?.closingCount != null ? session.closingCount : null;
     const difference =
-      counted != null ? subCop(counted, expected.efectivo) : session?.difference ?? null;
+      counted != null && expected.efectivo != null
+        ? subCop(counted, expected.efectivo)
+        : session?.difference ?? null;
 
     return {
       localDate,
@@ -348,9 +352,9 @@ export class CashRepository {
    * Open today's cash session (1 per local calendar day).
    * openingFloat is Efectivo; must be ≥ 0.
    */
-  async openSession(openingFloat = 0): Promise<number> {
-    const float = asCop(openingFloat);
-    if (float < 0) throw new Error(CASH_ERRORS.openingNegative);
+  async openSession(openingFloat?: number): Promise<number> {
+    const explicitFloat = openingFloat == null ? undefined : asCop(openingFloat);
+    if (explicitFloat != null && explicitFloat < 0) throw new Error(CASH_ERRORS.openingNegative);
 
     const localDate = localDateKey();
     const db = getDb();
@@ -368,11 +372,35 @@ export class CashRepository {
         throw new Error(CASH_ERRORS.sessionAlreadyOpen);
       }
 
+      const previous = (await db.cashSessions.toArray())
+        .filter((row) => row.closedAt != null && row.localDate < localDate)
+        .sort((a, b) => b.localDate.localeCompare(a.localDate))[0];
+      let derivedFloat = 0;
+      let derivedCarry = 0;
+      let derivedKnown = false;
+      if (previous?.closeMode === "counted" && previous.closingCount != null) {
+        derivedFloat = previous.closingCount;
+        derivedKnown = true;
+      } else if (
+        previous?.closeMode === "assumed" &&
+        previous.openingFloatKnown !== false &&
+        previous.expectedEfectivo != null
+      ) {
+        derivedCarry = previous.expectedEfectivo;
+        derivedKnown = true;
+      } else if (previous && previous.closeMode == null && previous.closingCount != null) {
+        derivedFloat = previous.closingCount;
+        derivedKnown = true;
+      }
+
       return db.cashSessions.add({
         localDate,
         openedAt: Date.now(),
         closedAt: null,
-        openingFloat: float,
+        openingFloat: explicitFloat ?? derivedFloat,
+        openingFloatKnown: explicitFloat != null || derivedKnown,
+        carriedEfectivo: explicitFloat != null ? 0 : derivedCarry,
+        openedAutomatically: false,
         closingCount: null,
         expectedEfectivo: null,
         expectedNequi: null,
@@ -396,10 +424,12 @@ export class CashRepository {
       if (session.closedAt != null) throw new Error(CASH_ERRORS.sessionAlreadyClosed);
 
       const expected = await this.expectedBuckets(session.localDate);
-      const difference = subCop(counted, expected.efectivo);
+      const difference =
+        expected.efectivo == null ? null : subCop(counted, expected.efectivo);
 
       await db.cashSessions.update(sessionId, {
         closedAt: Date.now(),
+        closeMode: "counted",
         closingCount: counted,
         expectedEfectivo: expected.efectivo,
         expectedNequi: expected.nequi,
