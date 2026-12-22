@@ -6,7 +6,7 @@ import { AppError, ERROR_CODES, MESSAGES } from "../shared/errors";
 import { addCop, asCop, copToJson, mulCop, subCop } from "../shared/money";
 import { dateKey, occurredOnDate } from "../shared/clock";
 import { assertDayEditable, lockAndAssertDayEditable } from "../shared/day-guard";
-import { linkForNewMove } from "../cash/session-link";
+import { linkOrOpenCashSessionForMove } from "../cash/session-link";
 import { resolveUnitPrice } from "../shared/sale-math";
 import { moveVariantStock, productsWithVariants, resolveVariant, variantLabel } from "../shared/variant-stock";
 import { assertReservationsFit, reserveKey, reservedStock } from "../shared/layaway-reserve";
@@ -177,8 +177,7 @@ export class LayawaysService {
     ctx: BusinessContext,
     args: { amount: bigint; method: PayMethod; direction: "in" | "out"; layawayId: string; occurredOn: Date; now: Date },
   ): Promise<string> {
-    const opens = await tx.cashSession.findMany({ where: { businessId: ctx.businessId, closedAt: null } });
-    const link = linkForNewMove(opens, args.occurredOn);
+    const link = await linkOrOpenCashSessionForMove(tx, ctx.businessId, args.occurredOn);
     const id = randomUUID();
     await tx.cashMove.create({
       data: {
