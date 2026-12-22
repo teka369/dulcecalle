@@ -576,7 +576,7 @@ describe("C07 reversals (DC-05)", () => {
     const t4 = await voidSale(b, s.id);
     expect(t4.status).toBe(201);
     const autoSession = (await today(b)).session;
-    expect(autoSession).toMatchObject({ openedAutomatically: true, openingFloatKnown: false });
+    expect(autoSession).toMatchObject({ openedAutomatically: true, openingFloatKnown: true });
     expect(t4.body.effects.cashMoves[0].sessionId).toBe(autoSession.id);
 
     const c = await customer(b);
@@ -634,7 +634,9 @@ describe("C07 reversals (DC-05)", () => {
     const nb = await newBiz(false);
     const ns = await cashSale(nb, 1000, "Nequi"); // no caja: the move stays unassigned (C01)
     const d4 = await voidSale(nb, ns.id, { reasonCode: "error_digitacion" }, undefined, true);
-    expect([d4.status, d4.body.blockers]).toEqual([200, ["CASH_SESSION_REQUIRED"]]);
+    // A dry-run is read-only: it does not create the session that a committed
+    // reversal would auto-open, and absence of a session is no longer a blocker.
+    expect([d4.status, d4.body.blockers]).toEqual([200, []]);
     expect(await prisma.reversal.count({ where: { businessId: nb.biz } })).toBe(0);
     await invariants(b);
   });
