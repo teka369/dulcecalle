@@ -233,10 +233,14 @@ export class CashService {
   }
 
   async open(ctx: BusinessContext, openingFloat?: number, requestId: string = randomUUID()) {
-    const explicitFloat = openingFloat == null ? undefined : asCop(openingFloat);
-    if (explicitFloat != null && explicitFloat < 0n) {
+    const requestedFloat = openingFloat == null ? undefined : asCop(openingFloat);
+    if (requestedFloat != null && requestedFloat < 0n) {
       throw new AppError(ERROR_CODES.VALIDATION, "El monto no puede ser negativo.");
     }
+    // Older app versions sent their prefilled "$0" even when the owner had not
+    // entered a real amount. Treat that legacy default as omitted so it cannot
+    // erase a reliable carried balance. The new UI never asks for this amount.
+    const explicitFloat = requestedFloat != null && requestedFloat > 0n ? requestedFloat : undefined;
     const localDate = occurredOnDate(ctx.timezone);
     return this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${ctx.businessId}))`;
