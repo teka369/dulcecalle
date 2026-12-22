@@ -25,6 +25,7 @@ type Detail = {
   localDate: string;
   openingFloat: number;
   openingFloatKnown?: boolean;
+  carriedEfectivo?: number;
   expectedEfectivo: number | null;
   expectedNequi: number;
   moveCount: number;
@@ -163,7 +164,7 @@ export default function GestionarCajaDetailPage() {
         size="medium"
         back={{ href: "/mas/caja/gestionar", label: "Volver a Gestionar cajas" }}
         title={`Caja del ${shortDay(detail.localDate)}`}
-        subtitle={`Efectivo inicial ${detail.openingFloatKnown === false ? "por establecer" : formatCop(detail.openingFloat)} · ${detail.moveCount} movimientos`}
+        subtitle={`Base de efectivo ${detail.openingFloatKnown === false ? "por establecer" : formatCop(detail.openingFloat + (detail.carriedEfectivo ?? 0))} · ${detail.moveCount} movimientos`}
       >
         <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-on-hero-muted">Esperado efectivo</p>
         <p className="mt-1 text-4xl font-semibold tabular-nums">
