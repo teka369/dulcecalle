@@ -30,7 +30,7 @@ function parseLimit(raw: string | undefined): number {
 function summaryJson(
   session: {
     id: string; localDate: Date; openedAt: Date; closedAt: Date | null; openingFloat: bigint;
-    openingFloatKnown: boolean; openedAutomatically: boolean;
+    openingFloatKnown: boolean; openedAutomatically: boolean; carriedEfectivo: bigint;
     closingCount: bigint | null; difference: bigint | null; closeMode: string | null; note: string | null;
     unresolvedCount?: number | null; unresolvedAmount?: bigint | null;
   },
@@ -49,6 +49,7 @@ function summaryJson(
     openingFloat: copToJson(session.openingFloat),
     openingFloatKnown: session.openingFloatKnown,
     openedAutomatically: session.openedAutomatically,
+    carriedEfectivo: copToJson(session.carriedEfectivo),
     expectedEfectivo: expected.efectivo == null ? null : copToJson(expected.efectivo),
     expectedNequi: copToJson(expected.nequi),
     closingCount: session.closingCount == null ? null : copToJson(session.closingCount),
@@ -494,6 +495,7 @@ function sessionBrief(session: {
   openingFloat: bigint;
   openingFloatKnown: boolean;
   openedAutomatically: boolean;
+  carriedEfectivo: bigint;
   closeMode: string | null;
   note: string | null;
   closingCount: bigint | null;
@@ -507,6 +509,7 @@ function sessionBrief(session: {
     openingFloat: copToJson(session.openingFloat),
     openingFloatKnown: session.openingFloatKnown,
     openedAutomatically: session.openedAutomatically,
+    carriedEfectivo: copToJson(session.carriedEfectivo),
     closeMode: session.closeMode,
     note: session.note,
     closingCount: session.closingCount == null ? null : copToJson(session.closingCount),
