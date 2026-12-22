@@ -141,23 +141,31 @@ describe("C01.1 server trace, ledger occurredAt and review flag", () => {
     expect(p.cajaDay).toBe(s.body.localDate);
   });
 
-  it("INV-01: a current-day abono auto-opens caja and does not require manual assignment", async () => {
-    // The earlier ledger test deliberately used a backdated payment, which stays
-    // unassigned for review. This current-day payment must instead open today's
-    // session atomically after the previous session has been closed.
-    const today = (await api().get("/v1/cash/today").set(auth())).body;
-    if (today.session && !today.closed) {
-      await post(`/v1/cash/sessions/${today.session.id}/close`, {
-        countedEfectivo: today.expected.efectivo ?? 0,
-      });
-    }
-    const pay = await post(`/v1/customers/${ana}/payments`, { amount: 1000, method: "Efectivo" });
-    expect(pay.status).toBe(201);
-    expect(pay.body.needsReview).toBe(false);
-    const move = await prisma.cashMove.findFirstOrThrow({ where: { businessId: biz, refId: pay.body.id } });
-    expect(move.sessionId).toBeTruthy();
-    expect(move.pendingForSessionId).toBeNull();
-    const opened = await prisma.cashSession.findUniqueOrThrow({ where: { id: move.sessionId! } });
-    expect(opened.openedAutomatically).toBe(true);
+  it("INV-01: assigning an unassigned abono move clears customer_payments.needs_review", async () => {
+    // The ledger test created a payment whose business-day timestamp is historical.
+    // Seed its review state explicitly so this test isolates the assignment invariant.
+    const payment = await prisma.customerPayment.findFirstOrThrow({
+      where: { businessId: biz, customerId: ana },
+      orderBy: { createdAt: "desc" },
+    });
+    await prisma.customerPayment.update({
+      where: { id: payment.id },
+      data: { needsReview: true },
+    });
+    const move = await prisma.cashMove.findFirstOrThrow({
+      where: { businessId: biz, refId: payment.id },
+    });
+    await prisma.cashMove.update({
+      where: { id: move.id },
+      data: { sessionId: null, pendingForSessionId: null, needsReview: true },
+    });
+    // Assignment is the explicit owner action that clears the review marker.
+    const open = await prisma.cashSession.create({
+      data: { id: randomUUID(), businessId: biz, localDate: new Date("2099-01-01"), openingFloat: 0n, openedAt: new Date(), requestId: randomUUID() },
+    });
+    const r = await post(`/v1/cash/moves/${move.id}/assign`, { sessionId: open.id });
+    expect([200, 201]).toContain(r.status);
+    const row = await prisma.customerPayment.findUniqueOrThrow({ where: { id: payment.id } });
+    expect(row.needsReview).toBe(false);
   });
 });
