@@ -58,7 +58,7 @@ describe("platform data reset guard", () => {
     const targetUrl = new URL(pg!.url);
     const database = decodeURIComponent(targetUrl.pathname.startsWith("/") ? targetUrl.pathname.slice(1) : targetUrl.pathname);
     const target = `${targetUrl.hostname.toLowerCase()}:${targetUrl.port || "5432"}/${database}`;
-    const env = { ...process.env, DATABASE_URL: pg!.url, PLATFORM_ADMIN_EMAILS: "reset-admin@test.co" };
+    const env: NodeJS.ProcessEnv = { ...process.env, DATABASE_URL: pg!.url, PLATFORM_ADMIN_EMAILS: "reset-admin@test.co" };
     const dryRun = execFileSync("npx", ["tsx", "scripts/reset-platform-data.ts"], {
       cwd,
       env,

@@ -90,6 +90,7 @@ export class PublicCatalogService {
         themePalette: true,
         timezone: true,
         publicCatalogEnabled: true,
+        suspendedAt: true,
       },
     });
     if (!business || business.mode !== "fashion") {
