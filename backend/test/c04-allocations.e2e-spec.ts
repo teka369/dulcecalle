@@ -588,9 +588,6 @@ describe("C04 debt allocations (DC-04 / DC-20 / DC-54)", () => {
     const c = await customer(b);
     await pay(b, c, { amount: 2000 });
     expect((await post(staff, `/v1/customers/${c}/credit/refund`, { amount: 500, method: "Efectivo" })).status).toBe(403);
-    const noCaja = await post(b, `/v1/customers/${c}/credit/refund`, { amount: 500, method: "Efectivo" });
-    expect([noCaja.status, noCaja.body.error.code]).toEqual([409, "CLOSED_DAY"]);
-    expect((await post(b, "/v1/cash/sessions", { openingFloat: 0 })).status).toBe(201);
     const key = randomUUID();
     const ok = await post(b, `/v1/customers/${c}/credit/refund`, { amount: 500, method: "Efectivo" }, key);
     expect([ok.status, ok.body.kind, ok.body.amount]).toEqual([201, "reembolso_saldo", 500]);

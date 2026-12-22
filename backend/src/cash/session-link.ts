@@ -113,6 +113,7 @@ export async function linkOrOpenCashSessionForMove(
   tx: Prisma.TransactionClient,
   businessId: string,
   occurredOn: Date,
+  allowAutomaticOpening = true,
 ): Promise<CashSessionLink> {
   const today = await tx.cashSession.findUnique({
     where: { businessId_localDate: { businessId, localDate: occurredOn } },
@@ -130,6 +131,12 @@ export async function linkOrOpenCashSessionForMove(
 
   if (opens.length > 0) {
     return { ...linkForNewMove(opens, occurredOn), openedAutomatically: false };
+  }
+
+  // Backdated/offline-replayed movements must not manufacture an open session
+  // for a past business day. Leave them unassigned so the owner can review them.
+  if (!allowAutomaticOpening) {
+    return { sessionId: null, pendingForSessionId: null, openedAutomatically: false };
   }
 
   const created = await createCashSession(tx, businessId, occurredOn, {

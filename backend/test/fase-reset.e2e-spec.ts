@@ -103,8 +103,8 @@ describe("Business data reset (owner-only, transactional, tenant-scoped)", () =>
     const customerA = await seedBusinessData(authA(), "ProdA");
     await seedBusinessData(authB(), "ProdB");
 
-    const sessA = await prisma.cashSession.create({
-      data: { id: randomUUID(), businessId: bizA, localDate: new Date("2026-10-01T00:00:00.000Z"), openedAt: new Date(), openingFloat: 1000n },
+    const sessA = await prisma.cashSession.findFirstOrThrow({
+      where: { businessId: bizA, closedAt: null },
     });
     await prisma.cashCarry.create({
       data: { id: randomUUID(), businessId: bizA, requestId: randomUUID(), currentSessionId: sessA.id, mode: "counted", openingFloat: 1000n, reassignedCount: 0 },
@@ -112,8 +112,8 @@ describe("Business data reset (owner-only, transactional, tenant-scoped)", () =>
     await prisma.authSession.create({
       data: { id: randomUUID(), kind: "customer", subjectId: customerA, businessId: bizA, tokenHash: randomUUID(), expiresAt: new Date(Date.now() + 60_000) },
     });
-    const sessB = await prisma.cashSession.create({
-      data: { id: randomUUID(), businessId: bizB, localDate: new Date("2026-10-01T00:00:00.000Z"), openedAt: new Date(), openingFloat: 1000n },
+    const sessB = await prisma.cashSession.findFirstOrThrow({
+      where: { businessId: bizB, closedAt: null },
     });
     await prisma.cashCarry.create({
       data: { id: randomUUID(), businessId: bizB, requestId: randomUUID(), currentSessionId: sessB.id, mode: "counted", openingFloat: 1000n, reassignedCount: 0 },

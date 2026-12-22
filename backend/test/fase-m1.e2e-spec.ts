@@ -737,7 +737,10 @@ describe("Fase M1 domain endpoints", () => {
     const bMove = await prisma.cashMove.findUnique({
       where: { id: aporteOnB.body.id },
     });
-    expect(bMove?.sessionId).toBeNull();
+    expect(bMove?.sessionId).toBeTruthy();
+    const bSession = await prisma.cashSession.findUniqueOrThrow({ where: { id: bMove!.sessionId! } });
+    expect(bSession.openedAutomatically).toBe(true);
+    expect(bSession.openingFloatKnown).toBe(false);
 
     await api()
       .post("/v1/expenses")

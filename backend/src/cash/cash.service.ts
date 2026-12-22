@@ -616,7 +616,8 @@ export class CashService {
       adjusted: plan.adjusted,
     };
 
-    const link = await linkOrOpenCashSessionForMove(tx, ctx.businessId, occurredOn);
+    const isCurrentBusinessDay = dateKey(occurredOn) === dateKey(occurredOnDate(ctx.timezone));
+    const link = await linkOrOpenCashSessionForMove(tx, ctx.businessId, occurredOn, isCurrentBusinessDay);
     const needsReview = link.sessionId == null && link.pendingForSessionId == null;
     // C09 §3.1 — DC-P-000001 per business, in this transaction (I-C6).
     const number = await nextNumber(tx, ctx.businessId, "payment");
