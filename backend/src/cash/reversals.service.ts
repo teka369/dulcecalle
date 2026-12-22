@@ -21,6 +21,7 @@ import {
 import { afterCursor, NEWEST_FIRST, paged, pageProbe, type PageQuery } from "../shared/http/paging";
 import type { BusinessContext } from "../identity/auth.types";
 import { CashService } from "./cash.service";
+import { linkOrOpenCashSessionForMove } from "./session-link";
 import { businessDocPrefix, formatNumber, nextNumber } from "../shared/sequences";
 import { copString, isoInZone } from "../shared/canonical";
 import { collectAllocation, emitAllocationReceipt, emitReceipt, receiptRefs } from "../receipts/receipt-emit";
@@ -61,7 +62,7 @@ type Effects = {
     method: string | null;
     occurredOn: string;
   };
-  cashMoves: Array<{ direction: "out"; kind: "reverso"; method: Method; amount: number; sessionId: string | null }>;
+  cashMoves: Array<{ direction: "out"; kind: "reverso"; method: Method; amount: number; sessionId: string | null; pendingForSessionId?: string | null }>;
   stockMoves: Array<{ productId: string; delta: number; unitCost: number; reason: "anulacion" }>;
   allocations: Array<{
     kind: ReversalLine["kind"];
@@ -101,6 +102,7 @@ type Prepared = {
   warnings: string[];
   blockers: Blocker[];
   todaySessionId: string | null;
+  todayPendingSessionId: string | null;
   today: Date;
   oldConfirmed: boolean;
   /** C07.1 — «corregir» dryRun only: what the replacement abono adds (caja in, its customer's debt). */
@@ -524,7 +526,7 @@ export class ReversalsService {
           kind: "reverso",
           // G4 / I-R10 — always today's open caja, never «sin asignar».
           sessionId: p.todaySessionId,
-          pendingForSessionId: null,
+          pendingForSessionId: p.todayPendingSessionId,
           refType: "reversal",
           refId: reversalId,
           note: `Reverso ${number}`,
@@ -615,23 +617,51 @@ export class ReversalsService {
     const limit = new Date(today.getTime() - OLD_DAYS * 86_400_000);
     const old = args.originalOccurredOn.getTime() < limit.getTime();
     if (old && !args.confirmOld) blockers.push("CONFIRM_OLD_REQUIRED");
-    const openToday = todayRow && !todayRow.closed_at ? todayRow.id : null;
+    const parts = args.cashParts ?? (args.cash ? [args.cash] : []);
+    const hasCashOut = parts.some((part) => part.amount > 0n);
+    let link = {
+      sessionId: todayRow && !todayRow.closed_at ? todayRow.id : null,
+      pendingForSessionId: null as string | null,
+    };
+    // Dry-run stays read-only. A committed reversal uses the same atomic helper
+    // as every other money movement and may create today's session automatically.
+    if (hasCashOut && !todayRow?.closed_at && args.forUpdate) {
+      link = await linkOrOpenCashSessionForMove(tx, ctx.businessId, today);
+    }
+    const openToday = link.sessionId;
     let cashBefore: Snapshot["cash"] = { sessionId: openToday, expectedEfectivo: null, expectedNequi: null };
     let cashAfter: Snapshot["cash"] = cashBefore;
     if (openToday) {
       const session = await tx.cashSession.findUniqueOrThrow({ where: { id: openToday } });
       const exp = await this.cash.expectedForSession(session, tx as unknown as PrismaService);
-      const parts = args.cashParts ?? (args.cash ? [args.cash] : []);
-      const outOf = (m: Method) => parts.filter((c) => c.method === m).reduce((a, c) => a + c.amount, 0n);
-      const efAfter = exp.efectivo - outOf("Efectivo");
+      const outOf = (m: Method) => parts.filter((part) => part.method === m).reduce((a, part) => a + part.amount, 0n);
+      const efAfter = exp.efectivo == null ? null : exp.efectivo - outOf("Efectivo");
       const nqAfter = exp.nequi - outOf("Nequi");
-      cashBefore = { sessionId: openToday, expectedEfectivo: n(exp.efectivo), expectedNequi: n(exp.nequi) };
-      cashAfter = { sessionId: openToday, expectedEfectivo: n(efAfter), expectedNequi: n(nqAfter) };
-      // Decision 10 — allowed with a warning; the cierre difference shows it.
-      if (args.cash?.method === "Efectivo" && efAfter < 0n) warnings.push("EXPECTED_CASH_NEGATIVE");
+      cashBefore = {
+        sessionId: openToday,
+        expectedEfectivo: exp.efectivo == null ? null : n(exp.efectivo),
+        expectedNequi: n(exp.nequi),
+      };
+      cashAfter = {
+        sessionId: openToday,
+        expectedEfectivo: efAfter == null ? null : n(efAfter),
+        expectedNequi: n(nqAfter),
+      };
+      // Warn only when a known physical-cash base would go negative.
+      if (efAfter != null && efAfter < 0n && parts.some((part) => part.method === "Efectivo")) {
+        warnings.push("EXPECTED_CASH_NEGATIVE");
+      }
     }
-    if (args.cash && args.cash.amount > 0n && !openToday && !todayRow?.closed_at) blockers.push("CASH_SESSION_REQUIRED");
-    return { today, blockers, warnings, todaySessionId: openToday, oldConfirmed: old && args.confirmOld, cashBefore, cashAfter };
+    return {
+      today,
+      blockers,
+      warnings,
+      todaySessionId: openToday,
+      todayPendingSessionId: link.pendingForSessionId,
+      oldConfirmed: old && args.confirmOld,
+      cashBefore,
+      cashAfter,
+    };
   }
 
   private async assertNotReversed(tx: Tx, businessId: string, targetType: "sale" | "customer_payment", targetId: string) {
@@ -837,9 +867,9 @@ export class ReversalsService {
           occurredOn: dateKey(sale.occurredOn),
         },
         cashMoves: cashParts
-          ? cashParts.map((c) => ({ direction: "out" as const, kind: "reverso" as const, method: c.method, amount: n(c.amount), sessionId: day.todaySessionId }))
+          ? cashParts.map((c) => ({ direction: "out" as const, kind: "reverso" as const, method: c.method, amount: n(c.amount), sessionId: day.todaySessionId, pendingForSessionId: day.todayPendingSessionId }))
           : cash
-            ? [{ direction: "out", kind: "reverso", method: cash.method, amount: n(cash.amount), sessionId: day.todaySessionId }]
+            ? [{ direction: "out", kind: "reverso", method: cash.method, amount: n(cash.amount), sessionId: day.todaySessionId, pendingForSessionId: day.todayPendingSessionId }]
             : [],
         stockMoves: stockItems.map((s) => ({ productId: s.productId, delta: s.qty, unitCost: n(s.unitCost), reason: "anulacion" as const })),
         allocations: this.allocJson(plan.lines),
@@ -855,6 +885,7 @@ export class ReversalsService {
       warnings: day.warnings,
       blockers: day.blockers,
       todaySessionId: day.todaySessionId,
+      todayPendingSessionId: day.todayPendingSessionId,
       today: day.today,
       oldConfirmed: day.oldConfirmed,
     };
@@ -936,7 +967,7 @@ export class ReversalsService {
           method: payment.method,
           occurredOn: dateKey(payment.occurredOn),
         },
-        cashMoves: [{ direction: "out", kind: "reverso", method, amount: n(payment.amount), sessionId: day.todaySessionId }],
+        cashMoves: [{ direction: "out", kind: "reverso", method, amount: n(payment.amount), sessionId: day.todaySessionId, pendingForSessionId: day.todayPendingSessionId }],
         stockMoves: [],
         allocations: this.allocJson(plan.lines),
         debtBefore: before.debt,
@@ -951,6 +982,7 @@ export class ReversalsService {
       warnings: day.warnings,
       blockers: day.blockers,
       todaySessionId: day.todaySessionId,
+      todayPendingSessionId: day.todayPendingSessionId,
       today: day.today,
       oldConfirmed: day.oldConfirmed,
     };
