@@ -7,7 +7,7 @@ import { IDEMPOTENCY_MISMATCH_MESSAGE } from "../shared/payload-hash";
 import { asCop, copToJson } from "../shared/money";
 import { dateKey, occurredOnDate } from "../shared/clock";
 import { assertDayEditable, lockAndAssertDayEditable } from "../shared/day-guard";
-import { linkForNewMove } from "./session-link";
+import { linkOrOpenCashSessionForMove } from "./session-link";
 import {
   allocationRowJson,
   applyCreditToObligations,
@@ -189,7 +189,7 @@ export class DebtService {
         const today = await tx.cashSession.findUnique({
           where: { businessId_localDate: { businessId: ctx.businessId, localDate: occurredOn } },
         });
-        if (!today || today.closedAt) {
+        if (today?.closedAt) {
           throw new AppError(ERROR_CODES.CLOSED_DAY, MESSAGES.refundNeedsOpenCaja);
         }
         const customer = await tx.customer.findFirst({ where: { id: customerId, businessId: ctx.businessId } });
@@ -197,8 +197,7 @@ export class DebtService {
         if (customer.creditBalance < amount) {
           throw new AppError(ERROR_CODES.CREDIT_INSUFFICIENT, MESSAGES.creditInsufficient);
         }
-        const opens = await tx.cashSession.findMany({ where: { businessId: ctx.businessId, closedAt: null } });
-        const link = linkForNewMove(opens, occurredOn);
+        const link = await linkOrOpenCashSessionForMove(tx, ctx.businessId, occurredOn);
         const id = randomUUID();
         const created = await tx.cashMove.create({
           data: {
