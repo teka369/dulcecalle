@@ -1,6 +1,5 @@
 import { randomUUID } from "crypto";
 import type { Prisma } from "@prisma/client";
-import { AppError, ERROR_CODES, MESSAGES } from "../shared/errors";
 import { dateKey } from "../shared/clock";
 
 type OpenSession = { id: string; localDate: Date };
