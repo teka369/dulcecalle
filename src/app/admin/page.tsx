@@ -38,6 +38,12 @@ export default function PlatformAdminPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordBusy, setPasswordBusy] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [passwordNotice, setPasswordNotice] = useState<string | null>(null);
 
   const loadDashboard = useCallback(async () => {
     const repo = repository();
@@ -113,6 +119,40 @@ export default function PlatformAdminPage() {
     }
   }
 
+  async function changePassword(event: FormEvent) {
+    event.preventDefault();
+    if (passwordBusy) return;
+    setPasswordError(null);
+    if (newPassword.length < 12) {
+      setPasswordError("La nueva contraseña debe tener al menos 12 caracteres.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError("La confirmación no coincide con la nueva contraseña.");
+      return;
+    }
+    setPasswordBusy(true);
+    try {
+      await repository().platformAdmin.changePassword({
+        currentPassword,
+        newPassword,
+        confirmPassword,
+      });
+      session.clear();
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setPasswordNotice("Contraseña actualizada. Por seguridad, cerramos todas las sesiones. Inicia sesión nuevamente con tu nueva contraseña.");
+      setState("signed-out");
+      setOverview(null);
+      setLogs([]);
+    } catch (err) {
+      setPasswordError(err instanceof Error ? err.message : "No pudimos cambiar la contraseña.");
+    } finally {
+      setPasswordBusy(false);
+    }
+  }
+
   function logout() {
     session.clear();
     setOverview(null);
@@ -131,6 +171,8 @@ export default function PlatformAdminPage() {
         {state === "checking" ? (
           <Card><p className="text-sm text-ink-muted">Verificando permisos de administrador…</p></Card>
         ) : null}
+
+        {passwordNotice ? <Card><p role="status" className="text-sm font-medium text-success">{passwordNotice}</p></Card> : null}
 
         {state === "signed-out" ? (
           <Card>
@@ -164,6 +206,26 @@ export default function PlatformAdminPage() {
                 <Button variant="secondary" onClick={logout}>Salir</Button>
               </div>
             </div>
+            <Card>
+              <p className="font-semibold">Seguridad de la cuenta</p>
+              <p className="mt-1 text-sm text-ink-muted">Cambia tu contraseña temporal por una propia. Se cerrarán las demás sesiones activas.</p>
+              <form className="mt-4 flex flex-col gap-3" onSubmit={(event) => void changePassword(event)}>
+                <label className="text-sm font-medium" htmlFor="admin-current-password">Contraseña actual</label>
+                <Input id="admin-current-password" type="password" autoComplete="current-password" value={currentPassword}
+                  onChange={(event) => setCurrentPassword(event.target.value)} required />
+                <label className="text-sm font-medium" htmlFor="admin-new-password">Nueva contraseña</label>
+                <Input id="admin-new-password" type="password" autoComplete="new-password" minLength={12} value={newPassword}
+                  onChange={(event) => setNewPassword(event.target.value)} required />
+                <label className="text-sm font-medium" htmlFor="admin-confirm-password">Confirmar nueva contraseña</label>
+                <Input id="admin-confirm-password" type="password" autoComplete="new-password" minLength={12} value={confirmPassword}
+                  onChange={(event) => setConfirmPassword(event.target.value)} required />
+                {passwordError ? <p role="alert" className="text-sm text-danger">{passwordError}</p> : null}
+                <Button type="submit" disabled={passwordBusy || !currentPassword || !newPassword || !confirmPassword}>
+                  {passwordBusy ? "Actualizando contraseña…" : "Cambiar contraseña"}
+                </Button>
+              </form>
+            </Card>
+
             <div className="grid grid-cols-2 gap-3">
               <Stat label="Tiendas" value={overview.businesses.total} detail="Cuentas creadas en Ventika" />
               <Stat label="Activas" value={overview.businesses.active} />
