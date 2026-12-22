@@ -216,6 +216,9 @@ export interface CashSession {
   openingFloatKnown?: boolean;
   /** True when the first cash movement created the session automatically. */
   openedAutomatically?: boolean;
+  /** Calculated continuity from a previous assumed close; separate from physical opening float. */
+  carriedEfectivo?: number;
+  closeMode?: "counted" | "assumed" | null;
   /** Physical Efectivo counted at close (Nequi excluded). */
   closingCount: number | null;
   /** Snapshot: expected Efectivo at close. */
