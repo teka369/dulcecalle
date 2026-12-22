@@ -418,7 +418,14 @@ async function closeCashOffline(
       const moves = await db.cashMoves.where("businessId").equals(business).toArray();
       const expected = expectedLocal(
         session,
-        moves.filter((move) => move.sessionId === session.id || move.pendingForSessionId === session.id),
+        moves.filter(
+          (move) =>
+            move.sessionId === session.id ||
+            move.pendingForSessionId === session.id ||
+            (move.sessionId == null &&
+              move.pendingForSessionId == null &&
+              move.occurredOn === session.localDate),
+        ),
       );
       const difference = expected.efectivoKnown ? subCop(countedEfectivo, expected.efectivo) : null;
       const dependsOn = await openDependency(db, business);
