@@ -9,7 +9,7 @@ import { AppError, ERROR_CODES, MESSAGES } from "../shared/errors";
 import { addCop, asCop, copToJson, mulCop } from "../shared/money";
 import { occurredOnDate, dateKey } from "../shared/clock";
 import { parseOccurredAt } from "../shared/occurred-at";
-import { linkForNewMove } from "../cash/session-link";
+import { linkOrOpenCashSessionForMove } from "../cash/session-link";
 import { assertDayEditable, lockAndAssertDayEditable } from "../shared/day-guard";
 import { assertPaymentMath, resolveUnitPrice } from "../shared/sale-math";
 import { splitReturnSettlement } from "../shared/returns";
@@ -453,10 +453,7 @@ export class SalesService {
         await assertReservationsFit(tx, ctx.businessId, prepared);
 
         if (amountReceived > 0n && method) {
-          const opens = await tx.cashSession.findMany({
-            where: { businessId: ctx.businessId, closedAt: null },
-          });
-          const link = linkForNewMove(opens, occurredOn);
+          const link = await linkOrOpenCashSessionForMove(tx, ctx.businessId, occurredOn);
           await tx.cashMove.create({
             data: {
               id: randomUUID(),
@@ -977,10 +974,7 @@ export class SalesService {
         }
 
         if (refundAmount > 0n && method) {
-          const opens = await tx.cashSession.findMany({
-            where: { businessId: ctx.businessId, closedAt: null },
-          });
-          const link = linkForNewMove(opens, occurredOn);
+          const link = await linkOrOpenCashSessionForMove(tx, ctx.businessId, occurredOn);
           for (const part of refundParts) await tx.cashMove.create({
             data: {
               id: randomUUID(),
