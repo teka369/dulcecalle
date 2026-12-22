@@ -1260,7 +1260,7 @@ export async function mergePendingCashIntoServer(
   }));
   const mergedMoves = [...today.moves, ...pendingRemoteMoves].sort((a, b) => a.createdAt - b.createdAt);
 
-  let efectivoKnown = localSessionUsed
+  const efectivoKnown = localSessionUsed
     ? session?.openingFloatKnown !== false
     : today.expected.efectivo != null;
   let efectivo = localSessionUsed
