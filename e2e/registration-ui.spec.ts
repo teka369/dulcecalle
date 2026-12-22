@@ -308,6 +308,43 @@ test.describe("panel administrativo", () => {
     await expect(page.getByRole("button", { name: "Aprobar", exact: true })).toHaveCount(0);
   });
 
+  test("un 403 en /admin conserva la sesión normal de tienda", async ({ page }) => {
+    await page.addInitScript((auth) => localStorage.setItem("dulcecalle.auth", auth), JSON.stringify(AUTH));
+    await page.route("**/v1/admin/overview", (route) =>
+      json(route, 403, errorBody("FORBIDDEN", "No tienes permiso.")),
+    );
+    await page.goto("/admin");
+    await expect(alertText(page)).toHaveText("Esta cuenta no tiene permisos de súper administrador.");
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("dulcecalle.auth") ?? "null"));
+    expect(stored).toEqual(AUTH);
+  });
+
+  test("un error de red en /admin conserva la sesión normal de tienda", async ({ page }) => {
+    await page.addInitScript((auth) => localStorage.setItem("dulcecalle.auth", auth), JSON.stringify(AUTH));
+    await page.route("**/v1/admin/overview", (route) => route.abort("internetdisconnected"));
+    await page.goto("/admin");
+    await expect(alertText(page)).toHaveText("No pudimos validar el acceso. Inicia sesión otra vez.");
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("dulcecalle.auth") ?? "null"));
+    expect(stored).toEqual(AUTH);
+  });
+
+  test("un 403 en el directorio de tiendas vuelve al panel sin borrar la sesión", async ({ page }) => {
+    await page.addInitScript((auth) => localStorage.setItem("dulcecalle.auth", auth), JSON.stringify(AUTH));
+    await page.route("**/v1/admin/overview", (route) => json(route, 200, {
+      businesses: { total: 1, active: 1, suspended: 0 },
+      users: { total: 1 },
+      registrations: { waitingEmail: 0, waitingApproval: 0, approved: 0, rejected: 0, pending: 0 },
+    }));
+    await page.route("**/v1/admin/audit-logs*", (route) => json(route, 200, []));
+    await page.route("**/v1/admin/businesses*", (route) =>
+      json(route, 403, errorBody("FORBIDDEN", "No tienes permiso.")),
+    );
+    await page.goto("/admin/tiendas");
+    await expect(page).toHaveURL(/admin$/);
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("dulcecalle.auth") ?? "null"));
+    expect(stored).toEqual(AUTH);
+  });
+
   test("lista, aprueba, rechaza, ignora una decisión ya tomada y muestra la carga", async ({ page }) => {
     await page.addInitScript((auth) => localStorage.setItem("dulcecalle.auth", auth), JSON.stringify(AUTH));
     let releaseList!: () => void;

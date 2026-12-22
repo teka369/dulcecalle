@@ -150,20 +150,31 @@ export class IdentityService {
     const businessId = randomUUID();
     const trimmed = name.trim();
     if (!trimmed) throw new AppError(ERROR_CODES.VALIDATION, MESSAGES.emptyName);
-    await this.prisma.$transaction([
-      this.prisma.business.create({
+    await this.prisma.$transaction(async (tx) => {
+      const ownedBusinesses = await tx.businessMembership.findMany({
+        where: { userId, role: "owner" },
+        select: { business: { select: { suspendedAt: true } } },
+      });
+      if (ownedBusinesses.some(({ business }) => business.suspendedAt !== null)) {
+        throw new AppError(
+          ERROR_CODES.FORBIDDEN,
+          "No puedes crear otra tienda mientras tengas una tienda suspendida.",
+        );
+      }
+
+      await tx.business.create({
         // B2: never a business without config (mode/prefix by default, configured now).
         data: { id: businessId, name: trimmed, timezone: DEFAULT_TZ, configuredAt: new Date() },
-      }),
-      this.prisma.businessMembership.create({
+      });
+      await tx.businessMembership.create({
         data: {
           id: randomUUID(),
           businessId,
           userId,
           role: "owner",
         },
-      }),
-    ]);
+      });
+    });
     return { id: businessId, name: trimmed, timezone: DEFAULT_TZ, role: "owner" as const };
   }
 }

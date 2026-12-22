@@ -95,6 +95,25 @@ describe("HttpSession persist", () => {
     expect(session.user).toBeNull();
   });
 
+  it("restores a previously captured session after a failed elevated-access check", () => {
+    const storage = memoryStorage();
+    const session = new HttpSession(storage);
+    session.accessToken = "store-access";
+    session.refreshToken = "store-refresh";
+    session.businessId = "store-1";
+    session.user = { id: "owner-1", email: "owner@test.co" };
+    const previous = session.snapshot();
+
+    session.accessToken = "temporary-admin-access";
+    session.refreshToken = "temporary-admin-refresh";
+    session.businessId = null;
+    session.user = { id: "admin-attempt", email: "admin-attempt@test.co" };
+    session.restore(previous);
+
+    const reloaded = new HttpSession(storage);
+    expect(reloaded.snapshot()).toEqual(previous);
+  });
+
   it("ignores corrupt storage and works without a store", () => {
     const bad = memoryStorage({ [AUTH_STORAGE_KEY]: "{not-json" });
     const fromBad = new HttpSession(bad);

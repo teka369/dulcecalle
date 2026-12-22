@@ -27,17 +27,21 @@ If SMTP is configured, the applicant must verify their email before the request 
 
 The reset script preserves the PostgreSQL schema, enum types and Prisma migration history. It keeps only accounts listed in `PLATFORM_ADMIN_EMAILS`; all business memberships are removed, all stores and signup requests are deleted, and administrators must sign in again.
 
-It is **dry-run by default**. First inspect the table counts:
+It is **dry-run by default**. The output shows the destination as `host:port/database` (never the username or password), followed by the table counts:
 
 ```bash
 cd backend
 npm run db:reset-platform-data
 ```
 
-Only after checking the target `DATABASE_URL` and reviewing the dry-run output, execute it explicitly:
+An execution is refused unless `VENTIKA_DATA_RESET_TARGET` exactly matches the displayed destination. This second acknowledgement prevents a local `.env` that accidentally points at Neon or another remote database from being wiped unnoticed.
+
+Only after checking the displayed host/database and reviewing the counts, execute it explicitly:
 
 ```bash
-VENTIKA_DATA_RESET_CONFIRM=DELETE_ALL_VENTIKA_STORE_DATA npm run db:reset-platform-data -- --execute
+VENTIKA_DATA_RESET_TARGET="db-host:5432/db-name" \
+VENTIKA_DATA_RESET_CONFIRM=DELETE_ALL_VENTIKA_STORE_DATA \
+npm run db:reset-platform-data -- --execute
 ```
 
-The script refuses to run if the administrator allowlist is empty or no allowlisted admin account exists. It is never part of deployment. Take a Neon backup before any production reset.
+Replace the target with the exact `host:port/database` printed by the dry run. The script also refuses to run if the administrator allowlist is empty or no allowlisted admin account exists. It is never part of deployment. Take a Neon backup before any production reset.

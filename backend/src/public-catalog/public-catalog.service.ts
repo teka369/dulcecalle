@@ -95,7 +95,7 @@ export class PublicCatalogService {
     if (!business || business.mode !== "fashion") {
       throw new AppError(ERROR_CODES.NOT_FOUND, MESSAGES.notFound);
     }
-    if (!business.publicCatalogEnabled) {
+    if (!business.publicCatalogEnabled || business.suspendedAt) {
       throw new AppError(
         ERROR_CODES.LINK_REVOKED,
         "Este catálogo no está disponible por ahora.",

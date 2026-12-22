@@ -55,6 +55,9 @@ describe("platform data reset guard", () => {
 
   it("dry-runs first, then clears rows while preserving schema, migrations and allowlisted admins", async () => {
     const cwd = path.join(__dirname, "..");
+    const targetUrl = new URL(pg!.url);
+    const database = decodeURIComponent(targetUrl.pathname.startsWith("/") ? targetUrl.pathname.slice(1) : targetUrl.pathname);
+    const target = `${targetUrl.hostname.toLowerCase()}:${targetUrl.port || "5432"}/${database}`;
     const env = { ...process.env, DATABASE_URL: pg!.url, PLATFORM_ADMIN_EMAILS: "reset-admin@test.co" };
     const dryRun = execFileSync("npx", ["tsx", "scripts/reset-platform-data.ts"], {
       cwd,
@@ -62,16 +65,48 @@ describe("platform data reset guard", () => {
       encoding: "utf8",
     });
     expect(dryRun).toContain("DRY RUN");
+    expect(dryRun).toContain(`Database destination: ${target}`);
     expect(dryRun).toContain("Nothing was deleted");
     expect(await prisma.business.count()).toBe(2);
     expect(await prisma.user.count()).toBe(2);
 
     const confirmedEnv = { ...env, VENTIKA_DATA_RESET_CONFIRM: "DELETE_ALL_VENTIKA_STORE_DATA" };
+    const missingTargetEnv = { ...confirmedEnv };
+    delete missingTargetEnv.VENTIKA_DATA_RESET_TARGET;
+    let missingTargetError = "";
+    try {
+      execFileSync("npx", ["tsx", "scripts/reset-platform-data.ts", "--execute"], {
+        cwd,
+        env: missingTargetEnv,
+        encoding: "utf8",
+      });
+    } catch (error) {
+      missingTargetError = String((error as { stderr?: unknown }).stderr ?? error);
+    }
+    expect(missingTargetError).toContain("VENTIKA_DATA_RESET_TARGET");
+    expect(await prisma.business.count()).toBe(2);
+
+    const mismatchedTargetEnv = { ...confirmedEnv, VENTIKA_DATA_RESET_TARGET: "wrong-host:5432/wrong-db" };
+    let mismatchedTargetError = "";
+    try {
+      execFileSync("npx", ["tsx", "scripts/reset-platform-data.ts", "--execute"], {
+        cwd,
+        env: mismatchedTargetEnv,
+        encoding: "utf8",
+      });
+    } catch (error) {
+      mismatchedTargetError = String((error as { stderr?: unknown }).stderr ?? error);
+    }
+    expect(mismatchedTargetError).toContain("does not match DATABASE_URL");
+    expect(await prisma.business.count()).toBe(2);
+
+    const targetConfirmedEnv = { ...confirmedEnv, VENTIKA_DATA_RESET_TARGET: target };
     const result = execFileSync("npx", ["tsx", "scripts/reset-platform-data.ts", "--execute"], {
       cwd,
-      env: confirmedEnv,
+      env: targetConfirmedEnv,
       encoding: "utf8",
     });
+    expect(result).toContain("Database destination confirmed.");
     expect(result).toContain("Reset completed");
     expect(await prisma.business.count()).toBe(0);
     expect(await prisma.businessMembership.count()).toBe(0);

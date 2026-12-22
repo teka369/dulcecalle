@@ -32,12 +32,14 @@ function browserStorage(): AuthStorage | null {
   }
 }
 
-type Persisted = {
+export type AuthSessionSnapshot = {
   accessToken: string | null;
   refreshToken: string | null;
   businessId: string | null;
   user: AuthUser | null;
 };
+
+type Persisted = AuthSessionSnapshot;
 
 export class HttpSession {
   private _accessToken: string | null = null;
@@ -103,6 +105,24 @@ export class HttpSession {
     // Non-JWT strings (tests) keep the presence rule.
     if (this._refreshToken) return !jwtExpIsPast(this._refreshToken);
     return Boolean(this._accessToken);
+  }
+
+  snapshot(): AuthSessionSnapshot {
+    return {
+      accessToken: this._accessToken,
+      refreshToken: this._refreshToken,
+      businessId: this._businessId,
+      user: this._user ? { ...this._user } : null,
+    };
+  }
+
+  /** Restore a previously captured session after a failed elevated-access check. */
+  restore(snapshot: AuthSessionSnapshot): void {
+    this._accessToken = snapshot.accessToken;
+    this._refreshToken = snapshot.refreshToken;
+    this._businessId = snapshot.businessId;
+    this._user = snapshot.user ? { ...snapshot.user } : null;
+    this.persist();
   }
 
   clear(): void {

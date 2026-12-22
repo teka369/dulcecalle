@@ -96,6 +96,13 @@ describe("platform Super Admin", () => {
       .send({ reason: "Revisión solicitada por soporte" }).expect(201);
     await api().get("/v1/products").set(ownerAuth()).expect(403);
 
+    const businessesBeforeAttempt = await prisma.business.count();
+    await api().post("/v1/businesses")
+      .set({ Authorization: `Bearer ${owner.accessToken}` })
+      .send({ name: "Tienda alternativa" })
+      .expect(403);
+    expect(await prisma.business.count()).toBe(businessesBeforeAttempt);
+
     await api().post(`/v1/admin/businesses/${owner.business.id}/reactivate`).set(adminAuth())
       .send({}).expect(201);
     await api().get("/v1/products").set(ownerAuth()).expect(200);

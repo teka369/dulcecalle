@@ -56,7 +56,7 @@ export default function PlatformAdminStoresPage() {
       setPages(response.pages);
     } catch (err) {
       if (err instanceof ApiError && err.status === 403) {
-        session.clear();
+        // A failed platform authorization must not log a regular store owner out.
         router.replace("/admin");
         return;
       }

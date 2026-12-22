@@ -67,7 +67,7 @@ export default function PlatformAdminPage() {
       })
       .catch((err: unknown) => {
         if (!alive) return;
-        session.clear();
+        // Keep the regular store session intact when the platform check fails.
         setState("signed-out");
         setError(err instanceof ApiError && err.status === 403
           ? "Esta cuenta no tiene permisos de súper administrador."
@@ -79,6 +79,7 @@ export default function PlatformAdminPage() {
   async function signIn(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
+    const previousSession = session.snapshot();
     setBusy(true);
     setError(null);
     try {
@@ -91,7 +92,9 @@ export default function PlatformAdminPage() {
       setPassword("");
       setState("ready");
     } catch (err) {
-      session.clear();
+      // Restore the original store session if a non-admin login or network error
+      // interrupts the second-stage platform authorization check.
+      session.restore(previousSession);
       setState("signed-out");
       setError(err instanceof ApiError && err.status === 403
         ? "La cuenta inicia sesión, pero no está autorizada como súper administrador. Revisa PLATFORM_ADMIN_EMAILS."

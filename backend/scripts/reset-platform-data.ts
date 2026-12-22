@@ -13,7 +13,45 @@ function adminEmails(): string[] {
   )];
 }
 
+function databaseTarget(): string {
+  const raw = process.env.DATABASE_URL?.trim();
+  if (!raw) throw new Error("Refusing reset: DATABASE_URL must identify the target PostgreSQL database.");
+
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error("Refusing reset: DATABASE_URL is not a valid PostgreSQL URL.");
+  }
+  if (url.protocol !== "postgres:" && url.protocol !== "postgresql:") {
+    throw new Error("Refusing reset: DATABASE_URL must use postgres:// or postgresql://.");
+  }
+
+  const host = url.hostname.toLowerCase();
+  const port = url.port || "5432";
+  const database = decodeURIComponent(url.pathname.startsWith("/") ? url.pathname.slice(1) : url.pathname);
+  if (!host || !database) {
+    throw new Error("Refusing reset: DATABASE_URL must include both a host and database name.");
+  }
+
+  // Excludes credentials and query parameters by design.
+  return `${host}:${port}/${database}`;
+}
+
 async function main() {
+  const target = databaseTarget();
+  console.log(`Database destination: ${target}`);
+  if (execute) {
+    const expectedTarget = (process.env.VENTIKA_DATA_RESET_TARGET ?? "").trim();
+    if (!expectedTarget) {
+      throw new Error(`Refusing reset: review the destination above, then set VENTIKA_DATA_RESET_TARGET="${target}" exactly before --execute.`);
+    }
+    if (expectedTarget !== target) {
+      throw new Error(`Refusing reset: VENTIKA_DATA_RESET_TARGET does not match DATABASE_URL. Expected "${target}", received "${expectedTarget}".`);
+    }
+    console.log("Database destination confirmed.");
+  }
+
   const admins = adminEmails();
   if (admins.length === 0) {
     throw new Error("Refusing reset: PLATFORM_ADMIN_EMAILS is empty. Preserve a platform administrator first.");
@@ -55,8 +93,8 @@ async function main() {
 
   if (!execute) {
     console.log("");
-    console.log("Nothing was deleted. Review the counts and confirm DATABASE_URL points to the intended database.");
-    console.log("To execute, rerun with --execute and VENTIKA_DATA_RESET_CONFIRM=DELETE_ALL_VENTIKA_STORE_DATA.");
+    console.log("Nothing was deleted. Review the displayed host/database and table counts before deciding whether to execute.");
+    console.log("To execute, rerun with --execute, VENTIKA_DATA_RESET_TARGET set to the exact destination above, and VENTIKA_DATA_RESET_CONFIRM=DELETE_ALL_VENTIKA_STORE_DATA.");
     return;
   }
 
