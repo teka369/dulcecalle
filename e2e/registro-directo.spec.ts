@@ -10,7 +10,7 @@ test("signup communicates mandatory approval and remains usable at 390px", async
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/register");
 
-  await expect(page.getByText("Crear cuenta", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Crear cuenta" })).toBeVisible();
   await expect(page.getByText(/el acceso se habilita cuando Ventika apruebe la solicitud/i)).toBeVisible();
   await expect(page.getByText(/Entras en cuanto termines\./i)).toHaveCount(0);
   await expect(page.locator("form")).toBeVisible();
