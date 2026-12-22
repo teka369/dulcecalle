@@ -212,7 +212,10 @@ describe("R2-A A1: optimistic Dexie rows are cleaned on permanent rejection and 
 
     // C01 / DC-01: a permanent rejection keeps every local effect visible:
     const cashAfterReject = await getLocalCashSnapshot();
-    expect(cashAfterReject.summary.expected.efectivo).toBe(2_500);
+    // No physical opening basis was declared: movements are tracked, but
+    // an absolute expected cash balance must remain unknown rather than invent $0.
+    expect(cashAfterReject.summary.expected.efectivo).toBeNull();
+    expect(cashAfterReject.summary.expected.total).toBeNull();
     expect(cashAfterReject.expenses).toHaveLength(1);
     expect((await getLocalDb().products.get(prodId))?.stock).toBe(14);
     expect(await getLocalDb().preparations.count()).toBe(1);
@@ -223,7 +226,8 @@ describe("R2-A A1: optimistic Dexie rows are cleaned on permanent rejection and 
     await discardOutboxOperation(BIZ, prep.id);
 
     const cashAfterDiscard = await getLocalCashSnapshot();
-    expect(cashAfterDiscard.summary.expected.efectivo).toBe(0);
+    expect(cashAfterDiscard.summary.expected.efectivo).toBeNull();
+    expect(cashAfterDiscard.summary.expected.total).toBeNull();
     expect(cashAfterDiscard.summary.moves).toHaveLength(0);
     expect(cashAfterDiscard.expenses).toHaveLength(0);
     expect(await getLocalDb().preparations.count()).toBe(0);
