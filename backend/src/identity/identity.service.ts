@@ -146,6 +146,40 @@ export class IdentityService {
     }));
   }
 
+  async changePlatformAdminPassword(
+    userId: string,
+    input: { currentPassword: string; newPassword: string; confirmPassword: string },
+  ) {
+    if (input.newPassword !== input.confirmPassword) {
+      throw new AppError(ERROR_CODES.VALIDATION, "La confirmación no coincide con la nueva contraseña.");
+    }
+    if (input.newPassword.length < 12) {
+      throw new AppError(ERROR_CODES.VALIDATION, "La nueva contraseña debe tener al menos 12 caracteres.");
+    }
+    if (input.currentPassword === input.newPassword) {
+      throw new AppError(ERROR_CODES.VALIDATION, "La nueva contraseña debe ser diferente a la actual.");
+    }
+
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user || !isPlatformAdminEmail(user.email)) {
+      throw new AppError(ERROR_CODES.FORBIDDEN, MESSAGES.forbidden);
+    }
+    const valid = await bcrypt.compare(input.currentPassword, user.passwordHash);
+    if (!valid) {
+      throw new AppError(ERROR_CODES.UNAUTHORIZED, "La contraseña actual es incorrecta.");
+    }
+
+    const passwordHash = await bcrypt.hash(input.newPassword, 12);
+    await this.prisma.$transaction([
+      this.prisma.user.update({ where: { id: userId }, data: { passwordHash } }),
+      this.prisma.authSession.updateMany({
+        where: { kind: "owner", subjectId: userId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      }),
+    ]);
+    return { ok: true as const, sessionsRevoked: true as const };
+  }
+
   async createBusiness(userId: string, name: string) {
     const businessId = randomUUID();
     const trimmed = name.trim();
