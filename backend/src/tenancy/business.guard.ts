@@ -52,6 +52,9 @@ export class BusinessGuard implements CanActivate {
     if (!membership) {
       throw new AppError(ERROR_CODES.FORBIDDEN, MESSAGES.forbidden);
     }
+    if (membership.business.suspendedAt) {
+      throw new AppError(ERROR_CODES.FORBIDDEN, "Esta tienda está suspendida. Contacta al administrador de Ventika.");
+    }
 
     req.business = {
       userId: req.user.id,

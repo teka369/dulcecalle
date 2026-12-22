@@ -19,7 +19,8 @@
     "prisma:migrate:dev": "prisma migrate dev",
     "seed": "tsx prisma/seed.ts",
     "prebuild": "prisma generate",
-    "pretest": "prisma generate"
+    "pretest": "prisma generate",
+    "db:reset-platform-data": "tsx scripts/reset-platform-data.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.6",

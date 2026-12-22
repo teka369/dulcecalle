@@ -365,6 +365,52 @@ export class HttpRepository {
     },
   };
 
+  readonly platformAdmin = {
+    overview: async (): Promise<PlatformAdminOverview> =>
+      this.http.request<PlatformAdminOverview>("GET", "/admin/overview", { skipBusiness: true }),
+
+    businesses: async (filters: { q?: string; status?: "active" | "suspended" | "all"; mode?: BusinessMode | "all"; page?: number; limit?: number } = {}) => {
+      const query = new URLSearchParams();
+      if (filters.q?.trim()) query.set("q", filters.q.trim());
+      if (filters.status) query.set("status", filters.status);
+      if (filters.mode && filters.mode !== "all") query.set("mode", filters.mode);
+      if (filters.page) query.set("page", String(filters.page));
+      if (filters.limit) query.set("limit", String(filters.limit));
+      const suffix = query.size ? `?${query.toString()}` : "";
+      return this.http.request<{ total: number; page: number; limit: number; pages: number; items: PlatformAdminBusiness[] }>(
+        "GET",
+        `/admin/businesses${suffix}`,
+        { skipBusiness: true },
+      );
+    },
+
+    business: async (id: string): Promise<PlatformAdminBusinessDetail> =>
+      this.http.request<PlatformAdminBusinessDetail>("GET", `/admin/businesses/${id}`, { skipBusiness: true }),
+
+    updateBusiness: async (id: string, input: { name?: string; contactPhone?: string | null }) =>
+      this.http.request<Record<string, unknown>>("PATCH", `/admin/businesses/${id}`, {
+        body: input,
+        skipBusiness: true,
+      }),
+
+    suspendBusiness: async (id: string, reason: string) =>
+      this.http.request<{ id: string; suspended: true; idempotent: boolean }>(
+        "POST",
+        `/admin/businesses/${id}/suspend`,
+        { body: { reason }, skipBusiness: true },
+      ),
+
+    reactivateBusiness: async (id: string) =>
+      this.http.request<{ id: string; suspended: false; idempotent: boolean }>(
+        "POST",
+        `/admin/businesses/${id}/reactivate`,
+        { skipBusiness: true },
+      ),
+
+    auditLogs: async (limit = 20): Promise<PlatformAdminAuditEntry[]> =>
+      this.http.request<PlatformAdminAuditEntry[]>("GET", `/admin/audit-logs?limit=${limit}`, { skipBusiness: true }),
+  };
+
   readonly registrations = {
     list: async (status?: string) => {
       const query = status ? `?status=${encodeURIComponent(status)}` : "";
@@ -1406,6 +1452,54 @@ export class HttpRepository {
 export function createHttpRepository(baseUrl: string): HttpRepository {
   return new HttpRepository(baseUrl);
 }
+
+export type PlatformAdminOverview = {
+  businesses: { total: number; active: number; suspended: number };
+  users: { total: number };
+  registrations: { waitingEmail: number; waitingApproval: number; approved: number; rejected: number; pending: number };
+};
+
+export type PlatformAdminBusiness = {
+  id: string;
+  name: string;
+  displayName: string | null;
+  mode: BusinessMode;
+  timezone: string;
+  contactPhone: string | null;
+  createdAt: string;
+  suspendedAt: string | null;
+  suspensionReason: string | null;
+  owners: string[];
+  _count: { memberships: number; products: number; customers: number; sales: number };
+};
+
+export type PlatformAdminBusinessDetail = Omit<PlatformAdminBusiness, "owners"> & {
+  memberships: Array<{
+    id: string;
+    role: "owner" | "staff";
+    createdAt: string;
+    user: { id: string; email: string; createdAt: string };
+  }>;
+  _count: {
+    memberships: number;
+    products: number;
+    customers: number;
+    sales: number;
+    customerPayments: number;
+    expenses: number;
+  };
+};
+
+export type PlatformAdminAuditEntry = {
+  id: string;
+  action: string;
+  entityType: string;
+  entityId: string;
+  metadata: unknown;
+  createdAt: string;
+  actorEmail: string;
+  businessName: string | null;
+};
 
 export type RemoteClientEventInput = {
   operationId: string;

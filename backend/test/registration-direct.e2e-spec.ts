@@ -31,12 +31,14 @@ describe("registration without external services", () => {
       "MAIL_USER",
       "MAIL_PASSWORD",
       "TURNSTILE_SECRET_KEY",
-      "REGISTRATION_REQUIRE_APPROVAL",
       "REGISTRATION_ADMIN_EMAIL",
       "PLATFORM_ADMIN_EMAILS",
     ]) {
       delete process.env[key];
     }
+    // Development/test fixture explicitly exercises immediate signup.
+    // Production cannot disable approval because registration-mode enforces it.
+    process.env.REGISTRATION_REQUIRE_APPROVAL = "false";
     if (process.env.E2E_DATABASE_URL) {
       process.env.DATABASE_URL = process.env.E2E_DATABASE_URL;
     } else {
@@ -175,17 +177,23 @@ describe("registration without external services", () => {
     }
   });
 
-  it("REGISTRATION_REQUIRE_APPROVAL=true without mail configured stays immediate (never 503)", async () => {
-    const prev = { flag: process.env.REGISTRATION_REQUIRE_APPROVAL, env: process.env.NODE_ENV };
+  it("REGISTRATION_REQUIRE_APPROVAL=true without SMTP waits for manual approval", async () => {
+    const previous = { flag: process.env.REGISTRATION_REQUIRE_APPROVAL, env: process.env.NODE_ENV };
+    const email = "flag-sin-correo@test.co";
     process.env.REGISTRATION_REQUIRE_APPROVAL = "true";
     process.env.NODE_ENV = "development";
     try {
-      const res = await api().post("/v1/auth/register").send(body("flag-sin-correo@test.co")).expect(201);
-      expect(res.body.status).toBe("ACTIVE");
+      const result = await api().post("/v1/auth/register").send(body(email)).expect(201);
+      expect(result.body).toMatchObject({ ok: true, status: "ACCEPTED" });
+      const pending = await prisma.registrationRequest.findUniqueOrThrow({ where: { email } });
+      expect(pending.status).toBe("PENDING_ADMIN_APPROVAL");
+      expect(pending.userId).toBeNull();
+      expect(pending.businessId).toBeNull();
+      expect(await prisma.user.count({ where: { email } })).toBe(0);
     } finally {
-      if (prev.flag === undefined) delete process.env.REGISTRATION_REQUIRE_APPROVAL;
-      else process.env.REGISTRATION_REQUIRE_APPROVAL = prev.flag;
-      process.env.NODE_ENV = prev.env;
+      if (previous.flag === undefined) delete process.env.REGISTRATION_REQUIRE_APPROVAL;
+      else process.env.REGISTRATION_REQUIRE_APPROVAL = previous.flag;
+      process.env.NODE_ENV = previous.env;
     }
   });
 

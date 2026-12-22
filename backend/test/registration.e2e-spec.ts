@@ -530,23 +530,24 @@ describe("registration approval", () => {
     expect((await prisma.registrationRequest.findUniqueOrThrow({ where: { id: req.id } })).status).toBe("PENDING_ADMIN_APPROVAL");
   });
 
-  it("B2: approval flag on but no SMTP outside tests → the signup is immediate, never 503, and never fakes a send", async () => {
-    const prev = process.env.NODE_ENV;
+  it("B2: registration without SMTP waits for platform approval and does not provision a store", async () => {
+    const previousNodeEnv = process.env.NODE_ENV;
     const sentBefore = mail.sent.length;
+    const email = "sin-smtp@test.co";
     process.env.NODE_ENV = "development";
     try {
-      const res = await api().post("/v1/auth/register").send(body("sin-smtp@test.co")).expect(201);
-      expect(res.body.status).toBe("ACTIVE");
-      const resend = await api().post("/v1/auth/register/resend").send({ email: "sin-smtp@test.co" }).expect(200);
-      expect(resend.body).toEqual({ ok: true });
-      const admin = await api().post("/v1/auth/login").send({ email: "admin@dulce.test", password: "password12" }).expect(201);
-      const status = await api().get("/v1/admin/mail-status").set("Authorization", `Bearer ${admin.body.accessToken}`).expect(200);
-      expect(status.body).toEqual({ configured: false });
+      const result = await api().post("/v1/auth/register").send(body(email)).expect(201);
+      expect(result.body).toMatchObject({ ok: true, status: "ACCEPTED" });
+      const pending = await prisma.registrationRequest.findUniqueOrThrow({ where: { email } });
+      expect(pending.status).toBe("PENDING_ADMIN_APPROVAL");
+      expect(pending.userId).toBeNull();
+      expect(pending.businessId).toBeNull();
+      expect(await prisma.user.count({ where: { email } })).toBe(0);
+      const login = await api().post("/v1/auth/login").send({ email, password: "clave1234" }).expect(403);
+      expect(login.body.error.code).toBe("PENDING_APPROVAL");
     } finally {
-      process.env.NODE_ENV = prev;
+      process.env.NODE_ENV = previousNodeEnv;
     }
-    expect(await prisma.registrationRequest.count({ where: { email: "sin-smtp@test.co" } })).toBe(0);
-    expect(await prisma.user.count({ where: { email: "sin-smtp@test.co" } })).toBe(1);
     expect(mail.sent.length).toBe(sentBefore);
   });
 

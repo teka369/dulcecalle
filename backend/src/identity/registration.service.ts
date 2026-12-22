@@ -71,9 +71,9 @@ export class RegistrationService {
   async submit(dto: SubmitInput) {
     if (isHoneypot(dto.companyWebsite)) return REGISTER_ACCEPTED;
     await assertTurnstile(dto.turnstileToken);
-    // Default: normal signup. No mail, no approval (see registration-mode.ts).
+    // New public store registrations are review-first. SMTP adds email verification;
+    // without SMTP we still persist the request for manual Super Admin approval.
     if (!registrationRequiresApproval()) return this.registerDirect(dto);
-    this.assertMailReady();
     const name = dto.name.trim();
     if (name.length < 2) throw new AppError(ERROR_CODES.VALIDATION, "Escribe tu nombre.");
     if (dto.password !== dto.confirmPassword) {
@@ -84,16 +84,20 @@ export class RegistrationService {
     const passwordHash = await bcrypt.hash(dto.password, 12);
     const user = await this.prisma.user.findUnique({ where: { email } });
     if (user) {
-      await this.notifyAlreadyRegistered(email);
+      if (this.mail.canSend()) await this.notifyAlreadyRegistered(email);
       return REGISTER_ACCEPTED;
     }
     const existing = await this.prisma.registrationRequest.findUnique({ where: { email } });
     if (!existing) {
-      await this.createRequest(name, email, passwordHash, draft);
+      if (this.mail.canSend()) {
+        await this.createRequest(name, email, passwordHash, draft);
+      } else {
+        await this.createManualApprovalRequest(name, email, passwordHash, draft);
+      }
       return REGISTER_ACCEPTED;
     }
     if (existing.userId || existing.status === "APPROVED") {
-      await this.notifyAlreadyRegistered(email);
+      if (this.mail.canSend()) await this.notifyAlreadyRegistered(email);
       return REGISTER_ACCEPTED;
     }
     // Knowing the email is not enough to change a live request. Only a closed
@@ -101,7 +105,11 @@ export class RegistrationService {
     if (!canReplaceRegistrationCredentials(existing)) {
       return REGISTER_ACCEPTED;
     }
-    await this.issueVerification(existing, { name, passwordHash, draft, revive: true });
+    if (this.mail.canSend()) {
+      await this.issueVerification(existing, { name, passwordHash, draft, revive: true });
+    } else {
+      await this.createManualApprovalRequest(name, email, passwordHash, draft, existing);
+    }
     return REGISTER_ACCEPTED;
   }
 
@@ -204,9 +212,8 @@ export class RegistrationService {
   }
 
   async resend(emailRaw: string) {
-    // Normal signup has nothing to resend. Same answer, no mail, never 503.
-    if (!registrationRequiresApproval()) return { ok: true as const };
-    this.assertMailReady();
+    // No email service? The original request remains in the admin queue; never fake a send.
+    if (!registrationRequiresApproval() || !this.mail.canSend()) return { ok: true as const };
     const email = normalizeEmail(emailRaw);
     const row = await this.prisma.registrationRequest.findUnique({ where: { email } });
     if (!row) {
@@ -418,13 +425,26 @@ export class RegistrationService {
           action: "approved",
         },
       });
-      const body = approvedMail(existing.name);
-      await this.mail.enqueue(tx, {
-        dedupeKey: `registration:${id}:approved`,
-        kind: "registration_approved",
-        to: existing.email,
-        ...body,
+      await tx.platformAuditLog.create({
+        data: {
+          id: randomUUID(),
+          actorUserId,
+          businessId: created.businessId,
+          action: "registration.approved",
+          entityType: "registration",
+          entityId: id,
+          metadata: { storeName: existing.storeName, email: existing.email },
+        },
       });
+      if (this.mail.canSend()) {
+        const body = approvedMail(existing.name);
+        await this.mail.enqueue(tx, {
+          dedupeKey: `registration:${id}:approved`,
+          kind: "registration_approved",
+          to: existing.email,
+          ...body,
+        });
+      }
       return created;
     });
     if (!result) {
@@ -482,13 +502,25 @@ export class RegistrationService {
           note: decisionNote,
         },
       });
-      const body = rejectedMail(existing.name, decisionNote);
-      await this.mail.enqueue(tx, {
-        dedupeKey: `registration:${id}:rejected`,
-        kind: "registration_rejected",
-        to: existing.email,
-        ...body,
+      await tx.platformAuditLog.create({
+        data: {
+          id: randomUUID(),
+          actorUserId,
+          action: "registration.rejected",
+          entityType: "registration",
+          entityId: id,
+          metadata: { storeName: existing.storeName, email: existing.email, note: decisionNote },
+        },
       });
+      if (this.mail.canSend()) {
+        const body = rejectedMail(existing.name, decisionNote);
+        await this.mail.enqueue(tx, {
+          dedupeKey: `registration:${id}:rejected`,
+          kind: "registration_rejected",
+          to: existing.email,
+          ...body,
+        });
+      }
       return true;
     });
     if (!claimed) {
@@ -560,13 +592,66 @@ export class RegistrationService {
     };
   }
 
-  /** No SMTP → explicit 503 MAIL_NOT_CONFIGURED; nothing is stored or "sent". */
-  private assertMailReady() {
-    if (!this.mail.canSend()) {
-      throw new AppError(
-        ERROR_CODES.MAIL_NOT_CONFIGURED,
-        "El envío de correos no está configurado. El registro no está disponible por ahora.",
-      );
+  /**
+   * No SMTP configured: hold the registration for manual review. The hashed
+   * password stays on the request and no User/Business is created before approval.
+   */
+  private async createManualApprovalRequest(
+    name: string,
+    email: string,
+    passwordHash: string,
+    draft: BusinessDraft,
+    existing?: RegistrationRequest,
+  ) {
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + REQUEST_TTL_MS);
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        if (!existing) {
+          await tx.registrationRequest.create({
+            data: {
+              id: randomUUID(),
+              name,
+              ...draft,
+              email,
+              passwordHash,
+              status: "PENDING_ADMIN_APPROVAL",
+              tokenGeneration: 0,
+              resendCount: 0,
+              expiresAt,
+              logs: { create: { id: randomUUID(), action: "submitted_for_manual_approval" } },
+            },
+          });
+          return;
+        }
+        const claimed = await tx.registrationRequest.updateMany({
+          where: { id: existing.id, status: existing.status, userId: null },
+          data: {
+            name,
+            ...draft,
+            passwordHash,
+            status: "PENDING_ADMIN_APPROVAL",
+            emailTokenHash: null,
+            emailTokenExpiresAt: null,
+            emailVerifiedAt: null,
+            expiresAt,
+            decidedAt: null,
+            decidedByUserId: null,
+            decisionNote: null,
+          },
+        });
+        if (claimed.count === 1) {
+          await tx.registrationDecisionLog.create({
+            data: { id: randomUUID(), requestId: existing.id, action: "resubmitted_for_manual_approval" },
+          });
+        }
+      });
+    } catch (error) {
+      const code = typeof error === "object" && error && "code" in error
+        ? String((error as { code: unknown }).code)
+        : "";
+      if (code !== "P2002") throw error;
+      // A concurrent request won the unique-email race. Return the generic response.
     }
   }
 
@@ -745,6 +830,7 @@ export class RegistrationService {
   }
 
   private async notifyAlreadyRegistered(email: string) {
+    if (!this.mail.canSend()) return;
     const day = new Date().toISOString().slice(0, 10);
     const body = alreadyRegisteredMail();
     await this.mail.enqueue(this.prisma, {

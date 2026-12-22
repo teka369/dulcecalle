@@ -2,7 +2,7 @@ export const ADMIN_PUBLIC = new Set(["/login", "/register", "/offline", "/acceso
 
 /** Exact public paths, plus the registration follow-up screens. */
 export function isPublicAdminPath(pathname: string): boolean {
-  if (ADMIN_PUBLIC.has(pathname)) return true;
+  if (ADMIN_PUBLIC.has(pathname) || pathname === "/admin" || pathname.startsWith("/admin/")) return true;
   return pathname.startsWith("/register/") || pathname.startsWith("/catalogo/");
 }
 

@@ -126,7 +126,7 @@ export function RegisterForm() {
     try {
       const repo = new HttpRepository(base, getPwaAuthSession());
       await repo.auth.resendRegistration(email.trim());
-      setResendNote("Si todavía falta confirmar el correo, te enviamos otro enlace.");
+      setResendNote("Si tu registro requiere confirmar el correo, te enviaremos otro enlace cuando el servicio esté disponible.");
     } catch (err) {
       setResendNote(err instanceof ApiError ? err.message : "No pudimos reenviar el enlace.");
     } finally {
@@ -137,10 +137,10 @@ export function RegisterForm() {
   if (done) {
     return (
       <Card>
-        <p className="text-base font-semibold">Revisa tu correo</p>
+        <p className="text-base font-semibold">Solicitud recibida</p>
         <p className="mt-2 text-sm text-ink-muted">{done}</p>
         <p className="mt-3 text-sm text-ink-muted">
-          Confirmar el correo no abre la tienda. Después un administrador revisa y aprueba la cuenta.
+          Tu tienda todavía no está activa. Si el correo está habilitado, confirma el enlace recibido; después un administrador de Ventika revisará y aprobará el registro.
         </p>
         <button
           type="button"
@@ -148,7 +148,7 @@ export function RegisterForm() {
           disabled={resendBusy}
           onClick={() => void resend()}
         >
-          {resendBusy ? "Reenviando…" : "Reenviar enlace"}
+          {resendBusy ? "Revisando…" : "Reenviar confirmación (si aplica)"}
         </button>
         {resendNote ? (
           <p role="status" className="mt-2 text-sm text-ink-muted">

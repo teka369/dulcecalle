@@ -4,6 +4,8 @@ import type { BusinessMode } from "@/domain/mode/policy";
 export function shellHidesChrome(pathname: string): boolean {
   return (
     pathname === "/login" ||
+    pathname === "/admin" ||
+    pathname.startsWith("/admin/") ||
     pathname === "/acceso-tienda" ||
     pathname.startsWith("/catalogo/") ||
     pathname === "/register" ||

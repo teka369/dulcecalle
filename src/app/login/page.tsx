@@ -29,14 +29,14 @@ export default function LoginPage() {
   // VENTIKA (the platform) until a business is loaded; then its logo + name.
   const brand = resolveBranding(useActiveBranding(authenticated));
 
-  // Hidden shortcut (restored from before 6edf276): 10 taps on the logo within 2.5 s → /acceso-tienda.
+  // Hidden platform-admin entry: 7 deliberate taps on the Ventika logo within 3 seconds → /admin.
   function onLogoTap() {
     const now = Date.now();
-    const taps = [...secretTaps.current, now].filter((at) => now - at <= 2500).slice(-10);
+    const taps = [...secretTaps.current, now].filter((at) => now - at <= 3000).slice(-7);
     secretTaps.current = taps;
-    if (taps.length === 10) {
+    if (taps.length === 7) {
       secretTaps.current = [];
-      router.push("/acceso-tienda");
+      router.push("/admin");
     }
   }
 

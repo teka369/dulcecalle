@@ -7,7 +7,7 @@ const ACCEPTED = {
   ok: true,
   status: "ACCEPTED",
   message:
-    "Si el correo es válido, te enviamos un enlace para confirmarlo. Revisa también el correo no deseado.",
+    "Recibimos tu solicitud. Si el envío de correo está habilitado, te llegará un enlace de confirmación. La tienda solo se activa cuando Ventika apruebe el registro.",
 };
 
 function json(route: Route, status: number, body: unknown) {
@@ -51,8 +51,8 @@ test.describe("registro público", () => {
     await expect(page.locator(".cf-turnstile")).toHaveCount(0);
     await fillRegister(page);
     await page.getByRole("button", { name: "Crear cuenta" }).click();
-    await expect(page.getByText("Revisa tu correo")).toBeVisible();
-    await expect(page.getByText(/Si el correo es válido/)).toBeVisible();
+    await expect(page.getByText("Solicitud recibida")).toBeVisible();
+    await expect(page.getByText(/Si el envío de correo está habilitado/)).toBeVisible();
     await expect(page.getByText(/ya existe/i)).toHaveCount(0);
     expect(bodies).toHaveLength(1);
     expect(bodies[0]).toMatchObject({ storeName: "Dulces Ana", mode: "fashion", timezone: "America/Bogota" });
@@ -74,7 +74,7 @@ test.describe("registro público", () => {
     await page.getByLabel("Zona horaria").selectOption("America/Lima");
     await page.getByLabel("Teléfono (opcional)").fill("300 123 4567");
     await page.getByRole("button", { name: "Crear cuenta" }).click();
-    await expect(page.getByText("Revisa tu correo")).toBeVisible();
+    await expect(page.getByText("Solicitud recibida")).toBeVisible();
     expect(bodies[0]).toMatchObject({ timezone: "America/Lima", contactPhone: "300 123 4567", mode: "fashion" });
   });
 
@@ -86,7 +86,7 @@ test.describe("registro público", () => {
     await fillRegister(page);
     await page.getByRole("button", { name: "Crear cuenta" }).click();
     await expect(alertText(page)).toHaveText(/Ese correo ya tiene una cuenta/);
-    await expect(page.getByText("Revisa tu correo")).toHaveCount(0);
+    await expect(page.getByText("Solicitud recibida")).toHaveCount(0);
   });
 
   test("campos vacíos, correo inválido, contraseñas distintas y contraseña débil no llaman al servidor", async ({ page }) => {
@@ -146,7 +146,7 @@ test.describe("registro público", () => {
       form.requestSubmit();
       form.requestSubmit();
     });
-    await expect(page.getByText("Revisa tu correo")).toBeVisible();
+    await expect(page.getByText("Solicitud recibida")).toBeVisible();
     expect(calls).toBe(1);
   });
 
@@ -167,7 +167,7 @@ test.describe("registro público", () => {
     });
     await page.locator("#companyWebsite").fill("https://spam.test");
     await page.getByRole("button", { name: "Crear cuenta" }).click();
-    await expect(page.getByText("Revisa tu correo")).toBeVisible();
+    await expect(page.getByText("Solicitud recibida")).toBeVisible();
     expect(honeypot[0]).toMatchObject({ companyWebsite: "https://spam.test" });
   });
 
@@ -181,13 +181,13 @@ test.describe("registro público", () => {
     await page.goto("/register");
     await fillRegister(page);
     await page.getByRole("button", { name: "Crear cuenta" }).click();
-    await page.getByRole("button", { name: "Reenviar enlace" }).click();
-    await expect(page.getByRole("status")).toHaveText(/Si todavía falta confirmar/);
+    await page.getByRole("button", { name: "Reenviar confirmación (si aplica)" }).click();
+    await expect(page.getByRole("status")).toHaveText(/Si tu registro requiere confirmar/);
     expect(resends).toBe(1);
 
     await page.unroute(/\/v1\/auth\/register\/resend$/);
     await page.route(/\/v1\/auth\/register\/resend$/, (route) => route.abort("internetdisconnected"));
-    await page.getByRole("button", { name: "Reenviar enlace" }).click();
+    await page.getByRole("button", { name: "Reenviar confirmación (si aplica)" }).click();
     await expect(page.getByRole("status")).toHaveText(/No pudimos reenviar/);
   });
 
@@ -291,9 +291,11 @@ test.describe("panel administrativo", () => {
     expiresAt: "2026-11-24T11:00:00.000Z",
   };
 
-  test("sin sesión vuelve al login", async ({ page }) => {
+  test("sin sesión vuelve al acceso privado de plataforma", async ({ page }) => {
     await page.goto("/admin/registros");
-    await expect(page).toHaveURL(/\/login/);
+    await expect(page).toHaveURL(/\/admin$/);
+    await expect(page.getByRole("heading", { name: "Súper administrador" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Entrar al panel" })).toBeVisible();
   });
 
   test("un usuario normal ve el rechazo y no los botones de decisión", async ({ page }) => {
@@ -304,6 +306,43 @@ test.describe("panel administrativo", () => {
     await page.goto("/admin/registros");
     await expect(alertText(page)).toHaveText("No tienes permiso para ver las solicitudes.");
     await expect(page.getByRole("button", { name: "Aprobar", exact: true })).toHaveCount(0);
+  });
+
+  test("un 403 en /admin conserva la sesión normal de tienda", async ({ page }) => {
+    await page.addInitScript((auth) => localStorage.setItem("dulcecalle.auth", auth), JSON.stringify(AUTH));
+    await page.route("**/v1/admin/overview", (route) =>
+      json(route, 403, errorBody("FORBIDDEN", "No tienes permiso.")),
+    );
+    await page.goto("/admin");
+    await expect(alertText(page)).toHaveText("Esta cuenta no tiene permisos de súper administrador.");
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("dulcecalle.auth") ?? "null"));
+    expect(stored).toEqual(AUTH);
+  });
+
+  test("un error de red en /admin conserva la sesión normal de tienda", async ({ page }) => {
+    await page.addInitScript((auth) => localStorage.setItem("dulcecalle.auth", auth), JSON.stringify(AUTH));
+    await page.route("**/v1/admin/overview", (route) => route.abort("internetdisconnected"));
+    await page.goto("/admin");
+    await expect(alertText(page)).toHaveText("No pudimos validar el acceso. Inicia sesión otra vez.");
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("dulcecalle.auth") ?? "null"));
+    expect(stored).toEqual(AUTH);
+  });
+
+  test("un 403 en el directorio de tiendas vuelve al panel sin borrar la sesión", async ({ page }) => {
+    await page.addInitScript((auth) => localStorage.setItem("dulcecalle.auth", auth), JSON.stringify(AUTH));
+    await page.route("**/v1/admin/overview", (route) => json(route, 200, {
+      businesses: { total: 1, active: 1, suspended: 0 },
+      users: { total: 1 },
+      registrations: { waitingEmail: 0, waitingApproval: 0, approved: 0, rejected: 0, pending: 0 },
+    }));
+    await page.route("**/v1/admin/audit-logs*", (route) => json(route, 200, []));
+    await page.route("**/v1/admin/businesses*", (route) =>
+      json(route, 403, errorBody("FORBIDDEN", "No tienes permiso.")),
+    );
+    await page.goto("/admin/tiendas");
+    await expect(page).toHaveURL(/admin$/);
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("dulcecalle.auth") ?? "null"));
+    expect(stored).toEqual(AUTH);
   });
 
   test("lista, aprueba, rechaza, ignora una decisión ya tomada y muestra la carga", async ({ page }) => {
