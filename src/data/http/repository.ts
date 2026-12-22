@@ -1123,11 +1123,11 @@ export class HttpRepository {
   };
 
   readonly cash = {
-    open: async (openingFloat: number, requestId: string = crypto.randomUUID()): Promise<RemoteSession> => {
+    open: async (openingFloat?: number, requestId: string = crypto.randomUUID()): Promise<RemoteSession> => {
       const row = await this.http.request<Record<string, unknown>>(
         "POST",
         "/cash/sessions",
-        { body: { openingFloat }, idempotencyKey: requestId },
+        { body: openingFloat == null ? {} : { openingFloat }, idempotencyKey: requestId },
       );
       return mapSession(row);
     },
