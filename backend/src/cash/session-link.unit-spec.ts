@@ -6,6 +6,7 @@ describe("cash session opening basis", () => {
     expect(openingBasisFromPrevious(null)).toEqual({
       openingFloat: 0n,
       openingFloatKnown: false,
+      carriedEfectivo: 0n,
     });
   });
 
@@ -17,7 +18,7 @@ describe("cash session opening basis", () => {
         expectedEfectivo: null,
         openingFloatKnown: false,
       }),
-    ).toEqual({ openingFloat: 80000n, openingFloatKnown: true });
+    ).toEqual({ openingFloat: 80000n, openingFloatKnown: true, carriedEfectivo: 0n });
   });
 
   it("inherits a calculated expected cash balance after a known assumed close", () => {
@@ -28,7 +29,7 @@ describe("cash session opening basis", () => {
         expectedEfectivo: 46000n,
         openingFloatKnown: true,
       }),
-    ).toEqual({ openingFloat: 46000n, openingFloatKnown: true });
+    ).toEqual({ openingFloat: 0n, openingFloatKnown: true, carriedEfectivo: 46000n });
   });
 
   it("does not turn an assumed close from an unknown base into a known balance", () => {
@@ -39,7 +40,7 @@ describe("cash session opening basis", () => {
         expectedEfectivo: 12000n,
         openingFloatKnown: false,
       }),
-    ).toEqual({ openingFloat: 0n, openingFloatKnown: false });
+    ).toEqual({ openingFloat: 0n, openingFloatKnown: false, carriedEfectivo: 0n });
   });
 
   it("does not infer a physical balance from an assumed close with no snapshot", () => {
@@ -51,6 +52,17 @@ describe("cash session opening basis", () => {
         openingFloatKnown: true,
       }),
     ).toEqual({ openingFloat: 0n, openingFloatKnown: false });
+  });
+
+  it("keeps a negative assumed expected amount in carriedEfectivo, not openingFloat", () => {
+    expect(
+      openingBasisFromPrevious({
+        closeMode: "assumed",
+        closingCount: null,
+        expectedEfectivo: -12000n,
+        openingFloatKnown: true,
+      }),
+    ).toEqual({ openingFloat: 0n, openingFloatKnown: true, carriedEfectivo: -12000n });
   });
 });
 
