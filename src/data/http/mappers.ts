@@ -443,6 +443,7 @@ export type RemoteSession = {
   openingFloat: number;
   openingFloatKnown: boolean;
   openedAutomatically: boolean;
+  carriedEfectivo: number;
   closingCount: number | null;
   expectedEfectivo: number | null;
   expectedNequi: number | null;
@@ -461,6 +462,7 @@ export function mapSession(raw: Record<string, unknown>): RemoteSession {
     openingFloat: asCopJson(raw.openingFloat, "openingFloat"),
     openingFloatKnown: raw.openingFloatKnown == null ? true : Boolean(raw.openingFloatKnown),
     openedAutomatically: Boolean(raw.openedAutomatically),
+    carriedEfectivo: raw.carriedEfectivo == null ? 0 : asCopJson(raw.carriedEfectivo, "carriedEfectivo"),
     closingCount:
       raw.closingCount == null ? null : asCopJson(raw.closingCount, "closingCount"),
     expectedEfectivo:
