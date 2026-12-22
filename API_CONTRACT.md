@@ -265,7 +265,7 @@ C04 also adds: `POST /v1/customers/:id/credit/apply` `{amount, target?}` (no cas
 ### Aporte / retiro (when cash module expands)
 `POST /v1/cash/aportes` `{ amount, method, requestId }`  
 `POST /v1/cash/retiros` same.  
-Kinds on cash_moves, not new tables. UI today requires an open session; keep that.
+Kinds on cash_moves, not new tables. Aporte/retiro auto-open today's session when appropriate; an older pending session is preserved for carry.
 
 ---
 
