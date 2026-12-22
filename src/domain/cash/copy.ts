@@ -86,5 +86,5 @@ export const CASH_ERRORS = {
   dayClosedAlt: "El día está cerrado.",
   sessionAlreadyOpen: "Ya hay una caja abierta hoy.",
   sessionAlreadyClosed: "El día está cerrado.",
-  noOpenSession: "Abre la caja para registrar movimientos.",
+  noOpenSession: "No hay una jornada disponible para este movimiento. Gestiona la caja pendiente.",
 } as const;
