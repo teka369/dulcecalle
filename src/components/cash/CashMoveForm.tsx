@@ -80,7 +80,10 @@ export function CashMoveForm({ kind }: { kind: CashFormKind }) {
   const valid = validate() === null;
 
   const amount = parseCopAmount(amountRaw);
-  const after = summary && amount != null && amount > 0 ? expectedAfter(summary.expected, kind, method, amount) : null;
+  const after =
+    summary && summary.expected.efectivo != null && amount != null && amount > 0
+      ? expectedAfter(summary.expected, kind, method, amount)
+      : null;
 
   async function confirm() {
     if (amountInputInvalid()) return; // a rejected amount is on screen: never send
@@ -112,7 +115,13 @@ export function CashMoveForm({ kind }: { kind: CashFormKind }) {
         size="compact"
         back={{ href: cfg.back, label: "Volver" }}
         title={cfg.title}
-        subtitle={summary ? `Efectivo esperado ${formatCop(summary.expected.efectivo)}` : cfg.caption}
+        subtitle={
+          summary
+            ? summary.expected.efectivo == null
+              ? "Saldo inicial de efectivo por establecer"
+              : `Efectivo esperado ${formatCop(summary.expected.efectivo)}`
+            : cfg.caption
+        }
       />
       <Sheet>
         <p className="text-sm text-ink-muted">
