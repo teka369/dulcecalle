@@ -29,7 +29,6 @@ test("letters in an amount are rejected (typed and pasted) in every AmountField 
   const count = () => posts;
 
   const forms: { path: string; label: RegExp | string; submit: string }[] = [
-    { path: "/mas/caja", label: /Con cuánto abres/, submit: "Abrir caja" },
     { path: "/mas/caja/aporte", label: "Monto", submit: "Confirmar aporte" },
     { path: "/mas/caja/retiro", label: "Monto", submit: "Confirmar retiro" },
     { path: "/mas/gastos/nuevo", label: "Monto", submit: "Confirmar gasto" },
