@@ -27,7 +27,7 @@ import {
 } from "../shared/inventory";
 import { asCop, copToJson, mulCop } from "../shared/money";
 import { occurredOnDate, dateKey } from "../shared/clock";
-import { linkForNewMove } from "../cash/session-link";
+import { linkOrOpenCashSessionForMove } from "../cash/session-link";
 import { assertDayEditable, lockAndAssertDayEditable } from "../shared/day-guard";
 import type { BusinessContext, PortalLedgerScope } from "../identity/auth.types";
 import { nextCodeFromExisting } from "../shared/customer-code";
@@ -1017,10 +1017,7 @@ export class CatalogService {
         });
 
         if (totalCost > 0n) {
-          const opens = await tx.cashSession.findMany({
-            where: { businessId: ctx.businessId, closedAt: null },
-          });
-          const link = linkForNewMove(opens, occurredOn);
+          const link = await linkOrOpenCashSessionForMove(tx, ctx.businessId, occurredOn);
           await tx.cashMove.create({
             data: {
               id: randomUUID(),
