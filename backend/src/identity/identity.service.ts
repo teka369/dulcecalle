@@ -177,7 +177,7 @@ export class IdentityService {
         data: { revokedAt: new Date() },
       }),
     ]);
-    return { ok: true as const, sessionsRevoked: true as const };
+    return { ok: true as const, refreshSessionsRevoked: true as const };
   }
 
   async createBusiness(userId: string, name: string) {
