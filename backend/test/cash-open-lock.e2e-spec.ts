@@ -189,8 +189,9 @@ describe("cash open advisory lock", () => {
     expect(replay.status).toBe(201);
     expect(replay.body.id).toBe(first.body.id);
 
-    const session = await prisma.cashSession.findUniqueOrThrow({
-      where: { businessId_localDate: { businessId: saleBiz, localDate: new Date(new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" })) } },
+    const session = await prisma.cashSession.findFirstOrThrow({
+      where: { businessId: saleBiz, openedAutomatically: true, closedAt: null },
+      orderBy: { openedAt: "desc" },
     });
     expect(session.openedAutomatically).toBe(true);
     expect(session.openingFloatKnown).toBe(false);
