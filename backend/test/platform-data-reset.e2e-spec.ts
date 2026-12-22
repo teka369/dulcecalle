@@ -71,7 +71,7 @@ describe("platform data reset guard", () => {
     expect(await prisma.user.count()).toBe(2);
 
     const confirmedEnv = { ...env, VENTIKA_DATA_RESET_CONFIRM: "DELETE_ALL_VENTIKA_STORE_DATA" };
-    const missingTargetEnv = { ...confirmedEnv };
+    const missingTargetEnv: NodeJS.ProcessEnv = { ...confirmedEnv };
     delete missingTargetEnv.VENTIKA_DATA_RESET_TARGET;
     let missingTargetError = "";
     try {
