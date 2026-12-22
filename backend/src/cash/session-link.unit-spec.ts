@@ -1,4 +1,5 @@
 import { openingBasisFromPrevious } from "./session-link";
+import { sessionExpected } from "./carry-rules";
 
 describe("cash session opening basis", () => {
   it("keeps the initial basis unknown when the business has no prior close", () => {
@@ -50,5 +51,46 @@ describe("cash session opening basis", () => {
         openingFloatKnown: true,
       }),
     ).toEqual({ openingFloat: 0n, openingFloatKnown: false });
+  });
+});
+
+describe("expected cash with an unknown physical base", () => {
+  it("keeps the cash amount unknown while still calculating Nequi independently", () => {
+    const expected = sessionExpected({
+      sessionId: "session-unknown",
+      openingFloat: 0n,
+      openingFloatKnown: false,
+      carriedEfectivo: 0n,
+      moves: [
+        { amount: 12000n, direction: "in", method: "Efectivo", sessionId: "session-unknown", pendingForSessionId: null },
+        { amount: 7000n, direction: "in", method: "Nequi", sessionId: "session-unknown", pendingForSessionId: null },
+      ],
+    });
+
+    expect(expected).toEqual({
+      efectivo: 12000n,
+      efectivoKnown: false,
+      nequi: 7000n,
+    });
+  });
+
+  it("calculates cash normally when the opening base is known", () => {
+    const expected = sessionExpected({
+      sessionId: "session-known",
+      openingFloat: 80000n,
+      openingFloatKnown: true,
+      carriedEfectivo: 0n,
+      moves: [
+        { amount: 20000n, direction: "in", method: "Efectivo", sessionId: "session-known", pendingForSessionId: null },
+        { amount: 5000n, direction: "out", method: "Efectivo", sessionId: "session-known", pendingForSessionId: null },
+        { amount: 10000n, direction: "in", method: "Nequi", sessionId: "session-known", pendingForSessionId: null },
+      ],
+    });
+
+    expect(expected).toEqual({
+      efectivo: 95000n,
+      efectivoKnown: true,
+      nequi: 10000n,
+    });
   });
 });
