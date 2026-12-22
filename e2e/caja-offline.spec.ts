@@ -4,7 +4,7 @@ import { installFakeApi, readiness } from "./fixtures";
 /**
  * B1 + B5 end to end on a prepared device:
  * - open caja offline, then sync twice (first response lost) -> exactly 1 session on the server;
- * - offline aporte is counted in the on-screen "Efectivo esperado" while still pending.
+ * - without a trusted opening count, expected cash stays unknown while the pending aporte remains visible.
  */
 test("B1/B5: open caja offline + offline aporte -> esperado includes pending move; sync twice = 1 server session", async ({ context, page: prepPage }) => {
   const fake = await installFakeApi(context);

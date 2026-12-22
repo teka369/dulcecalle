@@ -43,13 +43,29 @@ export function DiscardedHistory({ refreshKey }: { refreshKey?: unknown }) {
         .filter((row) => row.entity === "clientEvent" && row.status !== "synced")
         .toArray()
         .catch(() => [] as OutboxItem[]);
-      // C012-INV-03 — any kind of trace (rejected too); a failed one wins.
+      // C012-INV-03 — select the trace that matches the history state.
+      // A discarded operation can have both «rejected» and «discarded» events;
+      // retrying the older rejection would leave the actual discard unbacked.
+      const localStateByOp = new Map(local.map((row) => [row.operationId, row.state]));
       const byOp = new Map<string, OutboxItem>();
+      const priority = (row: OutboxItem, expected: "discarded" | "replaced" | undefined) => {
+        const kind = (row.payload as { kind?: string } | null)?.kind;
+        if (expected && kind === expected) return 3;
+        if (row.status === "failed") return 2;
+        return 1;
+      };
       for (const row of outbox) {
         const target = (row.payload as { operationId?: string } | null) ?? {};
         if (!target.operationId) continue;
+        const expected = localStateByOp.get(target.operationId);
         const prev = byOp.get(target.operationId);
-        if (!prev || (prev.status !== "failed" && row.status === "failed")) byOp.set(target.operationId, row);
+        if (
+          !prev ||
+          priority(row, expected) > priority(prev, expected) ||
+          (priority(row, expected) === priority(prev, expected) && row.localCreatedAt > prev.localCreatedAt)
+        ) {
+          byOp.set(target.operationId, row);
+        }
       }
       if (alive) {
         setRows(mergeHistory(local, server));
