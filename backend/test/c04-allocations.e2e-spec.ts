@@ -65,7 +65,11 @@ describe("C04 debt allocations (DC-04 / DC-20 / DC-54)", () => {
     const p = await post(b, "/v1/products", { name: "Bombón", price: 1000, stock: 10_000, avgCost: 100 });
     expect(p.status).toBe(201);
     b.productId = p.body.id;
-    if (openCaja) expect((await post(b, "/v1/cash/sessions", { openingFloat: 0 })).status).toBe(201);
+    if (openCaja) {
+      const opened = await post(b, "/v1/cash/sessions", { openingFloat: 0 });
+      expect(opened.status).toBe(201);
+      await prisma.cashSession.update({ where: { id: opened.body.id }, data: { openingFloatKnown: true } });
+    }
     return b;
   }
 
