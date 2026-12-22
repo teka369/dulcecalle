@@ -80,9 +80,16 @@ export function CashMoveForm({ kind }: { kind: CashFormKind }) {
   const valid = validate() === null;
 
   const amount = parseCopAmount(amountRaw);
+  const expectedEfectivo = summary?.expected.efectivo ?? null;
+  const expectedTotal = summary?.expected.total ?? null;
   const after =
-    summary && summary.expected.efectivo != null && amount != null && amount > 0
-      ? expectedAfter(summary.expected, kind, method, amount)
+    summary && expectedEfectivo != null && expectedTotal != null && amount != null && amount > 0
+      ? expectedAfter(
+          { efectivo: expectedEfectivo, nequi: summary.expected.nequi, total: expectedTotal },
+          kind,
+          method,
+          amount,
+        )
       : null;
 
   async function confirm() {
@@ -117,9 +124,9 @@ export function CashMoveForm({ kind }: { kind: CashFormKind }) {
         title={cfg.title}
         subtitle={
           summary
-            ? summary.expected.efectivo == null
+            ? expectedEfectivo == null
               ? "Saldo inicial de efectivo por establecer"
-              : `Efectivo esperado ${formatCop(summary.expected.efectivo)}`
+              : `Efectivo esperado ${formatCop(expectedEfectivo)}`
             : cfg.caption
         }
       />
