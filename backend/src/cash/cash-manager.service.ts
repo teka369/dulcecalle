@@ -378,13 +378,13 @@ export class CashManagerService {
           where: { id: current.id },
           data: {
             carriedEfectivo: current.carriedEfectivo + continuity,
-            openingFloatKnown: current.openingFloatKnown && (mode === "counted" || owned.efectivoKnown),
+            openingFloatKnown: mode === "counted" || owned.efectivoKnown,
           },
         });
         current = {
           ...current,
           carriedEfectivo: current.carriedEfectivo + continuity,
-          openingFloatKnown: current.openingFloatKnown && (mode === "counted" || owned.efectivoKnown),
+          openingFloatKnown: mode === "counted" || owned.efectivoKnown,
         };
       }
       if (stamped.length) {
