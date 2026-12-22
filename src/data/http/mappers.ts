@@ -443,7 +443,7 @@ export type RemoteSession = {
   openingFloat: number;
   openingFloatKnown: boolean;
   openedAutomatically: boolean;
-  carriedEfectivo: number;
+  carriedEfectivo?: number;
   closingCount: number | null;
   expectedEfectivo: number | null;
   expectedNequi: number | null;
@@ -486,7 +486,7 @@ export type RemotePendingSession = {
   openedAt: number;
   openingFloat: number;
   openingFloatKnown: boolean;
-  carriedEfectivo: number;
+  carriedEfectivo?: number;
 };
 
 export type RemoteToday = {
