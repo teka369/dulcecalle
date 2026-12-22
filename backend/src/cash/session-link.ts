@@ -39,12 +39,12 @@ type OpeningSource = {
 
 export function openingBasisFromPrevious(
   previous: OpeningSource | null,
-): { openingFloat: bigint; openingFloatKnown: boolean } {
-  if (!previous) return { openingFloat: 0n, openingFloatKnown: false };
+): { openingFloat: bigint; openingFloatKnown: boolean; carriedEfectivo: bigint } {
+  if (!previous) return { openingFloat: 0n, openingFloatKnown: false, carriedEfectivo: 0n };
 
   // A physical count establishes a new reliable base even if the prior day began unknown.
   if ((previous.closeMode === "counted" || previous.closeMode == null) && previous.closingCount != null) {
-    return { openingFloat: previous.closingCount, openingFloatKnown: true };
+    return { openingFloat: previous.closingCount, openingFloatKnown: true, carriedEfectivo: 0n };
   }
 
   // An assumed close can carry forward a calculated balance only when its origin was known.
@@ -53,10 +53,12 @@ export function openingBasisFromPrevious(
     previous.openingFloatKnown !== false &&
     previous.expectedEfectivo != null
   ) {
-    return { openingFloat: previous.expectedEfectivo, openingFloatKnown: true };
+    // An assumed amount is continuity, not a physical opening float. Keep it in
+    // carriedEfectivo so it may be negative without violating opening_float >= 0.
+    return { openingFloat: 0n, openingFloatKnown: true, carriedEfectivo: previous.expectedEfectivo };
   }
 
-  return { openingFloat: 0n, openingFloatKnown: false };
+  return { openingFloat: 0n, openingFloatKnown: false, carriedEfectivo: 0n };
 }
 
 /** Caller must hold the per-business advisory lock and have checked the business day. */
@@ -69,6 +71,7 @@ export async function createCashSession(
     openingFloatKnown?: boolean;
     openedAutomatically: boolean;
     requestId?: string;
+    carriedEfectivo?: bigint;
   },
 ) {
   const previous = await tx.cashSession.findFirst({
@@ -78,6 +81,8 @@ export async function createCashSession(
   const derived = openingBasisFromPrevious(previous);
   const openingFloat = options.openingFloat ?? derived.openingFloat;
   const openingFloatKnown = options.openingFloatKnown ?? (options.openingFloat !== undefined ? true : derived.openingFloatKnown);
+  const carriedEfectivo =
+    options.carriedEfectivo ?? (options.openingFloat !== undefined ? 0n : derived.carriedEfectivo);
 
   return tx.cashSession.create({
     data: {
@@ -88,6 +93,7 @@ export async function createCashSession(
       closedAt: null,
       openingFloat,
       openingFloatKnown,
+      carriedEfectivo,
       openedAutomatically: options.openedAutomatically,
       requestId: options.requestId ?? randomUUID(),
     },
