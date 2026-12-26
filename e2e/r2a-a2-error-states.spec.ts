@@ -36,7 +36,7 @@ test("cerrar caja: /cash/today 503 and NetworkError without local session → er
     mode = 0;
     await p.getByRole("button", { name: "Reintentar" }).click();
     await expect(p.getByText("No se pudo cargar.")).toHaveCount(0, { timeout: 10_000 });
-    await expect(p.getByText("Abre la caja para registrar movimientos.")).toBeVisible();
+    await expect(p.getByText("No hubo movimientos en esta jornada.")).toBeVisible();
     expect(errors).toEqual([]);
     await p.close();
   }
