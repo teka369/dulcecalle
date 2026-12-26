@@ -3,10 +3,11 @@ import { MAX_COP_AMOUNT, MAX_COP_MESSAGE } from "../shared/money";
 import { PAY_METHODS, type PayMethod, CAJA_OWNER_METHODS } from "../shared/pay-methods";
 
 export class OpenSessionDto {
+  @IsOptional()
   @IsInt()
   @Min(0)
   @Max(MAX_COP_AMOUNT, { message: MAX_COP_MESSAGE })
-  openingFloat!: number;
+  openingFloat?: number;
 
   @IsOptional()
   @IsUUID()

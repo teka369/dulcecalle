@@ -25,7 +25,6 @@ test("offline Caja tiles never bounce back to /mas/caja (30+ taps)", async ({ co
   // Same page that ran PREP (as on a real phone; the Tester's repro).
   const page = prep;
   await page.goto("/mas/caja");
-  await page.getByLabel(/Con cuánto abres/).fill("9000");
   await page.getByRole("button", { name: "Abrir caja" }).click();
   await expect(page.getByText("Efectivo esperado").first()).toBeVisible({ timeout: 15_000 });
   fake.offline = true;

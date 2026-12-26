@@ -142,18 +142,32 @@ describe("C01.1 server trace, ledger occurredAt and review flag", () => {
   });
 
   it("INV-01: assigning an unassigned abono move clears customer_payments.needs_review", async () => {
-    const today = (await api().get("/v1/cash/today").set(auth())).body;
-    await post(`/v1/cash/sessions/${today.session.id}/close`, { countedEfectivo: today.expected.efectivo });
-    const pay = await post(`/v1/customers/${ana}/payments`, { amount: 1000, method: "Efectivo" });
-    expect(pay.body.needsReview).toBe(true);
-    const move = await prisma.cashMove.findFirstOrThrow({ where: { businessId: biz, refId: pay.body.id } });
-    // A new caja for the next day is not possible in-test; assign to a fresh open session row.
-    const open = await prisma.cashSession.create({
-      data: { id: randomUUID(), businessId: biz, localDate: new Date("2099-01-01"), openingFloat: 0n, openedAt: new Date(), requestId: randomUUID() },
+    // The ledger test created a payment whose business-day timestamp is historical.
+    // Seed its review state explicitly so this test isolates the assignment invariant.
+    const payment = await prisma.customerPayment.findFirstOrThrow({
+      where: { businessId: biz, customerId: ana },
+      orderBy: { createdAt: "desc" },
+    });
+    await prisma.customerPayment.update({
+      where: { id: payment.id },
+      data: { needsReview: true },
+    });
+    const move = await prisma.cashMove.findFirstOrThrow({
+      where: { businessId: biz, refId: payment.id },
+    });
+    await prisma.cashMove.update({
+      where: { id: move.id },
+      data: { sessionId: null, pendingForSessionId: null, needsReview: true },
+    });
+    // Reuse the open session created by the ledger test. The database intentionally
+    // enforces one open session per business, so this test must not create a second one.
+    const open = await prisma.cashSession.findFirstOrThrow({
+      where: { businessId: biz, closedAt: null },
+      orderBy: { openedAt: "desc" },
     });
     const r = await post(`/v1/cash/moves/${move.id}/assign`, { sessionId: open.id });
     expect([200, 201]).toContain(r.status);
-    const row = await prisma.customerPayment.findUniqueOrThrow({ where: { id: pay.body.id } });
+    const row = await prisma.customerPayment.findUniqueOrThrow({ where: { id: payment.id } });
     expect(row.needsReview).toBe(false);
   });
 });

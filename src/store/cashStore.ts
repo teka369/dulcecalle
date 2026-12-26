@@ -10,7 +10,6 @@ import {
   validateCashAmount,
   validateCounted,
   validateGasto,
-  validateOpeningFloat,
 } from "@/domain/cash";
 import { ApiError, NetworkError } from "@/data/errors";
 import { getLocalCashSnapshot, mergePendingCashIntoServer, openCashWithOfflineFallback, todayCashOpenRequestId, closeCashWithOfflineFallback, recordAporteOffline, recordRetiroOffline, recordExpenseWithOfflineFallback } from "@/data/pwa/offline-operations";
@@ -110,13 +109,10 @@ export const cashStore = {
       fail(e);
     }
   },
-  async openCaja(openingRaw: string): Promise<void> {
-    const err = validateOpeningFloat(openingRaw);
-    if (err) throw new Error(err);
-    const amount = openingRaw.trim() === "" ? 0 : parseCopAmount(openingRaw)!;
+  async openCaja(): Promise<void> {
     try {
       // Deterministic key per business+day: retries/double taps/offline sync open one session.
-      const result = await openCashWithOfflineFallback(amount, await todayCashOpenRequestId());
+      const result = await openCashWithOfflineFallback(undefined, await todayCashOpenRequestId());
       setState({ lastToast: result.mode === "offline" ? "Caja guardada sin conexión" : CASH_COPY.toastCajaAbierta });
       await this.refresh();
     } catch (e) {

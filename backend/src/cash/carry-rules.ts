@@ -67,8 +67,10 @@ export function sessionExpected(input: {
   sessionId: string;
   openingFloat: bigint;
   carriedEfectivo: bigint;
+  /** Omitted means a legacy session whose opening float is known. */
+  openingFloatKnown?: boolean;
   moves: ExpectedMove[];
-}): { efectivo: bigint; nequi: bigint } {
+}): { efectivo: bigint; efectivoKnown: boolean; nequi: bigint } {
   let efectivo = input.openingFloat + input.carriedEfectivo;
   let nequi = 0n;
   for (const move of input.moves) {
@@ -77,5 +79,5 @@ export function sessionExpected(input: {
     if (move.method === "Efectivo") efectivo += delta;
     else if (move.method === "Nequi") nequi += delta;
   }
-  return { efectivo, nequi };
+  return { efectivo, efectivoKnown: input.openingFloatKnown !== false, nequi };
 }

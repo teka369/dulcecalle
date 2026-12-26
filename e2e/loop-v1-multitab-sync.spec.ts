@@ -52,18 +52,33 @@ const sameDoc = (page: Page) => page.evaluate(() => (window as unknown as { __ta
 
 for (const n of [2, 4]) {
   test(`${n} tabs: one sync, each op once, every tab refreshed after the leader, no stuck progress`, async ({ context, page }) => {
-    test.setTimeout(600_000);
+    test.setTimeout(300_000);
     const fake = await installFakeApi(context);
+    // This test exercises cross-tab sync, not the opening UI. Seed a session
+    // whose 9.000 COP basis comes from a previous physical count.
+    fake.cash.sessions.set("verified-count-session", {
+      id: "00000000-0000-4000-8000-000000000932",
+      localDate: today,
+      openedAt: new Date().toISOString(),
+      closedAt: null,
+      openingFloat: 9000,
+      openingFloatKnown: true,
+      openedAutomatically: false,
+      closingCount: null,
+      expectedEfectivo: 9000,
+      expectedNequi: 0,
+      difference: null,
+    });
     const srv = await slowServer(context, fake);
     await page.goto("/");
-    await page.waitForFunction(() => navigator.serviceWorker?.ready.then(() => true));
+    await page.waitForFunction(async () => !!(await navigator.serviceWorker?.getRegistration()), null, { timeout: 30_000 });
     await page.reload();
     await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 30_000 }).toBe(true);
-    await expect.poll(() => readiness(page), { timeout: 180_000, intervals: [1000] }).toBe("ready");
+    await expect.poll(() => readiness(page), { timeout: 120_000, intervals: [1000] }).toBe("ready");
+    console.log(`MULTITAB n=${n} stage=prepared`);
     await page.goto("/mas/caja");
-    await page.getByLabel(/Con cuánto abres/).fill("9000");
-    await page.getByRole("button", { name: "Abrir caja" }).click();
     await expect(page.locator("main")).toContainText(/9\.000/, { timeout: 15_000 });
+    console.log(`MULTITAB n=${n} stage=seeded-cash`);
 
     // Other tabs, opened while online on their screens.
     const targets = ["/", "/ventas", "/mas/caja"].slice(0, n - 1);
@@ -75,6 +90,7 @@ for (const n of [2, 4]) {
       others.push(p);
     }
 
+    console.log(`MULTITAB n=${n} stage=tabs-open`);
     // Offline: aporte 4.700 + a paid 1.500 sale queued in tab 1.
     fake.offline = true;
     await context.setOffline(true);
@@ -93,12 +109,14 @@ for (const n of [2, 4]) {
     await page.waitForTimeout(2500);
     await page.goto("/mas/caja");
     await page.waitForTimeout(1500);
+    console.log(`MULTITAB n=${n} stage=queued-offline`);
     expect(srv.aportePosts.length + srv.salePosts.length, "nothing sent offline").toBe(0);
     fake.server.extraSales.push({ id: "00000000-0000-4000-8000-000000000597", customerId: C0, paymentKind: "paid", method: "Efectivo", saleTotal: 2000, amountReceived: 2000, credit: 0, note: null, occurredOn: today, createdAt: new Date().toISOString(), lines: [] });
     const tabs: Array<[Page, string]> = [[page, "/mas/caja"], ...others.map((p, i) => [p, targets[i]] as [Page, string])];
     for (const [p] of tabs) await mark(p);
 
     // Online.
+    console.log(`MULTITAB n=${n} stage=sync-online`);
     fake.offline = false;
     await context.setOffline(false);
     // Caja: 9.000 + 4.700 + 1.500 = 15.200. Sales today: 3.000 + 1.500 + 2.000 = 6.500.

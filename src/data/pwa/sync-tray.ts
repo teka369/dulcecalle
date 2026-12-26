@@ -284,9 +284,11 @@ export function correctionFor(item: Pick<TrayItem, "entity" | "operation" | "pay
     };
   }
   if (key === "cashSession:open") {
-    // Only the opening base is stored with the op (no date/notes to restore).
-    const base = asMoney(p.openingFloat);
-    return { href: `/mas/caja${q({ monto: base && base > 0 ? base : null })}`, note: `Abre Caja con la base que habías puesto. ${AFTER_FIX}` };
+    // The current opening flow is one tap: no opening amount is re-entered.
+    return {
+      href: "/mas/caja",
+      note: `Inicia la jornada con un toque; Ventika usará el último cierre físico confiable cuando exista. ${AFTER_FIX}`,
+    };
   }
   if (item.entity === "cashSession") {
     return { href: "/mas/caja", note: `Revisa la caja de hoy y vuelve a hacerlo desde Caja. ${AFTER_FIX}` };

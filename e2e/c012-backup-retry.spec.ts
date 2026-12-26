@@ -34,9 +34,8 @@ test("403 on the trace: «respaldos pendientes» counter, «Reintentar respaldo�
   await page.reload();
   await expect.poll(() => readiness(page), { timeout: 180_000, intervals: [1000] }).toBe("ready");
   await page.goto("/mas/caja");
-  await page.getByLabel(/Con cuánto abres/).fill("9000");
   await page.getByRole("button", { name: "Abrir caja" }).click();
-  await expect(page.locator("main")).toContainText(/9\.000/, { timeout: 15_000 });
+  await expect(page.locator("main")).toContainText("Por establecer", { timeout: 15_000 });
 
   fake.offline = true;
   await context.setOffline(true);

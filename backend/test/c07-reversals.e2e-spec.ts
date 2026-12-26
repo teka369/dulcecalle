@@ -66,7 +66,13 @@ describe("C07 reversals (DC-05)", () => {
     const p = await post(b, "/v1/products", { name: "Bombón", price: 1000, stock: 10_000, avgCost: 400 });
     expect(p.status).toBe(201);
     b.productId = p.body.id;
-    if (openCaja) expect((await post(b, "/v1/cash/sessions", { openingFloat: opening })).status).toBe(201);
+    if (openCaja) {
+      const opened = await post(b, "/v1/cash/sessions", { openingFloat: opening });
+      expect(opened.status).toBe(201);
+      // This suite exercises legacy known-zero accounting. The public API now
+      // treats a prefilled legacy $0 as unknown, so establish the fixture basis explicitly.
+      await prisma.cashSession.update({ where: { id: opened.body.id }, data: { openingFloatKnown: true } });
+    }
     return b;
   }
 
@@ -272,7 +278,7 @@ describe("C07 reversals (DC-05)", () => {
     const r1 = await voidSale(b, s1.id);
     expect(r1.status).toBe(201);
     expect(r1.body.number).toBe("DC-R-000001");
-    expect(r1.body.effects.cashMoves).toEqual([{ direction: "out", kind: "reverso", method: "Efectivo", amount: 2000, sessionId: t0.session.id }]);
+    expect(r1.body.effects.cashMoves).toEqual([expect.objectContaining({ direction: "out", kind: "reverso", method: "Efectivo", amount: 2000, sessionId: t0.session.id })]);
     expect(r1.body.effects.stockMoves).toEqual([expect.objectContaining({ productId: b.productId, delta: 2, reason: "anulacion" })]);
     expect(await stock(b)).toBe(stock0 + 2);
     const t1 = await today(b);
@@ -551,32 +557,37 @@ describe("C07 reversals (DC-05)", () => {
     await invariants(b);
   });
 
-  it("T3/T4/T5/T24: closed days immutable — reverso lands in today's open caja; no caja → 409 (fiada without abonos allowed); today closed → 409", async () => {
+  it("T3/T4/T5/T24: closed days immutable — first eligible reversal auto-opens today's caja; a closed day stays closed", async () => {
     const b = await newBiz(true, 0);
     const s = await cashSale(b, 2000, "Efectivo");
     const sess = (await today(b)).session;
     expect((await post(b, `/v1/cash/sessions/${sess.id}/close`, { countedEfectivo: 2000 })).status).toBe(201);
-    // T5: today closed → CLOSED_DAY, nothing created
+    // T5: an explicitly closed business day is immutable.
     const t5 = await voidSale(b, s.id);
     expect([t5.status, t5.body.error.code]).toEqual([409, "CLOSED_DAY"]);
     const dry5 = await voidSale(b, s.id, { reasonCode: "error_digitacion" }, undefined, true);
     expect([dry5.status, dry5.body.blockers]).toEqual([200, ["CLOSED_DAY"]]);
-    // Make that a past (closed) day — test-only fixture on embedded PG
+
+    // Move the closed session into the past. The next eligible monetary
+    // operation must create today's session automatically instead of failing.
     await shiftBack(b, 1);
     const closedBefore = await prisma.cashSession.findUniqueOrThrow({ where: { id: sess.id } });
     const statsBefore = await prisma.$queryRaw<unknown[]>`SELECT * FROM cash_moves WHERE session_id = ${sess.id}::uuid ORDER BY id`;
-    // T4: no caja today, money involved → 409
     const t4 = await voidSale(b, s.id);
-    expect([t4.status, t4.body.error.code]).toEqual([409, "CASH_SESSION_REQUIRED"]);
+    expect(t4.status).toBe(201);
+    const autoSession = (await today(b)).session;
+    expect(autoSession).toMatchObject({ openedAutomatically: true, openingFloatKnown: true });
+    expect(t4.body.effects.cashMoves[0].sessionId).toBe(autoSession.id);
+
     const c = await customer(b);
     const f = await fiada(b, c, 1000);
-    expect((await voidSale(b, f)).status).toBe(201); // fiada without abonos: no caja needed
-    // T3: open today → the reverso enters today's session; the closed one is identical
-    expect((await post(b, "/v1/cash/sessions", { openingFloat: 0 })).status).toBe(201);
-    const t3 = await voidSale(b, s.id);
+    expect((await voidSale(b, f)).status).toBe(201); // fiada without caja movement.
+
+    // T3: subsequent monetary reversals reuse the automatically opened session.
+    const s2 = await cashSale(b, 1000, "Efectivo");
+    const t3 = await voidSale(b, s2.id);
     expect(t3.status).toBe(201);
-    const todaySess = (await today(b)).session;
-    expect(t3.body.effects.cashMoves[0].sessionId).toBe(todaySess.id);
+    expect(t3.body.effects.cashMoves[0].sessionId).toBe(autoSession.id);
     expect(await prisma.cashSession.findUniqueOrThrow({ where: { id: sess.id } })).toEqual(closedBefore);
     expect(await prisma.$queryRaw<unknown[]>`SELECT * FROM cash_moves WHERE session_id = ${sess.id}::uuid ORDER BY id`).toEqual(statsBefore);
     expect((await get(b, `/v1/cash/sessions/${sess.id}`)).body.expected?.efectivo ?? 2000).toBe(2000);
@@ -623,7 +634,9 @@ describe("C07 reversals (DC-05)", () => {
     const nb = await newBiz(false);
     const ns = await cashSale(nb, 1000, "Nequi"); // no caja: the move stays unassigned (C01)
     const d4 = await voidSale(nb, ns.id, { reasonCode: "error_digitacion" }, undefined, true);
-    expect([d4.status, d4.body.blockers]).toEqual([200, ["CASH_SESSION_REQUIRED"]]);
+    // A dry-run is read-only: it does not create the session that a committed
+    // reversal would auto-open, and absence of a session is no longer a blocker.
+    expect([d4.status, d4.body.blockers]).toEqual([200, []]);
     expect(await prisma.reversal.count({ where: { businessId: nb.biz } })).toBe(0);
     await invariants(b);
   });

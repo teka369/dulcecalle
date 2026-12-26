@@ -321,6 +321,9 @@ export type LocalCashSession = {
   openedAt: number;
   closedAt: number | null;
   openingFloat: number;
+  /** False when the app has no reliable physical-cash starting point. Omitted on old cache rows = true. */
+  openingFloatKnown?: boolean;
+  openedAutomatically?: boolean;
   closingCount: number | null;
   /** SNAPSHOT at close — not live authority. */
   expectedEfectivo: number | null;

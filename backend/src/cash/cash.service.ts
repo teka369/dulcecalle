@@ -7,7 +7,7 @@ import { AppError, ERROR_CODES, MESSAGES } from "../shared/errors";
 import { parseOccurredAt } from "../shared/occurred-at";
 import { addCop, asCop, copToJson, subCop } from "../shared/money";
 import { dateKey, occurredOnDate } from "../shared/clock";
-import { linkForNewMove } from "./session-link";
+import { createCashSession, linkOrOpenCashSessionForMove } from "./session-link";
 import { businessDocPrefix, formatNumber, nextNumber } from "../shared/sequences";
 import { copString, isoInZone } from "../shared/canonical";
 import { emitAllocationReceipt, emitReceipt, receiptRefs } from "../receipts/receipt-emit";
@@ -43,6 +43,9 @@ function sessionJson(s: {
   openedAt: Date;
   closedAt: Date | null;
   openingFloat: bigint;
+  openingFloatKnown: boolean;
+  openedAutomatically: boolean;
+  carriedEfectivo: bigint;
   closingCount: bigint | null;
   expectedEfectivo: bigint | null;
   expectedNequi: bigint | null;
@@ -58,6 +61,9 @@ function sessionJson(s: {
     openedAt: s.openedAt,
     closedAt: s.closedAt,
     openingFloat: copToJson(s.openingFloat),
+    openingFloatKnown: s.openingFloatKnown,
+    openedAutomatically: s.openedAutomatically,
+    carriedEfectivo: copToJson(s.carriedEfectivo),
     closingCount: s.closingCount == null ? null : copToJson(s.closingCount),
     expectedEfectivo:
       s.expectedEfectivo == null ? null : copToJson(s.expectedEfectivo),
@@ -196,12 +202,12 @@ export class CashService {
     const session = await db.cashSession.findUnique({
       where: { businessId_localDate: { businessId, localDate } },
     });
-    if (!session) return { efectivo: 0n, nequi: 0n, total: 0n };
+    if (!session) return { efectivo: null, nequi: 0n, total: null };
     return this.expectedForSession(session, db);
   }
 
   async expectedForSession(
-    session: { id: string; businessId: string; openingFloat: bigint; carriedEfectivo?: bigint },
+    session: { id: string; businessId: string; openingFloat: bigint; openingFloatKnown?: boolean; carriedEfectivo?: bigint },
     db: {
       cashMove: PrismaService["cashMove"];
     } = this.prisma,
@@ -219,16 +225,22 @@ export class CashService {
       sessionId: session.id,
       openingFloat: asCop(session.openingFloat),
       carriedEfectivo: asCop(session.carriedEfectivo ?? 0n),
+      openingFloatKnown: session.openingFloatKnown,
       moves,
     });
-    return { ...expected, total: addCop(expected.efectivo, expected.nequi) };
+    const efectivo = expected.efectivoKnown ? expected.efectivo : null;
+    return { efectivo, efectivoKnown: expected.efectivoKnown, nequi: expected.nequi, total: efectivo == null ? null : addCop(efectivo, expected.nequi) };
   }
 
-  async open(ctx: BusinessContext, openingFloat: number, requestId: string = randomUUID()) {
-    const float = asCop(openingFloat);
-    if (float < 0n) {
+  async open(ctx: BusinessContext, openingFloat?: number, requestId: string = randomUUID()) {
+    const requestedFloat = openingFloat == null ? undefined : asCop(openingFloat);
+    if (requestedFloat != null && requestedFloat < 0n) {
       throw new AppError(ERROR_CODES.VALIDATION, "El monto no puede ser negativo.");
     }
+    // Older app versions sent their prefilled "$0" even when the owner had not
+    // entered a real amount. Treat that legacy default as omitted so it cannot
+    // erase a reliable carried balance. The new UI never asks for this amount.
+    const explicitFloat = requestedFloat != null && requestedFloat > 0n ? requestedFloat : undefined;
     const localDate = occurredOnDate(ctx.timezone);
     return this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${ctx.businessId}))`;
@@ -247,16 +259,10 @@ export class CashService {
         throw new AppError(ERROR_CODES.PENDING_SESSION, MESSAGES.pendingSession);
       }
       try {
-        const created = await tx.cashSession.create({
-          data: {
-            id: randomUUID(),
-            businessId: ctx.businessId,
-            localDate,
-            openedAt: new Date(),
-            closedAt: null,
-            openingFloat: float,
-            requestId,
-          },
+        const created = await createCashSession(tx, ctx.businessId, localDate, {
+          ...(explicitFloat !== undefined ? { openingFloat: explicitFloat, openingFloatKnown: true } : {}),
+          openedAutomatically: false,
+          requestId,
         });
         return sessionJson(created);
       } catch (e) {
@@ -322,7 +328,7 @@ export class CashService {
         session.localDate,
         tx,
       );
-      const difference = subCop(counted, expected.efectivo);
+      const difference = expected.efectivo == null ? null : subCop(counted, expected.efectivo);
       const updated = await tx.cashSession.update({
         where: { id: sessionId },
         data: {
@@ -368,12 +374,12 @@ export class CashService {
       session: session ? sessionJson(session) : null,
       // C07 / QA M14.I6 — same computation as the cierre (sessionExpected):
       // opening + carried + Σ Efectivo in − Σ Efectivo out; Nequi never counts.
-      expectedEfectivo: copToJson(expected.efectivo),
+      expectedEfectivo: expected.efectivo == null ? null : copToJson(expected.efectivo),
       expectedNequi: copToJson(expected.nequi),
       expected: {
-        efectivo: copToJson(expected.efectivo),
+        efectivo: expected.efectivo == null ? null : copToJson(expected.efectivo),
         nequi: copToJson(expected.nequi),
-        total: copToJson(expected.total),
+        total: expected.total == null ? null : copToJson(expected.total),
       },
       closed: session?.closedAt != null,
       pendingCount: pending.length,
@@ -382,6 +388,8 @@ export class CashService {
         localDate: dateKey(row.localDate),
         openedAt: row.openedAt,
         openingFloat: copToJson(row.openingFloat),
+        openingFloatKnown: row.openingFloatKnown,
+        carriedEfectivo: copToJson(row.carriedEfectivo),
       })),
       needsReviewCount,
       conflict: false,
@@ -608,10 +616,8 @@ export class CashService {
       adjusted: plan.adjusted,
     };
 
-    const opens = await tx.cashSession.findMany({
-      where: { businessId: ctx.businessId, closedAt: null },
-    });
-    const link = linkForNewMove(opens, occurredOn);
+    const isCurrentBusinessDay = dateKey(occurredOn) === dateKey(occurredOnDate(ctx.timezone));
+    const link = await linkOrOpenCashSessionForMove(tx, ctx.businessId, occurredOn, isCurrentBusinessDay);
     const needsReview = link.sessionId == null && link.pendingForSessionId == null;
     // C09 §3.1 — DC-P-000001 per business, in this transaction (I-C6).
     const number = await nextNumber(tx, ctx.businessId, "payment");
@@ -830,10 +836,7 @@ export class CashService {
             createdAt: now,
           },
         });
-        const opens = await tx.cashSession.findMany({
-          where: { businessId: ctx.businessId, closedAt: null },
-        });
-        const link = linkForNewMove(opens, occurredOn);
+        const link = await linkOrOpenCashSessionForMove(tx, ctx.businessId, occurredOn);
                 // requestId lives on expenses only. cash_moves.request_id is UUID and
         // reserved for aporte/retiro; Dexie `expense-${id}` is not a UUID.
         await tx.cashMove.create({
@@ -898,10 +901,7 @@ export class CashService {
         // C09-PR3.3 (BL-02) — the instant is taken AFTER the business lock, so
         // createdAt follows the order in which numbers and balances are taken (I-C3).
         const now = new Date();
-        const opens = await tx.cashSession.findMany({
-          where: { businessId: ctx.businessId, closedAt: null },
-        });
-        const link = linkForNewMove(opens, occurredOn);
+        const link = await linkOrOpenCashSessionForMove(tx, ctx.businessId, occurredOn);
                 return tx.cashMove.create({
           data: {
             id: randomUUID(),

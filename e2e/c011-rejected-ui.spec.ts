@@ -40,9 +40,8 @@ test("rejected aporte: chip «Rechazada», close-caja copy + «Cerrar igual» ma
   });
   await ready(page);
   await page.goto("/mas/caja");
-  await page.getByLabel(/Con cuánto abres/).fill("9000");
   await page.getByRole("button", { name: "Abrir caja" }).click();
-  await expect(page.locator("main")).toContainText(/9\.000/, { timeout: 15_000 });
+  await expect(page.locator("main")).toContainText("Por establecer", { timeout: 15_000 });
 
   fake.offline = true;
   await context.setOffline(true);

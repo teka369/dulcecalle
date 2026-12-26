@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { installFakeApi, readiness } from "./fixtures";
 
 /**
@@ -7,6 +7,14 @@ import { installFakeApi, readiness } from "./fixtures";
  * message) and the way out: Corregir (prefilled form) or Descartar (confirm).
  */
 const REJECT = "La caja de ese día ya está cerrada.";
+
+async function openCajaOneTap(page: Page) {
+  await page.goto("/mas/caja");
+  await expect(page.getByLabel(/Con cuánto abres/)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Abrir caja" })).toBeVisible();
+  await page.getByRole("button", { name: "Abrir caja" }).click();
+  await expect(page.locator("main")).toContainText("Por establecer", { timeout: 15_000 });
+}
 
 test("rejected offline aporte: badge, item with reason, Corregir prefilled, Descartar with confirmation", async ({ context, page }) => {
   test.setTimeout(400_000);
@@ -21,10 +29,7 @@ test("rejected offline aporte: badge, item with reason, Corregir prefilled, Desc
   await page.waitForFunction(() => navigator.serviceWorker?.ready.then(() => true));
   await page.reload();
   await expect.poll(() => readiness(page), { timeout: 180_000, intervals: [1000] }).toBe("ready");
-  await page.goto("/mas/caja");
-  await page.getByLabel(/Con cuánto abres/).fill("9000");
-  await page.getByRole("button", { name: "Abrir caja" }).click();
-  await expect(page.locator("main")).toContainText(/9\.000/, { timeout: 15_000 });
+  await openCajaOneTap(page);
 
   fake.offline = true;
   await context.setOffline(true);
@@ -84,10 +89,7 @@ test("Corregir → save asks to discard the rejected op: Cancelar keeps it, Desc
   await page.waitForFunction(() => navigator.serviceWorker?.ready.then(() => true));
   await page.reload();
   await expect.poll(() => readiness(page), { timeout: 180_000, intervals: [1000] }).toBe("ready");
-  await page.goto("/mas/caja");
-  await page.getByLabel(/Con cuánto abres/).fill("9000");
-  await page.getByRole("button", { name: "Abrir caja" }).click();
-  await expect(page.locator("main")).toContainText(/9\.000/, { timeout: 15_000 });
+  await openCajaOneTap(page);
 
   fake.offline = true;
   await context.setOffline(true);
@@ -156,10 +158,7 @@ test("rejected offline caja open: Corregir prefills the original base; save + De
 
   fake.offline = true;
   await context.setOffline(true);
-  await page.goto("/mas/caja");
-  await page.getByLabel(/Con cuánto abres/).fill("9300");
-  await page.getByRole("button", { name: "Abrir caja" }).click();
-  await expect(page.locator("main")).toContainText(/9\.300/, { timeout: 15_000 });
+  await openCajaOneTap(page);
   fake.offline = false;
   await context.setOffline(false);
   await expect.poll(() => rejects, { timeout: 60_000 }).toBe(1);
@@ -170,9 +169,8 @@ test("rejected offline caja open: Corregir prefills the original base; save + De
   await expect(rejected).toContainText("Apertura de caja");
   await rejected.getByRole("link", { name: "Corregir" }).click({ timeout: 10_000 });
   await expect.poll(() => new URL(page.url()).pathname).toBe("/mas/caja");
-  const field = page.getByLabel(/Con cuánto abres/);
-  await expect(field).toHaveValue(/^9\.?300$/, { timeout: 15_000 });
-
+  await expect(page.getByLabel(/Con cuánto abres/)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Abrir caja" })).toBeVisible();
   await page.getByRole("button", { name: "Abrir caja" }).click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toContainText("¿Descartar la operación rechazada?", { timeout: 15_000 });

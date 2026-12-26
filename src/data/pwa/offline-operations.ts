@@ -92,7 +92,8 @@ export async function openDependency(db: DulceCalleLocalDB, business: string): P
 }
 
 function expectedLocal(session: LocalCashSession, moves: LocalCashMove[]) {
-  let efectivo = session.openingFloat;
+  let efectivo = addCop(session.openingFloat, session.carriedEfectivo ?? 0);
+  const efectivoKnown = session.openingFloatKnown !== false;
   let nequi = 0;
   for (const move of moves) {
     const delta = move.direction === "in" ? move.amount : -move.amount;
@@ -100,7 +101,7 @@ function expectedLocal(session: LocalCashSession, moves: LocalCashMove[]) {
     if (move.method === "Efectivo") efectivo = addCop(efectivo, delta);
     else if (move.method === "Nequi") nequi = addCop(nequi, delta);
   }
-  return { efectivo, nequi, total: addCop(efectivo, nequi) };
+  return { efectivo, efectivoKnown, nequi, total: efectivoKnown ? addCop(efectivo, nequi) : null };
 }
 
 function mapLocalExpenses(rows: LocalExpense[]): RemoteExpense[] {
@@ -145,6 +146,8 @@ export async function getLocalCashSnapshot(): Promise<{
       openedAt: Date.now(),
       closedAt: null,
       openingFloat: 0,
+      openingFloatKnown: false,
+      openedAutomatically: false,
       closingCount: null,
       expectedEfectivo: null,
       expectedNequi: null,
@@ -170,6 +173,9 @@ export async function getLocalCashSnapshot(): Promise<{
             openedAt: session.openedAt,
             closedAt: session.closedAt,
             openingFloat: session.openingFloat,
+            openingFloatKnown: session.openingFloatKnown !== false,
+            openedAutomatically: session.openedAutomatically ?? false,
+            carriedEfectivo: session.carriedEfectivo ?? 0,
             closingCount: session.closingCount,
             expectedEfectivo: session.expectedEfectivo,
             expectedNequi: session.expectedNequi,
@@ -177,7 +183,7 @@ export async function getLocalCashSnapshot(): Promise<{
           }
         : null,
       expected: {
-        efectivo: expected.efectivo,
+        efectivo: expected.efectivoKnown ? expected.efectivo : null,
         nequi: expected.nequi,
         total: expected.total,
       },
@@ -188,10 +194,15 @@ export async function getLocalCashSnapshot(): Promise<{
         localDate: row.localDate,
         openedAt: row.openedAt,
         openingFloat: row.openingFloat,
+        openingFloatKnown: row.openingFloatKnown !== false,
+        carriedEfectivo: row.carriedEfectivo ?? 0,
       })),
       needsReviewCount: 0,
       conflict: false,
-      canOpen: openRows.length === 0 && session?.closedAt == null,
+      // If offline sales/moves already exist without a local session, let sync
+      // create today's session atomically on the server instead of opening a
+      // second local session that could race that automatic opening.
+      canOpen: openRows.length === 0 && session?.closedAt == null && moves.length === 0,
       moves: moves.map((move) => ({
         id: move.id,
         amount: move.amount,
@@ -225,10 +236,10 @@ export type OfflineOperationResult<T> =
   | { mode: "offline"; id: string };
 
 export async function openCashWithOfflineFallback(
-  openingFloat: number,
+  openingFloat: number | undefined,
   requestId: string,
 ): Promise<OfflineOperationResult<Awaited<ReturnType<ReturnType<typeof getPwaApi>["cash"]["open"]>>>> {
-  assertNonNegativeMoney(openingFloat, "El monto no puede ser negativo.");
+  if (openingFloat != null) assertNonNegativeMoney(openingFloat, "El monto no puede ser negativo.");
   try {
     const value = await getPwaApi().cash.open(openingFloat, requestId);
     const business = businessId();
@@ -240,6 +251,8 @@ export async function openCashWithOfflineFallback(
       openedAt: value.openedAt,
       closedAt: value.closedAt,
       openingFloat: value.openingFloat,
+      openingFloatKnown: value.openingFloatKnown,
+      openedAutomatically: value.openedAutomatically,
       closingCount: value.closingCount,
       expectedEfectivo: value.expectedEfectivo,
       expectedNequi: value.expectedNequi,
@@ -257,22 +270,50 @@ export async function openCashWithOfflineFallback(
     const now = Date.now();
     const date = todayLocal();
     const id = await db.transaction("rw", [db.cashSessions, db.outbox], async () => {
-      const existing = await db.cashSessions
-        .where("[businessId+localDate]")
-        .equals([business, date])
-        .first();
+      const rows = await db.cashSessions.where("businessId").equals(business).toArray();
+      const existing = rows.find((row) => row.localDate === date);
       if (existing) {
         if (existing.closedAt) throw new Error("La caja de hoy ya está cerrada.");
         return existing.id;
       }
+      const olderOpen = rows.find((row) => row.closedAt == null && row.localDate < date);
+      if (olderOpen) throw new Error("Tienes una caja anterior pendiente de gestionar.");
+      const previous = rows
+        .filter((row) => row.closedAt != null && row.localDate < date)
+        .sort((a, b) => b.localDate.localeCompare(a.localDate))[0];
+      let derivedFloat = 0;
+      let derivedCarry = 0;
+      let derivedKnown = false;
+      if (previous?.closeMode === "counted" && previous.closingCount != null) {
+        derivedFloat = previous.closingCount;
+        derivedKnown = true;
+      } else if (
+        previous?.closeMode === "assumed" &&
+        previous.openingFloatKnown !== false &&
+        previous.expectedEfectivo != null
+      ) {
+        // An assumed close is calculated continuity, not a physical float.
+        derivedCarry = previous.expectedEfectivo;
+        derivedKnown = true;
+      } else if (previous && previous.closeMode == null && previous.closingCount != null) {
+        // Legacy sessions without closeMode still carry a real closing count.
+        derivedFloat = previous.closingCount;
+        derivedKnown = true;
+      }
       const sessionId = newEntityId();
+      const opening = openingFloat ?? derivedFloat;
+      const openingKnown = openingFloat != null ? true : derivedKnown;
+      const carriedEfectivo = openingFloat != null ? 0 : derivedCarry;
       await db.cashSessions.put({
         id: sessionId,
         businessId: business,
         localDate: date,
         openedAt: now,
         closedAt: null,
-        openingFloat,
+        openingFloat: opening,
+        openingFloatKnown: openingKnown,
+        carriedEfectivo,
+        openedAutomatically: false,
         closingCount: null,
         expectedEfectivo: null,
         expectedNequi: null,
@@ -288,7 +329,7 @@ export async function openCashWithOfflineFallback(
         entity: "cashSession",
         operation: "open",
         requestId,
-        payload: { openingFloat },
+        payload: openingFloat == null ? {} : { openingFloat },
         dependsOn: [],
         localCreatedAt: now,
       });
@@ -386,15 +427,23 @@ async function closeCashOffline(
       const moves = await db.cashMoves.where("businessId").equals(business).toArray();
       const expected = expectedLocal(
         session,
-        moves.filter((move) => move.occurredOn === session.localDate),
+        moves.filter(
+          (move) =>
+            move.sessionId === session.id ||
+            move.pendingForSessionId === session.id ||
+            (move.sessionId == null &&
+              move.pendingForSessionId == null &&
+              move.occurredOn === session.localDate),
+        ),
       );
-      const difference = subCop(countedEfectivo, expected.efectivo);
+      const difference = expected.efectivoKnown ? subCop(countedEfectivo, expected.efectivo) : null;
       const dependsOn = await openDependency(db, business);
       await db.cashSessions.put({
         ...session,
         closedAt: now,
+        closeMode: "counted",
         closingCount: countedEfectivo,
-        expectedEfectivo: expected.efectivo,
+        expectedEfectivo: expected.efectivoKnown ? expected.efectivo : null,
         expectedNequi: expected.nequi,
         difference,
         unresolvedCount: mark?.count ?? null,
@@ -441,20 +490,40 @@ async function carryCashOffline(
 ): Promise<OfflineOperationResult<Record<string, unknown>>> {
   const db = getLocalDb();
   const now = Date.now();
-  const id = await db.transaction("rw", [db.cashSessions, db.outbox], async () => {
+  const id = await db.transaction("rw", [db.cashSessions, db.cashMoves, db.outbox], async () => {
     const session = await db.cashSessions.get(sessionId);
     if (session?.businessId !== business) throw new Error("La caja no pertenece al negocio seleccionado.");
     if (!session || session.closedAt) throw new Error("Esa caja ya fue regularizada.");
+    const rows = await db.cashMoves.where("businessId").equals(business).toArray();
+    const ownedMoves = rows.filter((move) => move.sessionId === sessionId || move.pendingForSessionId === sessionId);
+    const expected = expectedLocal(session, ownedMoves);
+    const counted = input.mode === "counted" ? input.countedEfectivo ?? 0 : null;
+    const expectedSnapshot = expected.efectivoKnown ? expected.efectivo : null;
+    const difference =
+      input.mode === "counted" && expected.efectivoKnown
+        ? subCop(counted!, expected.efectivo)
+        : null;
     const opens = (await db.cashSessions.where("businessId").equals(business).toArray())
       .filter((row) => row.closedAt == null && row.id !== sessionId)
       .sort((a, b) => a.localDate.localeCompare(b.localDate));
     const destination = opens[0];
-    await db.cashSessions.put({ ...session, closedAt: now, closeMode: input.mode, updatedAt: now });
+    await db.cashSessions.put({
+      ...session,
+      closedAt: now,
+      closeMode: input.mode,
+      closingCount: counted,
+      expectedEfectivo: expectedSnapshot,
+      expectedNequi: expected.nequi,
+      difference,
+      updatedAt: now,
+    });
     if (destination) {
-      const continuity = input.mode === "counted" ? input.countedEfectivo ?? 0 : session.openingFloat;
+      const continuity = input.mode === "counted" ? counted! : expected.efectivo;
+      const continuityKnown = input.mode === "counted" || expected.efectivoKnown;
       await db.cashSessions.put({
         ...destination,
         carriedEfectivo: (destination.carriedEfectivo ?? 0) + continuity,
+        openingFloatKnown: input.mode === "counted" || continuityKnown,
         updatedAt: now,
       });
     }
@@ -941,7 +1010,7 @@ export async function syncPendingOperations(business: string) {
     async (item) => {
       try {
       if (item.entity === "cashSession" && item.operation === "open") {
-        const payload = item.payload as { openingFloat: number };
+        const payload = item.payload as { openingFloat?: number };
         const remote = await getPwaApi().cash.open(payload.openingFloat, item.requestId);
         return { remoteId: remote.id };
       }
@@ -1129,6 +1198,7 @@ export async function mergePendingCashIntoServer(
 
   let session = today.session;
   let localSessionUsed = false;
+  let localSessionCarriedEfectivo = 0;
   if (!session) {
     const localSession = await db.cashSessions
       .where("[businessId+localDate]")
@@ -1136,12 +1206,16 @@ export async function mergePendingCashIntoServer(
       .first();
     if (localSession && activeOpIds.has(localSession.id)) {
       localSessionUsed = true;
+      localSessionCarriedEfectivo = localSession.carriedEfectivo ?? 0;
       session = {
         id: localSession.id,
         localDate: localSession.localDate,
         openedAt: localSession.openedAt,
         closedAt: localSession.closedAt,
         openingFloat: localSession.openingFloat,
+        openingFloatKnown: localSession.openingFloatKnown !== false,
+        openedAutomatically: localSession.openedAutomatically ?? false,
+        carriedEfectivo: localSession.carriedEfectivo ?? 0,
         closingCount: localSession.closingCount,
         expectedEfectivo: localSession.expectedEfectivo,
         expectedNequi: localSession.expectedNequi,
@@ -1186,7 +1260,12 @@ export async function mergePendingCashIntoServer(
   }));
   const mergedMoves = [...today.moves, ...pendingRemoteMoves].sort((a, b) => a.createdAt - b.createdAt);
 
-  let efectivo = localSessionUsed ? (session?.openingFloat ?? 0) : today.expected.efectivo;
+  const efectivoKnown = localSessionUsed
+    ? session?.openingFloatKnown !== false
+    : today.expected.efectivo != null;
+  let efectivo = localSessionUsed
+    ? addCop(session?.openingFloat ?? 0, session?.carriedEfectivo ?? localSessionCarriedEfectivo)
+    : today.expected.efectivo ?? 0;
   let nequi = localSessionUsed ? 0 : today.expected.nequi;
   const movesToSum = localSessionUsed ? mergedMoves : pendingRemoteMoves;
   for (const move of movesToSum) {
@@ -1201,8 +1280,14 @@ export async function mergePendingCashIntoServer(
       ...today,
       session,
       closed,
-      canOpen: session == null && !closed,
-      expected: { efectivo, nequi, total: addCop(efectivo, nequi) },
+      // Local pending money moves will create today's session during their
+      // ordered server replay. Do not enqueue a second manual open behind them.
+      canOpen: session == null && !closed && mergedMoves.length === 0,
+      expected: {
+        efectivo: efectivoKnown ? efectivo : null,
+        nequi,
+        total: efectivoKnown ? addCop(efectivo, nequi) : null,
+      },
       moves: mergedMoves,
     },
     expenses: [...mapLocalExpenses(localExpenses), ...serverExpenses].sort((a, b) => b.createdAt - a.createdAt),

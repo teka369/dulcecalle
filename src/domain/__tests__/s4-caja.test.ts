@@ -91,6 +91,24 @@ describe("S4 Caja — distinct kinds & session rules", () => {
     expect(session?.closedAt).toBeNull();
   });
 
+  it("one-tap open without a prior count keeps the basis unknown and does not fabricate a close difference", async () => {
+    const id = await cashRepository.openSession();
+    const session = await cashRepository.getTodaySession();
+    expect(session?.id).toBe(id);
+    expect(session?.openingFloatKnown).toBe(false);
+
+    const expectedBeforeClose = await cashRepository.expectedBuckets();
+    expect(expectedBeforeClose.efectivo).toBeNull();
+    expect(expectedBeforeClose.total).toBeNull();
+
+    await cashRepository.closeSession(id, 80_000);
+    const closed = await cashRepository.getTodaySession();
+    expect(closed?.closeMode).toBe("counted");
+    expect(closed?.closingCount).toBe(80_000);
+    expect(closed?.expectedEfectivo).toBeNull();
+    expect(closed?.difference).toBeNull();
+  });
+
   it("close: expected vs counted + difference; Nequi not in physical count", async () => {
     await cashRepository.openSession(0);
     await cashRepository.ownerAporte(20_000, "Efectivo");

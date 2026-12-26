@@ -163,8 +163,11 @@ Unique `(business_id, request_id)` WHERE request_id IS NOT NULL.
 | local_date | DATE NOT NULL | business TZ day |
 | opened_at | timestamptz | |
 | closed_at | timestamptz NULL | |
-| opening_float | BIGINT NOT NULL CHECK >= 0 | **not** a cash_move |
-| closing_count | BIGINT NULL | physical Efectivo |
+| opening_float | BIGINT NOT NULL CHECK >= 0 | **not** a cash_move; technical zero when the base is unknown |
+| opening_float_known | BOOLEAN NOT NULL DEFAULT TRUE | false until a reliable physical basis exists; migration marks still-open legacy zero-float sessions unknown, while closed historical snapshots are untouched |
+| opened_automatically | BOOLEAN NOT NULL DEFAULT FALSE | created by the first money movement instead of the manual one-tap action |
+| carried_efectivo | BIGINT NOT NULL DEFAULT 0 | signed calculated continuity from a prior assumed close; not physical opening float |
+| closing_count | BIGINT NULL | physical Efectivo only; null for assumed carry |
 | expected_efectivo / expected_nequi | BIGINT NULL | snapshot at close |
 | difference | BIGINT NULL | closing_count − expected_efectivo |
 | note | TEXT | |
@@ -172,7 +175,7 @@ Unique `(business_id, request_id)` WHERE request_id IS NOT NULL.
 
 **UNIQUE (business_id, local_date).** Second open → return existing.
 
-Opening float is bills at start, not post-sale pocket.
+Opening float is bills at start, not post-sale pocket. Without a reliable prior close it is stored as zero with `opening_float_known=false`; never interpret that zero as an actual physical count. The migration also marks existing still-open sessions whose old defaulted `opening_float` is zero as unknown, without changing any money field or closed historical snapshot. A counted close can establish the next day’s balance. A known assumed close transfers its calculated expected balance through signed `carried_efectivo`, never by writing that estimate into `opening_float`.
 
 ### cash_moves
 | Column | Type | Notes |

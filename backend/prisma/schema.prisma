@@ -538,6 +538,10 @@ model CashSession {
   openedAt         DateTime  @map("opened_at") @db.Timestamptz(3)
   closedAt         DateTime? @map("closed_at") @db.Timestamptz(3)
   openingFloat     BigInt    @map("opening_float")
+  /// False until a counted close or a known prior balance establishes the physical cash base.
+  openingFloatKnown Boolean @default(true) @map("opening_float_known")
+  /// Distinguishes a manual one-tap start from a start created by the first money movement.
+  openedAutomatically Boolean @default(false) @map("opened_automatically")
   closingCount     BigInt?   @map("closing_count")
   expectedEfectivo BigInt?   @map("expected_efectivo")
   expectedNequi    BigInt?   @map("expected_nequi")

@@ -77,8 +77,8 @@ export default function CerrarCajaPage() {
     return parseCopAmount(countedRaw);
   }, [countedRaw]);
 
-  const expectedEf = summary?.expected.efectivo ?? 0;
-  const diff = counted != null ? counted - expectedEf : null;
+  const expectedEf = summary?.expected.efectivo ?? null;
+  const diff = counted != null && expectedEf != null ? counted - expectedEf : null;
 
   async function confirm(closeAnyway = false) {
     if (amountInputInvalid()) return; // a rejected amount is on screen: never send
@@ -143,7 +143,7 @@ export default function CerrarCajaPage() {
     );
   }
 
-  const live = closeDifference(counted, expectedEf);
+  const live = expectedEf == null ? null : closeDifference(counted, expectedEf);
 
   return (
     <div className={`flex flex-col ${ACTION_BAR_SPACE}`}>
@@ -151,9 +151,18 @@ export default function CerrarCajaPage() {
         size="compact"
         back={back}
         title={CASH_COPY.cerrarCaja}
-        subtitle={`${CASH_COPY.esperado} ${formatCop(expectedEf)} (Efectivo) · Nequi ${formatCop(summary.expected.nequi)} no cuenta en billetes`}
+        subtitle={
+          expectedEf == null
+            ? `Saldo inicial no establecido · Nequi ${formatCop(summary.expected.nequi)} no cuenta en billetes`
+            : `${CASH_COPY.esperado} ${formatCop(expectedEf)} (Efectivo) · Nequi ${formatCop(summary.expected.nequi)} no cuenta en billetes`
+        }
       />
       <Sheet>
+        {expectedEf == null ? (
+          <p role="status" className="rounded-[var(--r-lg)] border border-border bg-surface px-3 py-3 text-sm">
+            No hay un saldo inicial confiable para comparar esta jornada. Registra el efectivo que cuentas al cerrar; este conteo será la referencia para las próximas jornadas y no se calculará una diferencia ficticia.
+          </p>
+        ) : null}
         <AmountField
           label="¿Cuánto efectivo hay?"
           value={countedRaw}

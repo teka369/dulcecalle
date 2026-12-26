@@ -49,7 +49,18 @@ function cashToday(c: FakeCash) {
     if (m.method === "Efectivo") efectivo += d;
     else if (m.method === "Nequi") nequi += d; // B3: Transferencia is in neither bucket
   }
-  return { ...TODAY, session, canOpen: false, expected: { efectivo, nequi, total: efectivo + nequi }, moves };
+  const efectivoKnown = session.openingFloatKnown !== false;
+  return {
+    ...TODAY,
+    session,
+    canOpen: false,
+    expected: {
+      efectivo: efectivoKnown ? efectivo : null,
+      nequi,
+      total: efectivoKnown ? efectivo + nequi : null,
+    },
+    moves,
+  };
 }
 
 function cashPost(c: FakeCash, p: string, key: string | null, body: Record<string, unknown>): unknown | undefined {
@@ -57,11 +68,21 @@ function cashPost(c: FakeCash, p: string, key: string | null, body: Record<strin
   if (p === "/cash/sessions") {
     if (!c.sessions.has(k)) {
       if (c.sessions.size > 0) return undefined; // one caja per day
-      c.sessions.set(k, { id: crypto.randomUUID(), localDate: today, openedAt: new Date().toISOString(), closedAt: null, openingFloat: Number(body.openingFloat ?? 0), closingCount: null, expectedEfectivo: null, expectedNequi: null, difference: null });
+      c.sessions.set(k, { id: crypto.randomUUID(), localDate: today, openedAt: new Date().toISOString(), closedAt: null, openingFloat: Number(body.openingFloat ?? 0), openingFloatKnown: body.openingFloat != null, openedAutomatically: false, closingCount: null, expectedEfectivo: body.openingFloat != null ? Number(body.openingFloat) : null, expectedNequi: 0, difference: null });
     }
     return c.sessions.get(k);
   }
   if (p === "/cash/aportes" || p === "/cash/retiros") {
+    // The production API opens the day automatically on the first eligible
+    // monetary operation. Mirror that behavior in the fake API when no session
+    // exists, preserving an unknown physical opening basis (not a real $0).
+    if (c.sessions.size === 0) {
+      c.sessions.set(`auto:${today}`, {
+        id: crypto.randomUUID(), localDate: today, openedAt: new Date().toISOString(), closedAt: null,
+        openingFloat: 0, openingFloatKnown: false, openedAutomatically: true,
+        closingCount: null, expectedEfectivo: null, expectedNequi: 0, difference: null,
+      });
+    }
     if (!c.moves.has(k)) {
       c.moves.set(k, { id: crypto.randomUUID(), amount: Number(body.amount), direction: p === "/cash/aportes" ? "in" : "out", method: String(body.method), kind: p === "/cash/aportes" ? "aporte" : "retiro", refType: null, refId: null, occurredOn: today, createdAt: new Date().toISOString() });
     }

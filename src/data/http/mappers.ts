@@ -441,6 +441,9 @@ export type RemoteSession = {
   openedAt: number;
   closedAt: number | null;
   openingFloat: number;
+  openingFloatKnown: boolean;
+  openedAutomatically: boolean;
+  carriedEfectivo?: number;
   closingCount: number | null;
   expectedEfectivo: number | null;
   expectedNequi: number | null;
@@ -457,6 +460,9 @@ export function mapSession(raw: Record<string, unknown>): RemoteSession {
     openedAt: asIsoEpoch(raw.openedAt),
     closedAt: raw.closedAt == null ? null : asIsoEpoch(raw.closedAt),
     openingFloat: asCopJson(raw.openingFloat, "openingFloat"),
+    openingFloatKnown: raw.openingFloatKnown == null ? true : Boolean(raw.openingFloatKnown),
+    openedAutomatically: Boolean(raw.openedAutomatically),
+    carriedEfectivo: raw.carriedEfectivo == null ? 0 : asCopJson(raw.carriedEfectivo, "carriedEfectivo"),
     closingCount:
       raw.closingCount == null ? null : asCopJson(raw.closingCount, "closingCount"),
     expectedEfectivo:
@@ -479,12 +485,14 @@ export type RemotePendingSession = {
   localDate: string;
   openedAt: number;
   openingFloat: number;
+  openingFloatKnown: boolean;
+  carriedEfectivo?: number;
 };
 
 export type RemoteToday = {
   localDate: string;
   session: RemoteSession | null;
-  expected: { efectivo: number; nequi: number; total: number };
+  expected: { efectivo: number | null; nequi: number; total: number | null };
   closed: boolean;
   pendingCount: number;
   pendingSessions: RemotePendingSession[];
@@ -504,9 +512,9 @@ export function mapToday(raw: Record<string, unknown>): RemoteToday {
         ? null
         : mapSession(raw.session as Record<string, unknown>),
     expected: {
-      efectivo: asCopJson(expected.efectivo, "expected.efectivo"),
+      efectivo: expected.efectivo == null ? null : asCopJson(expected.efectivo, "expected.efectivo"),
       nequi: asCopJson(expected.nequi, "expected.nequi"),
-      total: asCopJson(expected.total, "expected.total"),
+      total: expected.total == null ? null : asCopJson(expected.total, "expected.total"),
     },
     closed: Boolean(raw.closed),
     pendingCount: Number(raw.pendingCount ?? 0),
@@ -518,6 +526,8 @@ export function mapToday(raw: Record<string, unknown>): RemoteToday {
             localDate: asDateKey(item.localDate),
             openedAt: asIsoEpoch(item.openedAt),
             openingFloat: asCopJson(item.openingFloat, "pending.openingFloat"),
+            openingFloatKnown: item.openingFloatKnown == null ? true : Boolean(item.openingFloatKnown),
+            carriedEfectivo: item.carriedEfectivo == null ? 0 : asCopJson(item.carriedEfectivo, "pending.carriedEfectivo"),
           };
         })
       : [],

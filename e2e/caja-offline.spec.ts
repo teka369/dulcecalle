@@ -4,7 +4,7 @@ import { installFakeApi, readiness } from "./fixtures";
 /**
  * B1 + B5 end to end on a prepared device:
  * - open caja offline, then sync twice (first response lost) -> exactly 1 session on the server;
- * - offline aporte is counted in the on-screen "Efectivo esperado" while still pending.
+ * - without a trusted opening count, expected cash stays unknown while the pending aporte remains visible.
  */
 test("B1/B5: open caja offline + offline aporte -> esperado includes pending move; sync twice = 1 server session", async ({ context, page: prepPage }) => {
   const fake = await installFakeApi(context);
@@ -24,11 +24,10 @@ test("B1/B5: open caja offline + offline aporte -> esperado includes pending mov
   const page = await context.newPage();
   await page.goto("/mas/caja");
   await expect(page.getByRole("heading", { level: 1, name: "Caja" })).toBeVisible({ timeout: 15_000 });
-  await page.getByLabel(/Con cuánto abres/).fill("10000");
   await page.getByRole("button", { name: "Abrir caja" }).click();
   const esperado = page.getByText("Efectivo esperado").first();
   await expect(esperado).toBeVisible({ timeout: 15_000 });
-  await expect(page.locator("main")).toContainText(/10\.000/);
+  await expect(page.locator("main")).toContainText("Por establecer");
 
   // Offline aporte (Efectivo 4.700) while the open is still pending.
   await page.getByRole("link", { name: "Aporte" }).click();
@@ -36,7 +35,8 @@ test("B1/B5: open caja offline + offline aporte -> esperado includes pending mov
   await page.getByLabel("Monto").fill("4700");
   await page.getByRole("button", { name: "Confirmar aporte" }).click();
   await expect.poll(() => new URL(page.url()).pathname, { timeout: 15_000 }).toBe("/mas/caja");
-  await expect(page.locator("main")).toContainText(/14\.700/, { timeout: 15_000 });
+  await expect(page.locator("main")).toContainText("Por establecer", { timeout: 15_000 });
+  await expect(page.locator("main")).toContainText(/4\.700/);
   expect(fake.cash.posts, "nothing reaches the server while offline").toEqual([]);
 
   // Back online: first sync's open response is lost after the server applied it, then sync again.
@@ -62,5 +62,6 @@ test("B1/B5: open caja offline + offline aporte -> esperado includes pending mov
 
   // Server state now drives the screen: still 14.700.
   await page.reload();
-  await expect(page.locator("main")).toContainText(/14\.700/, { timeout: 15_000 });
+  await expect(page.locator("main")).toContainText("Por establecer", { timeout: 15_000 });
+  await expect(page.locator("main")).toContainText(/4\.700/);
 });

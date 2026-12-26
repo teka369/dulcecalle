@@ -6,11 +6,8 @@ import { warmUp } from "./loop-v1-helpers";
 test("amount typed key by key: «1500,50» is rejected, «1.500» is 1500", async ({ context, page }) => {
   const fake = await installFakeApi(context);
   await warmUp(page);
-  await page.goto("/mas/caja");
-  await page.getByLabel(/Con cuánto abres/).fill("9000");
-  await page.getByRole("button", { name: "Abrir caja" }).click();
-  await expect(page.getByText("Efectivo esperado").first()).toBeVisible({ timeout: 15_000 });
   await page.goto("/mas/caja/aporte");
+  await expect(page.getByRole("heading", { name: "Aporte de capital" })).toBeVisible({ timeout: 15_000 });
   const monto = page.getByLabel("Monto");
   await expect(monto).toBeVisible({ timeout: 15_000 });
   await monto.pressSequentially("1500,50", { delay: 30 });
