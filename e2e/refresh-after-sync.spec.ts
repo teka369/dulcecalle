@@ -41,13 +41,17 @@ test("Caja picks up server moves after reconnect, without reload", async ({ cont
   const fake = await installFakeApi(context);
   await prepared(page, fake);
   await page.goto("/mas/caja");
-  await page.getByLabel(/Con cuánto abres/).fill("9000");
+  await expect(page.getByLabel(/Con cuánto abres/)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Abrir caja" })).toBeVisible();
   await page.getByRole("button", { name: "Abrir caja" }).click();
-  await expect(page.locator("main")).toContainText(/9\.000/, { timeout: 15_000 });
+  await expect(page.locator("main")).toContainText("Por establecer", { timeout: 15_000 });
   await goOfflineThenBack(page, fake, () => {
     fake.cash.moves.set("other-device", { id: crypto.randomUUID(), amount: 5000, direction: "in", method: "Efectivo", kind: "aporte", refType: null, refId: null, occurredOn: today, createdAt: new Date().toISOString() });
   });
-  await expect(page.locator("main")).toContainText(/14\.000/, { timeout: 20_000 });
+  await expect(page.locator("main")).toContainText("Aporte", { timeout: 20_000 });
+  await expect(page.locator("main")).toContainText(/5\.000/, { timeout: 20_000 });
+  await expect(page.locator("main")).toContainText("Por establecer");
+  await expect(page.locator("main")).not.toContainText(/14\.000/);
   await expectSameDocument(page);
 });
 
