@@ -16,6 +16,7 @@ import { StateBlock } from "@/components/ui/StateBlock";
 import { SkeletonHero, SkeletonSheet } from "@/components/ui/Skeleton";
 import { ActionBar, ACTION_BAR_SPACE } from "@/components/ui/ActionBar";
 import { ActionToast } from "@/components/ui/ActionToast";
+import { useRejectedCorrection } from "@/components/ui/use-rejected-correction";
 import { unresolvedMarkText } from "@/components/cash/unresolved-mark";
 import { CASH_OFFLINE_NOCACHE, cashOfflineView, cashPageGate, kindLabel, moveSign, shortDay } from "@/components/cash/cash";
 import { useSync } from "@/store/syncStore";
@@ -39,6 +40,7 @@ export default function CajaPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const { online } = useSync();
   const { lastReadyAt } = usePrep();
+  const rejected = useRejectedCorrection();
 
   const load = useCallback(async () => {
     setLoadError(null);
@@ -65,6 +67,7 @@ export default function CajaPage() {
       await cashStore.openCaja();
       setToast(CASH_COPY.toastCajaAbierta);
       await load();
+      rejected.afterSave(() => undefined, 0);
       setTimeout(() => setToast(null), 2000);
     } catch (e) {
       setError(errorText(e, "Error"));
@@ -220,6 +223,7 @@ export default function CajaPage() {
           <ActionBar aboveNav primary={{ label: CASH_COPY.abrirCaja, onClick: () => void onAbrir(), busy }} />
         ) : null}
         <ActionToast text={toast} />
+      {rejected.dialog}
       </div>
     );
   }
@@ -306,6 +310,7 @@ export default function CajaPage() {
         </section>
       </Sheet>
       <ActionToast text={toast} />
+      {rejected.dialog}
     </div>
   );
 }
