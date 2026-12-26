@@ -9,6 +9,9 @@ describe("cash express opening UX", () => {
     expect(page).not.toContain("openingRaw");
     expect(page).not.toContain("¿Con cuánto abres?");
     expect(page).not.toContain("<AmountField");
+    expect(page).toContain("useRejectedCorrection()");
+    expect(page).toContain("{rejected.dialog}");
+    expect(page).toContain("rejected.afterSave(() => undefined, 0)");
   });
 
   it("does not show an invented zero when the opening cash basis is unknown", () => {
